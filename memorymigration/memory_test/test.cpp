@@ -5,9 +5,22 @@ static void CheckCursors(MemoryBlock block)
 {
 	ASSERT_TRUE(memory_init(block));
 	const Memory* index = (const Memory*)block.base;
+
+	const Region* engine = &index->regions[REGION_ENGINE];
 	const Region* game = &index->regions[REGION_GAME];
+	const Region* editor = &index->regions[REGION_EDITOR];
+
+	ASSERT_EQ(sizeof(Marker), engine->size);
+	ASSERT_EQ(sizeof(Marker), engine->size);
+
+	const size_t after_engine = engine->offset + engine->size;
 	const size_t after_game = game->offset + game->size;
-	EXPECT_EQ(after_game, index->front);
+	const size_t after_editor = editor->offset + editor->size;
+
+	EXPECT_EQ(after_engine, game->offset);
+	EXPECT_EQ(after_game, editor->offset);
+	EXPECT_EQ(after_editor, index->front);
+
 	EXPECT_EQ(block.capacity, index->back);
 }
 

@@ -1,21 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="700" height="222" viewBox="0 0 700 222" role="img" aria-labelledby="title desc">
-  <title id="title">Copy two live scores to a different block offset</title>
-  <desc id="desc">The source reference points to byte 128 and has two live scores in four reserved slots. The destination reference points to byte 200 and has two live scores in two reserved slots.</desc>
-  <rect width="700" height="222" rx="12" fill="#f8fafc"/>
-  <g font-family="system-ui,sans-serif" font-size="16" fill="#172554">
-    <text x="24" y="32" font-weight="700">Source: offset 128, count 2, capacity 4</text>
-    <text x="24" y="143" font-weight="700">Destination: offset 200, count 2, capacity 2</text>
-    <g stroke="#475569">
-      <path fill="#bbf7d0" d="M24 46h192v42H24z M24 157h192v42H24z"/>
-      <path fill="#e2e8f0" d="M216 46h192v42H216z"/>
-      <path d="M120 46v42m192-42v42m-192 69v42"/>
-      <path d="M184 99v24m-6-7 6 7 6-7" fill="none" stroke-width="2"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360" role="img" aria-labelledby="title desc">
+  <title id="title">Copy only live array elements</title>
+  <desc id="desc">Each cell represents one byte. At source offset 128 there are four reserved four-byte scores but only two are live. Copy eight bytes to destination offset 200, leaving unused source slots behind.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="800" height="360" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H776" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">Migrate a score array · one cell = one byte</text>
+    <text x="730" y="30" text-anchor="end" font-size="14">Hex byte offsets from block base</text>
+    <g font-size="16" font-weight="700">
+      <text x="32" y="61">Source offset: 128 (0x80)</text><text x="736" y="61" text-anchor="end">Source capacity: 4 scores</text>
+      <text x="32" y="243">Destination offset: 200 (0xC8)</text><text x="384" y="243" text-anchor="end">Destination capacity: 2 scores</text>
     </g>
-    <g text-anchor="middle">
-      <text x="72" y="73">10</text><text x="168" y="73">20</text>
-      <text x="264" y="73">unused</text><text x="360" y="73">unused</text>
-      <text x="72" y="184">10</text><text x="168" y="184">20</text>
+    <g text-anchor="middle" font-size="14">
+      <text x="208" y="94">Source count: 2 live scores · 8 bytes</text><text x="560" y="94">Unused: 2 reserved scores · not copied</text>
+      <text x="208" y="273">Destination count after copy: 2 scores · 8 bytes</text>
     </g>
-    <text x="205" y="116">Copy only the two live scores</text>
+    <g fill="none" stroke="#536B82" stroke-width="2">
+      <path d="M32 113v-10h352v10 M384 113v-10h352v10 M32 291v-10h352v10"/>
+    </g>
+    <g fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)">
+      <path d="M32 68v53"/><path d="M32 250v50"/><path d="M32 180v38"/>
+    </g>
+    <g stroke="#536B82">
+      <path fill="#B9EBDD" d="M32 121h352v44H32z M32 300h352v44H32z"/>
+      <rect x="384" y="121" width="352" height="44" fill="#E2EAF4"/>
+      <path d="M76 121v44m44-44v44m44-44v44m44-44v44m44-44v44m44-44v44m44-44v44 M428 121v44m44-44v44m44-44v44m44-44v44m44-44v44m44-44v44m44-44v44 M76 300v44m44-44v44m44-44v44m44-44v44m44-44v44m44-44v44m44-44v44"/>
+      <path d="M208 121v44 M384 121v44 M560 121v44 M208 300v44" stroke-width="2.5"/>
+    </g>
+    <g font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="14" text-anchor="middle">
+      <text x="54" y="149">0x80</text><text x="98" y="149">0x81</text><text x="142" y="149">0x82</text><text x="186" y="149">0x83</text>
+      <text x="230" y="149">0x84</text><text x="274" y="149">0x85</text><text x="318" y="149">0x86</text><text x="362" y="149">0x87</text>
+      <text x="406" y="149">0x88</text><text x="450" y="149">0x89</text><text x="494" y="149">0x8A</text><text x="538" y="149">0x8B</text>
+      <text x="582" y="149">0x8C</text><text x="626" y="149">0x8D</text><text x="670" y="149">0x8E</text><text x="714" y="149">0x8F</text>
+      <text x="54" y="328">0xC8</text><text x="98" y="328">0xC9</text><text x="142" y="328">0xCA</text><text x="186" y="328">0xCB</text>
+      <text x="230" y="328">0xCC</text><text x="274" y="328">0xCD</text><text x="318" y="328">0xCE</text><text x="362" y="328">0xCF</text>
+    </g>
+    <text x="52" y="192" font-size="16"><tspan font-weight="700">2</tspan> (live scores) × <tspan font-weight="700">4</tspan> (bytes per score) = <tspan font-weight="700">8</tspan> (bytes to copy)</text>
+    <text x="52" y="214" font-size="14">Source bytes 128–131 encode score 10; bytes 132–135 encode score 20.</text>
+    <text x="408" y="318" font-size="16">Bytes 200–203 carry score 10.</text>
+    <text x="408" y="340" font-size="16">Bytes 204–207 carry score 20.</text>
   </g>
 </svg>

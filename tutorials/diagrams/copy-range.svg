@@ -1,20 +1,32 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="674" height="152" viewBox="0 0 674 152" role="img" aria-labelledby="title desc">
-  <title id="title">A two-byte copy at offset six fits an eight-byte block</title>
-  <desc id="desc">The eight bytes are numbered zero through seven. At offset six, only bytes six and seven remain. Byte eight is outside the block.</desc>
-  <rect width="674" height="152" rx="12" fill="#f8fafc"/>
-  <g font-family="system-ui,sans-serif" font-size="16" fill="#172554">
-    <text x="24" y="30" font-weight="700">8-byte block</text>
-    <g stroke="#475569">
-      <path fill="#e2e8f0" d="M24 44h378v44H24z"/>
-      <path fill="#bbf7d0" d="M402 44h126v44H402z"/>
-      <path fill="#fee2e2" stroke-dasharray="4 4" d="M528 44h63v44h-63z"/>
-      <path d="M87 44v44m63-44v44m63-44v44m63-44v44m63-44v44m126-44v44"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="265" viewBox="0 0 760 265" role="img" aria-labelledby="title desc">
+  <title id="title">How much of an eight-byte block remains at offset six?</title>
+  <desc id="desc">An arrow marks copy offset 6. A brace marks the accessible range, bytes 6 and 7. Capacity 8 minus copy offset 6 leaves two bytes. A two-byte copy fits, but a four-byte copy does not.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="760" height="265" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">Check a copy range · one cell = one byte</text>
+    <text x="730" y="30" text-anchor="end" font-size="14">Hex byte offsets from block base</text>
+    <text x="36" y="61" font-size="16" font-weight="700">Block capacity: 8 bytes</text>
+    <path d="M36 79V70H612V79" fill="none" stroke="#536B82" stroke-width="2"/>
+    <text x="456" y="99" font-size="16" font-weight="700" text-anchor="end">Copy offset: 6 (0x06)</text>
+    <path d="M462 94h6v25" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <g stroke="#536B82">
+      <rect x="36" y="119" width="432" height="42" fill="#E2EAF4"/>
+      <rect x="468" y="119" width="144" height="42" fill="#B9EBDD"/>
+      <rect x="612" y="119" width="72" height="42" fill="#FBDDE8" stroke-dasharray="4 4"/>
+      <path d="M108 119v42m72-42v42m72-42v42m72-42v42m72-42v42 M540 119v42"/>
     </g>
-    <g text-anchor="middle">
-      <text x="55" y="72">0</text><text x="118" y="72">1</text><text x="181" y="72">2</text>
-      <text x="244" y="72">3</text><text x="307" y="72">4</text><text x="370" y="72">5</text>
-      <text x="433" y="72">6</text><text x="496" y="72">7</text><text x="559" y="72">8</text>
-      <text x="465" y="115">2 bytes left</text><text x="594" y="115">Outside block</text>
+    <g text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="16">
+      <text x="72" y="146">0x00</text><text x="144" y="146">0x01</text><text x="216" y="146">0x02</text>
+      <text x="288" y="146">0x03</text><text x="360" y="146">0x04</text><text x="432" y="146">0x05</text>
+      <text x="504" y="146">0x06</text><text x="576" y="146">0x07</text><text x="648" y="146">0x08</text>
     </g>
+    <path d="M468 169v10h144v-10" fill="none" stroke="#536B82" stroke-width="2"/>
+    <text x="540" y="199" text-anchor="middle" font-size="16">Bytes remaining: 2</text>
+    <text x="648" y="182" text-anchor="middle" font-size="14">Outside block</text>
+    <text x="36" y="220" font-size="16"><tspan font-weight="700">8</tspan> (capacity) − <tspan font-weight="700">6</tspan> (copy offset) = <tspan font-weight="700">2</tspan> (bytes remaining)</text>
+    <text x="36" y="244" font-size="16">A 2-byte copy fits exactly. A 4-byte copy does not fit.</text>
   </g>
 </svg>

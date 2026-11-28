@@ -22,20 +22,31 @@ bool memory_init(MemoryBlock block) {
 	if (usable < stride) {
 		return false;
 	}
+
+	const size_t markers_that_fit = usable / stride;
+	if (markers_that_fit < REGION_COUNT)
+	{
+		return false;
+	}
+
 	cursor += padding;
 
 	Memory* index = (Memory*)block.base;
 	unsigned char* bytes = block.base;
 
 	*index = (Memory){0};
-	index->regions[REGION_GAME] = (Region){
-		.offset = cursor,
-		.size = stride
-	};
-	*(Marker*)(bytes + cursor) = (Marker){
-		.value = 20,
-	};
-	cursor += stride;
+	for (size_t i = 0; i < REGION_COUNT; ++i) {
+		index->regions[i] = (Region){
+			.offset = cursor,
+			.size = stride
+		};
+		const int marker_number = (int)i + 1;
+		*(Marker*)(bytes + cursor) = (Marker){
+			.value = 10 * marker_number
+		};
+		cursor += stride;
+	}
+	
 	index->front = cursor;
 	index->back = block.capacity;
 	return true;

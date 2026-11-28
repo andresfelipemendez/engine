@@ -14,7 +14,7 @@
               "type": "markdown",
               "state": {
                 "file": "02-memory-index-tutorial.md",
-                "mode": "preview",
+                "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
@@ -191,11 +191,13 @@
   },
   "active": "d09ab22508151ee4",
   "lastOpenFiles": [
-    "diagrams/ast-structure.svg",
-    "diagrams/copy-range.svg",
+    "diagrams/region-boundaries.svg",
     "diagrams/memory-index.svg",
     "diagrams/marker-padding.svg",
+    "02-memory-index-tutorial.md",
+    "diagrams/copy-range.svg",
     "diagrams/codegen-pipeline.svg",
+    "diagrams/ast-structure.svg",
     "diagrams/array-migration.svg",
     "diagrams",
     "01a-copy-plan-tutorial.md",

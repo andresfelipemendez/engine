@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="752" height="338" viewBox="0 0 752 338" role="img" aria-labelledby="title desc">
+  <title id="title">Three consecutive four-byte regions, one cell per byte</title>
+  <desc id="desc">Each region has an arrow pointing to its starting offset and a brace spanning its four bytes. Engine starts at 64; 64 plus its size of 4 gives Game's offset, 68. Game's offset plus its size of 4 gives Editor's offset, 72. Editor's offset plus its size of 4 gives the first free byte, 76.</desc>
+  <rect width="752" height="338" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H728" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="36" y="29" font-size="20" font-weight="750">Payload after the header · one cell = one byte</text>
+    <text x="730" y="30" text-anchor="end" font-size="14">Hex byte offsets from block base</text>
+    <g font-size="16" font-weight="700">
+      <text x="20" y="60">Engine offset: 64 (0x40)</text>
+      <text x="220" y="60">Game offset: 68 (0x44)</text>
+      <text x="420" y="60">Editor offset: 72 (0x48)</text>
+      <g text-anchor="middle">
+        <text x="136" y="92">Engine size: 4 bytes</text>
+        <text x="336" y="92">Game size: 4 bytes</text>
+        <text x="536" y="92">Editor size: 4 bytes</text>
+      </g>
+    </g>
+    <g fill="none" stroke="#15283F" stroke-width="2">
+      <path d="M24 68v69l12 18m-9-3 9 3v-9 M224 68v69l12 18m-9-3 9 3v-9 M424 68v69l12 18m-9-3 9 3v-9"/>
+      <path d="M36 123q0-12 12-12h76q12 0 12-12 0 12 12 12h76q12 0 12 12 M236 123q0-12 12-12h76q12 0 12-12 0 12 12 12h76q12 0 12 12 M436 123q0-12 12-12h76q12 0 12-12 0 12 12 12h76q12 0 12 12"/>
+    </g>
+    <g transform="translate(0 85)">
+    <g text-anchor="middle" font-size="16" font-weight="700">
+      <text x="136" y="58">Engine</text>
+      <text x="336" y="58">Game</text>
+      <text x="536" y="58">Editor</text>
+      <text x="661" y="58">First free</text>
+    </g>
+    <g stroke="#536B82">
+      <rect x="36" y="70" width="200" height="44" fill="#C9DEFF"/>
+      <rect x="236" y="70" width="200" height="44" fill="#B9EBDD"/>
+      <rect x="436" y="70" width="200" height="44" fill="#FCE0A4"/>
+      <rect x="636" y="70" width="50" height="44" fill="#FFFFFF"/>
+      <path d="M86 70v44m50-44v44m50-44v44 M286 70v44m50-44v44m50-44v44 M486 70v44m50-44v44m50-44v44"/>
+    </g>
+    <g text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="16">
+      <text x="61" y="98">0x40</text><text x="111" y="98">0x41</text><text x="161" y="98">0x42</text><text x="211" y="98">0x43</text>
+      <text x="261" y="98">0x44</text><text x="311" y="98">0x45</text><text x="361" y="98">0x46</text><text x="411" y="98">0x47</text>
+      <text x="461" y="98">0x48</text><text x="511" y="98">0x49</text><text x="561" y="98">0x4A</text><text x="611" y="98">0x4B</text>
+      <text x="661" y="98">0x4C</text>
+    </g>
+    <g fill="none" stroke="#15283F" stroke-width="2">
+      <path d="M236 141v-22m-5 5 5-5 5 5 M436 141v-22m-5 5 5-5 5 5 M636 141v-22m-5 5 5-5 5 5"/>
+    </g>
+    <g font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="14" xml:space="preserve">
+      <text x="151" y="163">  64  Engine offset</text><text x="351" y="163">  68  Game offset</text><text x="551" y="163">  72  Editor offset</text>
+      <text x="151" y="184">+  4  Engine size</text><text x="351" y="184">+  4  Game size</text><text x="551" y="184">+  4  Editor size</text>
+      <path d="M151 193h170 M351 193h170 M551 193h170" stroke="#536B82"/>
+      <g font-weight="700">
+        <text x="151" y="213">= 68  after_engine</text><text x="351" y="213">= 72  after_game</text><text x="551" y="213">= 76  after_editor</text>
+      </g>
+      <text x="151" y="234">    = game-&gt;offset</text><text x="351" y="234">    = editor-&gt;offset</text><text x="551" y="234">    = index-&gt;front</text>
+    </g>
+    </g>
+  </g>
+</svg>

@@ -1,20 +1,34 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="684" height="132" viewBox="0 0 684 132" role="img" aria-labelledby="title desc">
-  <title id="title">Struct declarations and their field lists</title>
-  <desc id="desc">A file contains a list of struct declarations. Each struct declaration points to its own list of fields in declaration order.</desc>
-  <rect width="684" height="132" rx="12" fill="#f8fafc"/>
-  <g fill="#dbeafe" stroke="#475569">
-    <rect x="24" y="32" width="116" height="62" rx="6"/>
-    <rect x="194" y="32" width="198" height="62" rx="6"/>
-    <rect x="446" y="32" width="214" height="62" rx="6"/>
-  </g>
-  <g fill="none" stroke="#475569" stroke-width="2">
-    <path d="M149 63h36m-8-6 8 6-8 6 M401 63h36m-8-6 8 6-8 6"/>
-  </g>
-  <g font-family="system-ui,sans-serif" font-size="16" fill="#172554" text-anchor="middle">
-    <text x="82" y="68">File</text>
-    <text x="293" y="58">List of structs</text>
-    <text x="293" y="79">e.g. Record</text>
-    <text x="553" y="58">Fields within each struct</text>
-    <text x="553" y="79">e.g. tag, count, value, end</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="265" viewBox="0 0 760 265" role="img" aria-labelledby="title desc">
+  <title id="title">A parsed struct and its linked field nodes</title>
+  <desc id="desc">The file's struct list leads to StructDecl Record. Record's first_field points to tag, followed by count, value and end through their next links. These links belong to the parser's nodes, not to bytes in Record.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="760" height="265" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">Parser nodes and links · not a byte layout</text>
+    <g stroke="#536B82">
+      <rect x="28" y="54" width="112" height="44" rx="6" fill="#E2EAF4"/>
+      <rect x="267" y="54" width="193" height="44" rx="6" fill="#C9DEFF"/>
+      <g fill="#B9EBDD">
+        <rect x="28" y="163" width="120" height="54" rx="6"/><rect x="226" y="163" width="120" height="54" rx="6"/>
+        <rect x="424" y="163" width="120" height="54" rx="6"/><rect x="622" y="163" width="110" height="54" rx="6"/>
+      </g>
+    </g>
+    <g fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)">
+      <path d="M140 77h127"/><path d="M363 98v26H88v39"/>
+      <path d="M148 190h78"/><path d="M346 190h78"/><path d="M544 190h78"/>
+    </g>
+    <g text-anchor="middle" font-size="16" font-weight="700">
+      <text x="84" y="82">File</text><text x="363" y="82">StructDecl: Record</text>
+      <text x="88" y="184">FieldDecl: tag</text><text x="286" y="184">FieldDecl: count</text>
+      <text x="484" y="184">FieldDecl: value</text><text x="677" y="184">FieldDecl: end</text>
+    </g>
+    <g text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="14">
+      <text x="203" y="68">struct list</text><text x="226" y="115">first_field</text>
+      <text x="187" y="181">next</text><text x="385" y="181">next</text><text x="583" y="181">next</text>
+      <text x="88" y="205">char</text><text x="286" y="205">int</text><text x="484" y="205">double</text><text x="677" y="205">char</text>
+    </g>
+    <text x="28" y="246" font-size="16">Follow next in declaration order. The last field has next = NULL.</text>
   </g>
 </svg>

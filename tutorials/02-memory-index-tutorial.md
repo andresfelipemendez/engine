@@ -10,7 +10,7 @@ Open the test solution from [the library setup](00a-memory-library-tutorial.md) 
 
 The block starts with `Memory`. Each slot contains a byte offset **from the block base**, not a pointer. `REGION_GAME` is a slot number, not a byte offset.
 
-![The Memory index starts at byte zero, followed by padding, Engine, Game, Editor, and free space.](diagrams/memory-index.svg)
+![Example byte grid: the 64-byte Memory index starts at zero, the three markers start at 64, 68, and 72, and the first free byte is 76. No padding is needed in this example.](diagrams/memory-index.svg)
 
 In `memorymigration/memory/memory.h`, replace the `Memory` definition with the following types, keeping them inside the existing header guard. Use the enum constants as direct indexes into `regions`; no lookup function is needed.
 
@@ -176,6 +176,12 @@ static void CheckCursors(MemoryBlock block)
 
 // ... (your existing MemoryInit.SetsCursors test)
 ```
+
+Read each assertion as **the first byte after this region is exactly where the next one begins**. In this example, the header and any padding end at byte `64`. Each region holds one four-byte `Marker`. The grid starts at the first payload byte rather than showing the whole header.
+
+![Offset arrows point to Engine at 64, Game at 68, and Editor at 72. Each size brace spans four bytes. The labeled sums show why Engine ends where Game starts, Game ends where Editor starts, and Editor ends at front, byte 76.](diagrams/region-boundaries.svg)
+
+The hex numbers inside the grid are **byte offsets from the block’s base**, not stored values. For example, `0x40` is byte `64` in decimal. Each arrow shows **where its region starts** (`offset`), and each brace spans **the bytes that region occupies** (`size`). The sums label both inputs so you can trace each number back to the grid. Start at `engine->offset = 64` and count four occupied bytes: `64`, `65`, `66`, and `67`. Adding the size gives `68`, the **first byte not occupied by Engine**, not its last byte. That is exactly where `Game` should start. The same calculation gives `72` for `Editor` and `76` for `front`. If `Game` started at `69`, there would be a gap at byte `68`; if it started at `67`, it would overlap `Engine`. Neither is expected in this fixture because every region contains the same `Marker` type. Later, with real state types, a region may need alignment padding before it starts.
 
 **Red:** Run `MemoryInit.SetsCursors`. `Engine` has size zero. **Green:** Keep the padding check. For one marker we asked whether `usable` held at least `stride` bytes. Now divide `usable` by `stride` to count **whole markers**: with `11` usable bytes and a stride of `4`, two markers fit and three bytes are left over. Comparing the count also avoids multiplying sizes before checking that they fit. In `memory_init`, replace only the `if (usable < stride)` check with the `markers_that_fit` calculation and guard below. Then replace the direct `Game` placement block, from its comment through `cursor += stride`, with the loop shown here.
 
