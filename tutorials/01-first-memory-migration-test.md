@@ -2,13 +2,17 @@
 
 Start with one Google Test case: the source player has **37 HP**, and the destination player has a default of **12 ammo**. After copying `hp`, expect the destination to keep its default ammo and the source to remain unchanged.
 
-Start here once the [00b · Initialization tests](00b-google-test-tutorial.md) pass. No DLLs, generated headers, or console app are needed. Leave `memorymigration/main.c` untouched.
+Start here once the [00b · Initialization tests](00b-google-test-tutorial.md) pass. No DLLs, generated headers, or console app are needed.
 
 ## 1. Add the byte-copy helper to `memory.lib`
 
 In `memorymigration/memory/memory.h`, add this type and declaration inside the existing C linkage guards:
 
+`memorymigration/memory/memory.h`
+
 ```c
+// ... (inside the C linkage guards, after memory_init)
+
 typedef struct {
     size_t src_offset;
     size_t dest_offset;
@@ -16,13 +20,19 @@ typedef struct {
 } CopyOp;
 
 bool copy_field(const MemoryBlock *source, const MemoryBlock *destination, CopyOp op);
+
+// ... (keep the closing C linkage and header guards)
 ```
 
 ## 2. Add and run the unit test
 
 Append this test to the `memory_tests` project's `test.cpp` (`memorymigration/memory_test/test.cpp` in the checkout). The test fixture knows both layouts; the C function only sees byte ranges. `offsetof` measures each layout independently.
 
+`memorymigration/memory_test/test.cpp`
+
 ```cpp
+// ... (your existing MemoryInit tests)
+
 typedef struct { int hp; } PlayerV1;
 typedef struct { int hp; int ammo; } PlayerV2;
 
@@ -57,11 +67,15 @@ TEST(ScalarMigration, CopiesHpAndKeepsAmmoDefault)
 
 **Green:** Replace that stub with the following. This version is only for the known-good fixture; the next test adds range checking.
 
-In `memorymigration/memory/memory.c`, add `#include <string.h>` beside the existing include, then append this function below `memory_init`. The caller supplies valid descriptors for distinct, non-overlapping buffers. `const MemoryBlock *` prevents changing either descriptor, but `destination->base` still points to writable bytes.
+In `memorymigration/memory/memory.c`, add `#include <string.h>` beside the existing include and replace the `copy_field` stub below `memory_init`. The caller supplies valid descriptors for distinct, non-overlapping buffers. `const MemoryBlock *` prevents changing either descriptor, but `destination->base` still points to writable bytes.
 
 [`memcpy`](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/memcpy-wmemcpy) copies a specified number of bytes from a source address to a destination address. It doesn't know what `Player` is or how large either buffer is. Here, we want to copy only the bytes of `hp`, from its offset in the source layout to its independently measured offset in the destination layout. Copying the whole struct could overwrite `ammo` or put `hp` in the wrong slot. This exercise uses the same `int` representation on both sides; `memcpy` does not convert types.
 
+`memorymigration/memory/memory.c`
+
 ```c
+// ... (your existing memory_init; replace the copy_field stub below)
+
 bool copy_field(const MemoryBlock *source, const MemoryBlock *destination, CopyOp op)
 {
     /* Copy only the selected field, leaving other bytes unchanged. */
@@ -78,7 +92,11 @@ Change only `PlayerV2` to `typedef struct { int ammo; int hp; } PlayerV2;`, rebu
 
 Append a separate case to the same `test.cpp`. Start the write at the end of the destination: the offset itself isn't past the limit, but no bytes remain. This exercises the fourth check independently.
 
+`memorymigration/memory_test/test.cpp`
+
 ```cpp
+// ... (your existing ScalarMigration.CopiesHpAndKeepsAmmoDefault test)
+
 TEST(ScalarMigration, RejectsCopyPastDestination)
 {
     PlayerV1 source_player = {.hp = 37};
@@ -111,14 +129,30 @@ TEST(ScalarMigration, RejectsCopyPastDestination)
 
 **Green:** Insert this guard immediately before `memcpy` in `copy_field`:
 
+`memorymigration/memory/memory.c`
+
 ```c
-    /* On each side, check the start before subtracting it from capacity. */
-    if (op.src_offset > source->capacity ||
-        op.size > source->capacity - op.src_offset ||
-        op.dest_offset > destination->capacity ||
-        op.size > destination->capacity - op.dest_offset) {
+bool copy_field(const MemoryBlock *source, const MemoryBlock *destination, CopyOp op)
+{
+    /* First prove that both starts are at or before the end of their blocks. */
+    if (op.src_offset > source->capacity) {
         return false;
     }
+    if (op.dest_offset > destination->capacity) {
+        return false;
+    }
+
+    const size_t source_bytes_remaining = source->capacity - op.src_offset;
+    const size_t destination_bytes_remaining = destination->capacity - op.dest_offset;
+    if (op.size > source_bytes_remaining) {
+        return false;
+    }
+    if (op.size > destination_bytes_remaining) {
+        return false;
+    }
+
+    // ... (keep the memcpy and success return)
+}
 ```
 
 Read the four conditions as two questions per block:
@@ -126,11 +160,13 @@ Read the four conditions as two questions per block:
 | Check | Why it matters |
 | --- | --- |
 | `op.src_offset > source->capacity` | The read can't start past the source block. |
-| `op.size > source->capacity - op.src_offset` | Even a valid start may leave too few bytes to read. |
 | `op.dest_offset > destination->capacity` | The write can't start past the destination block. |
-| `op.size > destination->capacity - op.dest_offset` | Even a valid start may leave too few bytes to write. |
+| `op.size > source_bytes_remaining` | Even a valid start may leave too few bytes to read. |
+| `op.size > destination_bytes_remaining` | Even a valid start may leave too few bytes to write. |
 
-For example, offset 6 in an 8-byte block leaves `8 - 6 = 2` bytes. A four-byte copy would go past the end, so the function returns `false` without copying anything. We check the start before subtracting because `size_t` is unsigned: `8 - 9` would wrap to a large number, not a negative one. `||` evaluates left to right and skips the subtraction on that side if the starting offset is already invalid ([WG14 C99 draft, §§6.2.5, 6.5.14](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)).
+For example, offset **6** in an **8-byte** block leaves `8 - 6 = 2` bytes: byte 6 and byte 7. A two-byte copy fits exactly; a four-byte copy would go past byte 7. Offset **9** is a different failure: it isn't a valid start, so return before subtracting. `size_t` is unsigned, so `8 - 9` would wrap to a large number, not a negative one ([WG14 C99 draft, §6.2.5](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)).
+
+![In an eight-byte block, only bytes 6 and 7 remain at offset 6. Byte 8 is outside the block.](diagrams/copy-range.svg)
 
 Rebuild `memory_tests` and run the `ScalarMigration` group. Expect two passes. If the rejection test fails, check that the destination length comparison uses `destination->capacity - op.dest_offset`, not the full destination capacity.
 

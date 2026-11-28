@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="116" viewBox="0 0 760 116" role="img" aria-labelledby="title desc">
+  <title id="title">The memory schema code generation pipeline</title>
+  <desc id="desc">Player.mem is tokenized, then parsed into struct and field declarations. The generator writes C code, which MSVC compiles into a DLL.</desc>
+  <rect width="760" height="116" rx="12" fill="#f8fafc"/>
+  <g font-family="system-ui,sans-serif" font-size="15" fill="#172554" text-anchor="middle">
+    <g fill="#dbeafe" stroke="#475569">
+      <rect x="19" y="26" width="116" height="64" rx="6"/><rect x="169" y="26" width="116" height="64" rx="6"/>
+      <rect x="319" y="26" width="116" height="64" rx="6"/><rect x="469" y="26" width="116" height="64" rx="6"/>
+      <rect x="619" y="26" width="122" height="64" rx="6"/>
+    </g>
+    <g fill="none" stroke="#475569" stroke-width="2">
+      <path d="M142 58h19m-7-6 7 6-7 6m138-6h19m-7-6 7 6-7 6m138-6h19m-7-6 7 6-7 6m138-6h19m-7-6 7 6-7 6"/>
+    </g>
+    <text x="77" y="55">Player.mem</text><text x="77" y="75">Schema</text>
+    <text x="227" y="55">Lexer</text><text x="227" y="75">Tokens</text>
+    <text x="377" y="55">Parser</text><text x="377" y="75">Structs + fields</text>
+    <text x="527" y="55">Emitter</text><text x="527" y="75">Generated C</text>
+    <text x="680" y="55">cl /LD</text><text x="680" y="75">Engine DLL</text>
+  </g>
+</svg>

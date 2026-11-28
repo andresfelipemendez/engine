@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="684" height="132" viewBox="0 0 684 132" role="img" aria-labelledby="title desc">
+  <title id="title">Struct declarations and their field lists</title>
+  <desc id="desc">A file contains a list of struct declarations. Each struct declaration points to its own list of fields in declaration order.</desc>
+  <rect width="684" height="132" rx="12" fill="#f8fafc"/>
+  <g fill="#dbeafe" stroke="#475569">
+    <rect x="24" y="32" width="116" height="62" rx="6"/>
+    <rect x="194" y="32" width="198" height="62" rx="6"/>
+    <rect x="446" y="32" width="214" height="62" rx="6"/>
+  </g>
+  <g fill="none" stroke="#475569" stroke-width="2">
+    <path d="M149 63h36m-8-6 8 6-8 6 M401 63h36m-8-6 8 6-8 6"/>
+  </g>
+  <g font-family="system-ui,sans-serif" font-size="16" fill="#172554" text-anchor="middle">
+    <text x="82" y="68">File</text>
+    <text x="293" y="58">List of structs</text>
+    <text x="293" y="79">e.g. Record</text>
+    <text x="553" y="58">Fields within each struct</text>
+    <text x="553" y="79">e.g. tag, count, value, end</text>
+  </g>
+</svg>

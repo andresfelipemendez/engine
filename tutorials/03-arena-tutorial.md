@@ -6,6 +6,8 @@ After [the memory index](02-memory-index-tutorial.md), build an allocator that l
 
 Create `arena-lab` outside the repository. Add `arena-lab/arena.c` to `memory_tests` as an Existing Item, using C (`/TC`) and no precompiled header. Add the scratch directory to the project's include paths. In `arena-lab/arena.h` write:
 
+`arena-lab/arena.h`
+
 ```c
 #ifndef ARENA_H
 #define ARENA_H
@@ -31,6 +33,8 @@ void *arena_alloc(Arena *arena, size_t size, size_t alignment);
 
 In `arena-lab/arena.c`, build a stub that does not lend any memory yet:
 
+`arena-lab/arena.c`
+
 ```c
 #include "arena.h"
 #include <stdint.h>
@@ -51,6 +55,8 @@ void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 
 Create `memorymigration/memory_test/arena_test.cpp` in `memory_tests`:
 
+`memorymigration/memory_test/arena_test.cpp`
+
 ```cpp
 #include "pch.h"
 #include "arena.h"
@@ -68,11 +74,16 @@ TEST(Arena, LendsOneByte)
 
 **Red:** Build and run `Arena.LendsOneByte` in Test Explorer. The returned pointer is null. **Green:** Replace the body of `arena_alloc` with these lines. The fixture guarantees that the request fits; the next case will challenge that assumption. Pass `Arena *` because advancing `used` must update the caller's cursor.
 
+`arena-lab/arena.c`
+
 ```c
+void *arena_alloc(Arena *arena, size_t size, size_t alignment)
+{
     (void)alignment;
     unsigned char *result = arena->base + arena->used;
     arena->used += size;
     return result;
+}
 ```
 
 Rerun the case; expect one pass.
@@ -81,7 +92,11 @@ Rerun the case; expect one pass.
 
 Append to `arena_test.cpp`:
 
+`memorymigration/memory_test/arena_test.cpp`
+
 ```cpp
+// ... (your existing Arena.LendsOneByte test)
+
 TEST(Arena, OversizedRequestDoesNotConsumeSpace)
 {
     unsigned char bytes[8];
@@ -96,17 +111,31 @@ TEST(Arena, OversizedRequestDoesNotConsumeSpace)
 
 **Red:** The allocator returns a non-null pointer and advances past capacity. The test never dereferences it. **Green:** Insert the following guard before calculating `result`. Using subtraction avoids forming an overflowing end offset. Rerun `Arena`; expect two passes.
 
+`arena-lab/arena.c`
+
 ```c
-    if (size > arena->capacity - arena->used) {
+void *arena_alloc(Arena *arena, size_t size, size_t alignment)
+{
+    // ... (keep (void)alignment here for now)
+
+    const size_t bytes_remaining = arena->capacity - arena->used;
+    if (size > bytes_remaining) {
         return NULL;
     }
+
+    // ... (keep the pointer calculation, cursor update, and return)
+}
 ```
 
 ## 3. Align the address, including the padding in the fit check
 
 Append to `arena_test.cpp`. Force a known 8-byte-aligned starting address with C++'s `alignas` **only in the test fixture**. The allocator remains C. After three bytes the next aligned position is byte eight.
 
+`memorymigration/memory_test/arena_test.cpp`
+
 ```cpp
+// ... (your existing Arena.OversizedRequestDoesNotConsumeSpace test)
+
 TEST(Arena, PadsTheNextSlice)
 {
     alignas(8) unsigned char bytes[16];
@@ -128,24 +157,46 @@ TEST(Arena, RejectsWhenOnlyPaddingMakesItTooLarge)
 }
 ```
 
-**Red:** Run the alignment case first: the allocator returns byte three. The padding case also fails because the allocator checks only the payload size. **Green:** Replace `arena_alloc` with the implementation below. Compute padding from the actual address, not just `used`, because the caller may supply a base that is not aligned for the requested type. On this target `uintptr_t` supports the pointer round trip ([C99 §7.18.1.4](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). The bit test restricts the accepted alignments to powers of two; that restriction and rejection of zero-size requests are allocator API choices.
+**Red:** Run the alignment case first: the allocator returns byte three. The padding case also fails because the allocator checks only the payload size. **Green:** Replace `arena_alloc` with the implementation below. Compute padding from the actual address, not just `used`, because the caller may supply a base that is not aligned for the requested type. On this target `uintptr_t` supports the pointer round trip ([C99 §7.18.1.4](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). The allocator accepts powers of two as alignments. In binary a power of two has one set bit: `8` is `1000`. Subtracting one gives `0111`, so the two values share no set bits. A number such as `6` (`0110`) shares a set bit with `5` (`0101`), so reject it. Reject zero before subtracting one. For the address check, imagine the aligned base is at address `32` and three bytes are used: address `35` has remainder `3` when divided by `8`. Skip `8 - 3 = 5` bytes to reach address `40`. If the remainder is zero, skip nothing.
+
+`arena-lab/arena.c`
 
 ```c
+// ... (keep the includes and arena_init; replace arena_alloc below)
+
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 {
-    if (!size || !alignment || (alignment & (alignment - 1)) != 0) {
+    if (size == 0 || alignment == 0) {
         return NULL;
     }
-    size_t remaining = arena->capacity - arena->used;
+    const size_t one_below_alignment = alignment - 1;
+    const size_t shared_bits = alignment & one_below_alignment;
+    if (shared_bits != 0) {
+        return NULL;
+    }
+
+    const size_t bytes_remaining = arena->capacity - arena->used;
     unsigned char *cursor = arena->base + arena->used;
-    size_t misalignment = (uintptr_t)cursor % alignment;
-    size_t padding = misalignment ? alignment - misalignment : 0;
-    /* Prove the padding and payload fit before changing the cursor. */
-    if (padding > remaining || size > remaining - padding) {
+    const uintptr_t cursor_address = (uintptr_t)cursor;
+    const size_t remainder = cursor_address % alignment;
+    size_t padding = 0;
+    if (remainder != 0) {
+        padding = alignment - remainder;
+    }
+
+    /* Subtract padding only after proving that it fits. */
+    if (padding > bytes_remaining) {
         return NULL;
     }
-    arena->used += padding + size;
-    return cursor + padding;
+    const size_t bytes_after_padding = bytes_remaining - padding;
+    if (size > bytes_after_padding) {
+        return NULL;
+    }
+
+    unsigned char *aligned_start = cursor + padding;
+    arena->used += padding;
+    arena->used += size;
+    return aligned_start;
 }
 ```
 

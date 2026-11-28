@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="674" height="152" viewBox="0 0 674 152" role="img" aria-labelledby="title desc">
+  <title id="title">A two-byte copy at offset six fits an eight-byte block</title>
+  <desc id="desc">The eight bytes are numbered zero through seven. At offset six, only bytes six and seven remain. Byte eight is outside the block.</desc>
+  <rect width="674" height="152" rx="12" fill="#f8fafc"/>
+  <g font-family="system-ui,sans-serif" font-size="16" fill="#172554">
+    <text x="24" y="30" font-weight="700">8-byte block</text>
+    <g stroke="#475569">
+      <path fill="#e2e8f0" d="M24 44h378v44H24z"/>
+      <path fill="#bbf7d0" d="M402 44h126v44H402z"/>
+      <path fill="#fee2e2" stroke-dasharray="4 4" d="M528 44h63v44h-63z"/>
+      <path d="M87 44v44m63-44v44m63-44v44m63-44v44m63-44v44m126-44v44"/>
+    </g>
+    <g text-anchor="middle">
+      <text x="55" y="72">0</text><text x="118" y="72">1</text><text x="181" y="72">2</text>
+      <text x="244" y="72">3</text><text x="307" y="72">4</text><text x="370" y="72">5</text>
+      <text x="433" y="72">6</text><text x="496" y="72">7</text><text x="559" y="72">8</text>
+      <text x="465" y="115">2 bytes left</text><text x="594" y="115">Outside block</text>
+    </g>
+  </g>
+</svg>

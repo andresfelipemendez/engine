@@ -5,7 +5,9 @@ static void CheckCursors(MemoryBlock block)
 {
 	ASSERT_TRUE(memory_init(block));
 	const Memory* index = (const Memory*)block.base;
-	EXPECT_EQ(sizeof(Memory), index->front);
+	const Region* game = &index->regions[REGION_GAME];
+	const size_t after_game = game->offset + game->size;
+	EXPECT_EQ(after_game, index->front);
 	EXPECT_EQ(block.capacity, index->back);
 }
 
@@ -158,4 +160,34 @@ TEST(CopyPlan, MovesOnlyHp)
 	ASSERT_TRUE(copy_field(&source, &dest, op));
 	EXPECT_EQ(37, dest_player.hp);
 	EXPECT_EQ(12, dest_player.ammo);
+}
+
+static void CheckGameSlot(MemoryBlock block)
+{
+	ASSERT_TRUE(memory_init(block));
+
+	const Memory* index = (const Memory*)block.base;
+	const Region* game = &index->regions[REGION_GAME];
+	ASSERT_GE(game->offset, sizeof(Memory));
+	ASSERT_LE(game->offset, block.capacity);
+	ASSERT_EQ(0u, game->offset % sizeof(Marker));
+	ASSERT_EQ(sizeof(Marker), game->size);
+	ASSERT_LE(game->size, block.capacity - game->offset);
+
+	const unsigned char* bytes = block.base;
+	const Marker* marker = (const Marker*)(bytes + game->offset);
+	EXPECT_EQ(20, marker->value);
+}
+
+TEST(MemoryIndex, FindsGameInFixedSlot)
+{
+	const size_t capacity = 256;
+	MemoryBlock block = {
+		.base=(unsigned char*)malloc(capacity),
+		.capacity = capacity,
+	};
+
+	ASSERT_TRUE(block.base != NULL);
+	CheckGameSlot(block);
+	free(block.base);
 }

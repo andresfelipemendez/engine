@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "01a-copy-plan-tutorial.md",
+                "file": "02-memory-index-tutorial.md",
                 "mode": "preview",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "01a-copy-plan-tutorial"
+              "title": "02-memory-index-tutorial"
             }
           }
         ]
@@ -191,6 +191,14 @@
   },
   "active": "d09ab22508151ee4",
   "lastOpenFiles": [
+    "diagrams/ast-structure.svg",
+    "diagrams/copy-range.svg",
+    "diagrams/memory-index.svg",
+    "diagrams/marker-padding.svg",
+    "diagrams/codegen-pipeline.svg",
+    "diagrams/array-migration.svg",
+    "diagrams",
+    "01a-copy-plan-tutorial.md",
     "01-first-memory-migration-test.md",
     "00b-google-test-tutorial.md",
     "00a-memory-library-tutorial.md",

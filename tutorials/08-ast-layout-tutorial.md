@@ -6,7 +6,9 @@ Work through one struct first, then parse a list. These are snippets to adapt in
 
 ## 1. Pick a tiny grammar and an expected result
 
-Start with tagged struct definitions containing one or more named fields of type `char`, `int`, or `double`. For now, require one field per declaration. No typedefs, pointers, arrays, bit-fields, or packing directives yet.
+Start with tagged struct definitions containing one or more named fields of type `char`, `int`, or `double`. For now, require one field per declaration. No typedefs, pointers, arrays, bit-fields, or packing directives yet. Create `layout-lab` outside the repository and save this fixture there:
+
+`layout-lab/record_fixture.h`
 
 ```c
 struct Record {
@@ -42,9 +44,14 @@ There are deliberately no byte offsets in that output yet. The source token for 
 
 ## 2. Decide what the AST stores
 
-Reuse the `Token` type from the lexer tutorial. Here, a name token is a compact reference back to the original source bytes. An arena-allocated linked list is a simple first choice: you can add fields without knowing how many are coming, and you can keep them in declaration order.
+Create `layout-lab/ast_example.c` for the parser sketch. Reuse the `Token` type from the lexer tutorial and `Arena` from the arena tutorial. Here, a name token is a compact reference back to the original source bytes. An arena-allocated linked list is a simple first choice: you can add fields without knowing how many are coming, and you can keep them in declaration order.
+
+`layout-lab/ast_example.c`
 
 ```c
+#include "lexer.h"
+#include "arena.h"
+
 typedef enum {
     TYPE_CHAR, TYPE_INT, TYPE_DOUBLE
 } TypeKind;
@@ -62,13 +69,19 @@ typedef struct StructDecl {
 } StructDecl;
 ```
 
-Think of this as `file → list of structs → list of fields`. The links aren't the layout of the described C structs: they are just how your **parser's own objects** are organized. Keep the file buffer alive so you can print a name with `fwrite(source + name.start, 1, name.length, stdout)`.
+![A file contains a list of struct declarations, and each declaration has its own list of fields in declaration order.](diagrams/ast-structure.svg)
+
+The links aren't the layout of the described C structs: they are just how your **parser's own objects** are organized. Keep the file buffer alive so you can print a name with `fwrite(source + name.start, 1, name.length, stdout)`.
 
 ## 3. Build one node at a time with one lookahead token
 
 A parser often needs to look before consuming. For example, when reading a struct body, `}` means “there are no more fields.” Keep one current token in the parser. `take` advances only when that token is the kind you expected.
 
+`layout-lab/ast_example.c`
+
 ```c
+// ... (your existing TypeKind, FieldDecl, and StructDecl declarations)
+
 /* These examples use lexer.h and arena.h from the earlier tutorials. */
 typedef struct {
     Lexer lex;
@@ -93,7 +106,11 @@ Initialize `Parser p = {0};`, set `p.lex` to a fresh lexer over your source, set
 
 Each grammar rule can be a function. Here's the field rule. Notice that it validates the tokens before it allocates the node:
 
+`layout-lab/ast_example.c`
+
 ```c
+// ... (your existing Parser type and take helper)
+
 static FieldDecl *parse_field(Parser *p)
 {
     TypeKind type;
@@ -139,18 +156,27 @@ Start `parse_struct` with **one** call to `parse_field` between the braces. Test
 
 One way to append without a special case for the first field uses a pointer to the link where the next field goes:
 
-```c
-FieldDecl *first = NULL;
-FieldDecl **link = &first;
+`layout-lab/ast_example.c`
 
-while (p->current.kind != TOK_RBRACE) {
-    FieldDecl *field = parse_field(p);
-    if (field == NULL) {
-        return NULL;
+```c
+static StructDecl *parse_struct(Parser *p)
+{
+    // ... (read struct, the tag, and the opening brace)
+
+    FieldDecl *first = NULL;
+    FieldDecl **link = &first;
+
+    while (p->current.kind != TOK_RBRACE) {
+        FieldDecl *field = parse_field(p);
+        if (field == NULL) {
+            return NULL;
+        }
+        /* Write the tail link and advance it without reversing declaration order. */
+        *link = field;
+        link = &field->next;
     }
-    /* Write the tail link and advance it without reversing declaration order. */
-    *link = field;
-    link = &field->next;
+
+    // ... (check the closing brace and semicolon and return the StructDecl)
 }
 ```
 
@@ -167,7 +193,7 @@ Start with `cursor = 0` and `struct_alignment = 1`. For each field, in declarati
 3. Advance `cursor` to `field_offset + size`.
 4. Track the largest alignment of any field.
 
-Finally, round the cursor up to the struct's alignment to get the **struct size**. That trailing padding makes the next element in an array of these structs start at a correctly aligned address. A simple way to find padding is `remainder = cursor % alignment`, then `padding = remainder ? alignment - remainder : 0`. Check for overflow before adding padding or field size.
+Finally, round the cursor up to the struct's alignment to get the **struct size**. That trailing padding makes the next element in an array of these structs start at a correctly aligned address. Divide the cursor by the alignment and keep the remainder. For example, cursor `17` is one byte past the eight-byte boundary at `16`, so add `8 - 1 = 7` bytes to land at `24`. If the remainder is already zero, add nothing. Check for overflow before adding padding or field size in a general layout pass.
 
 For `Record`, under the stated target and packing:
 
@@ -186,6 +212,8 @@ Store this separately from the AST at first. For example, a layout record can po
 
 Before walking an AST, test the rule for **placing one member**. In a scratch `layout-lab/member_layout.c`, add this compiling stub. Add the file to `memory_tests` as an Existing Item (`/TC`, no precompiled header). Here `cursor` is the end of the preceding member and `alignment` is a known nonzero target alignment.
 
+`layout-lab/member_layout.c`
+
 ```c
 #include <stddef.h>
 
@@ -198,6 +226,8 @@ size_t member_offset(size_t cursor, size_t alignment)
 ```
 
 Create `memorymigration/memory_test/layout_test.cpp`:
+
+`memorymigration/memory_test/layout_test.cpp`
 
 ```cpp
 #include "pch.h"
@@ -216,7 +246,11 @@ TEST(MemberLayout, PlacesFirstMemberAtZero)
 
 Now append a second case with a member that cannot start immediately after the preceding byte:
 
+`memorymigration/memory_test/layout_test.cpp`
+
 ```cpp
+// ... (your existing MemberLayout.PlacesFirstMemberAtZero test)
+
 struct TwoMembers { char tag; int count; };
 
 TEST(MemberLayout, PadsBeforeAnInt)
@@ -227,30 +261,49 @@ TEST(MemberLayout, PadsBeforeAnInt)
 
 **Red:** The helper gives offset 1, while MSVC x64 puts `count` at offset 4. **Green:** Replace the body with the padding calculation below. This helper is for the small test inputs; validate overflow and alignment before applying it to a general layout.
 
+`layout-lab/member_layout.c`
+
 ```c
-    size_t remainder = cursor % alignment;
-    return cursor + (remainder ? alignment - remainder : 0);
+size_t member_offset(size_t cursor, size_t alignment)
+{
+    const size_t remainder = cursor % alignment;
+    size_t padding = 0;
+    if (remainder != 0) {
+        padding = alignment - remainder;
+    }
+    const size_t aligned_offset = cursor + padding;
+    return aligned_offset;
+}
 ```
 
 Run both `MemberLayout` cases. They should pass. Now append one `Record` test to compare the full calculation from §4 with the compiler. Copy `struct Record` from §1 into `layout_test.cpp` above the test. Use four explicit calls instead of walking the AST yet:
 
+`memorymigration/memory_test/layout_test.cpp`
+
 ```cpp
+// ... (your existing MemberLayout.PadsBeforeAnInt test; keep the Record definition above the test below)
+
 TEST(MemberLayout, MatchesRecordIncludingTailPadding)
 {
     const size_t tag = member_offset(0, alignof(char));
-    const size_t count = member_offset(tag + sizeof(char), alignof(int));
-    const size_t value = member_offset(count + sizeof(int), alignof(double));
-    const size_t end = member_offset(value + sizeof(double), alignof(char));
+    const size_t after_tag = tag + sizeof(char);
+    const size_t count = member_offset(after_tag, alignof(int));
+    const size_t after_count = count + sizeof(int);
+    const size_t value = member_offset(after_count, alignof(double));
+    const size_t after_value = value + sizeof(double);
+    const size_t end = member_offset(after_value, alignof(char));
     EXPECT_EQ(offsetof(Record, tag), tag);
     EXPECT_EQ(offsetof(Record, count), count);
     EXPECT_EQ(offsetof(Record, value), value);
     EXPECT_EQ(offsetof(Record, end), end);
     /* Array stride includes tail padding; the last field ends at byte 17. */
-    EXPECT_EQ(sizeof(Record), member_offset(end + sizeof(char), alignof(Record)));
+    const size_t after_last_member = end + sizeof(char);
+    const size_t record_stride = member_offset(after_last_member, alignof(Record));
+    EXPECT_EQ(sizeof(Record), record_stride);
 }
 ```
 
-Expect the suite to pass. To see what the last assertion protects, first compare `end + sizeof(char)` directly with `sizeof(Record)`; it fails with 17 versus 24. Restore the round-up before letting a list of AST fields drive this same rule in a loop. The compiler is the independent check, not a second copy of your algorithm.
+Expect the suite to pass. To see what the last assertion protects, first compare `after_last_member` directly with `sizeof(Record)`; it fails with 17 versus 24. Restore the round-up before letting a list of AST fields drive this same rule in a loop. The compiler is the independent check, not a second copy of your algorithm.
 
 **What to add next:** Try fixed-size arrays, then pointers, then fields that are another previously defined struct. At that point, you'll want a type representation richer than the three-value `TypeKind` and a lookup table for struct tags. Treat `#pragma pack`, explicit alignment, unions, and bit-fields as later features; don't silently claim correct offsets for input that uses rules you haven't modeled. If you plan to migrate memory between struct versions, record the layout for **each version separately**—matching field names do not imply matching offsets.
 

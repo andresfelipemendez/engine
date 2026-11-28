@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="222" viewBox="0 0 700 222" role="img" aria-labelledby="title desc">
+  <title id="title">Copy two live scores to a different block offset</title>
+  <desc id="desc">The source reference points to byte 128 and has two live scores in four reserved slots. The destination reference points to byte 200 and has two live scores in two reserved slots.</desc>
+  <rect width="700" height="222" rx="12" fill="#f8fafc"/>
+  <g font-family="system-ui,sans-serif" font-size="16" fill="#172554">
+    <text x="24" y="32" font-weight="700">Source: offset 128, count 2, capacity 4</text>
+    <text x="24" y="143" font-weight="700">Destination: offset 200, count 2, capacity 2</text>
+    <g stroke="#475569">
+      <path fill="#bbf7d0" d="M24 46h192v42H24z M24 157h192v42H24z"/>
+      <path fill="#e2e8f0" d="M216 46h192v42H216z"/>
+      <path d="M120 46v42m192-42v42m-192 69v42"/>
+      <path d="M184 99v24m-6-7 6 7 6-7" fill="none" stroke-width="2"/>
+    </g>
+    <g text-anchor="middle">
+      <text x="72" y="73">10</text><text x="168" y="73">20</text>
+      <text x="264" y="73">unused</text><text x="360" y="73">unused</text>
+      <text x="72" y="184">10</text><text x="168" y="184">20</text>
+    </g>
+    <text x="205" y="116">Copy only the two live scores</text>
+  </g>
+</svg>

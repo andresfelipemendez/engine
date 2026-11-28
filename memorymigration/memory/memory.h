@@ -9,25 +9,6 @@
 extern "C" {
 #endif
 
-typedef enum {
-	REGION_ENGINE,
-	REGION_GAME,
-	REGION_EDITOR,
-	REGION_COUNT
-} RegionType;
-
-typedef struct {
-	size_t offset;
-	size_t size;
-} Region;
-
-typedef struct {
-	size_t count;
-	size_t front;
-	size_t back;
-	Region regions[3];
-} Memory;
-
 typedef struct {
 	unsigned char* base;
 	size_t capacity;
@@ -43,6 +24,28 @@ typedef struct {
 	size_t dest_offset;
 	size_t size;
 } CopyOp;
+
+typedef enum {
+	REGION_ENGINE,
+	REGION_GAME,
+	REGION_EDITOR,
+	REGION_COUNT
+} RegionType;
+
+typedef struct {
+	size_t offset;
+	size_t size;
+} Region;
+
+typedef struct {
+	size_t back;
+	size_t front;
+	Region regions[REGION_COUNT];
+} Memory;
+
+typedef struct {
+	int value;
+} Marker;
 
 bool memory_init(MemoryBlock block);
 bool copy_field(const MemoryBlock* src, const MemoryBlock* dest, CopyOp op);

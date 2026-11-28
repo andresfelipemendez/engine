@@ -1,14 +1,43 @@
 #include "memory.h"
+#include <string.h>
 
 bool memory_init(MemoryBlock block) {
 	if (!block.base || block.capacity < sizeof(Memory))
 		return false;
 
+	size_t cursor = sizeof(Memory);
+	const size_t stride = sizeof(Marker);
+	const size_t remainder = cursor % stride;
+	size_t padding = 0;
+	if (remainder != 0) {
+		padding = stride - remainder;
+	}
+
+	const size_t remaining = block.capacity - cursor;
+	if (padding > remaining) {
+		return false;
+	}
+
+	const size_t usable = remaining - padding;
+	if (usable < stride) {
+		return false;
+	}
+	cursor += padding;
+
 	Memory* index = (Memory*)block.base;
-	*index = (Memory){
-		.front = sizeof(Memory), 
-		.back = block.capacity
+	unsigned char* bytes = block.base;
+
+	*index = (Memory){0};
+	index->regions[REGION_GAME] = (Region){
+		.offset = cursor,
+		.size = stride
 	};
+	*(Marker*)(bytes + cursor) = (Marker){
+		.value = 20,
+	};
+	cursor += stride;
+	index->front = cursor;
+	index->back = block.capacity;
 	return true;
 }
 

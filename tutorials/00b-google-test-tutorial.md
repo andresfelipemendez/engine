@@ -6,6 +6,8 @@ Complete [the static library and Google Test setup](00a-memory-library-tutorial.
 
 Replace the template in `memorymigration/memory_test/test.cpp` with the following. A fatal assertion returns from `CheckCursors`, so the calling test still frees its allocation ([Google Test assertion behavior](https://google.github.io/googletest/reference/assertions.html)).
 
+`memorymigration/memory_test/test.cpp`
+
 ```cpp
 #include "pch.h"
 #include "memory.h"
@@ -37,10 +39,15 @@ TEST(MemoryInit, SetsCursors)
 
 **Green:** In `memorymigration/memory/memory.c`, replace the stub body with these lines. At this checkpoint the caller supplies valid storage. The header is the only occupied part of the block.
 
+`memorymigration/memory/memory.c`
+
 ```c
+bool memory_init(MemoryBlock block)
+{
     Memory *index = (Memory *)block.base;
     *index = (Memory){.front = sizeof(Memory), .back = block.capacity};
     return true;
+}
 ```
 
 Run the test again: `front` points just past the header and `back` is the full capacity.
@@ -49,7 +56,11 @@ Run the test again: `front` points just past the header and `back` is the full c
 
 Append this case to `test.cpp`. The real stack allocation can hold a full header; only the advertised capacity is smaller. That keeps the first failing run safe while still testing the contract.
 
+`memorymigration/memory_test/test.cpp`
+
 ```cpp
+// ... (your existing MemoryInit.SetsCursors test)
+
 TEST(MemoryInit, RejectsUndersizedBlock)
 {
     Memory storage = {0};
@@ -64,17 +75,28 @@ TEST(MemoryInit, RejectsUndersizedBlock)
 
 **Red:** The function returns `true`. **Green:** Insert this guard before the write to `index` and rerun both cases.
 
+`memorymigration/memory/memory.c`
+
 ```c
+bool memory_init(MemoryBlock block)
+{
     if (block.capacity < sizeof(Memory)) {
         return false;
     }
+
+    // ... (keep the Memory header write and return true)
+}
 ```
 
 ## 3. Reject a null address before writing
 
 The current implementation would dereference a null pointer. Don't deliberately execute that undefined behavior. Add a temporary `if (!block.base) { return true; }` branch before the cast so the next test can **fail safely**. Append this case:
 
+`memorymigration/memory_test/test.cpp`
+
 ```cpp
+// ... (your existing MemoryInit.RejectsUndersizedBlock test)
+
 TEST(MemoryInit, RejectsNullBlock)
 {
     MemoryBlock block = {.base = NULL, .capacity = 256};

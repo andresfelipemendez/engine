@@ -14,7 +14,9 @@ Use the Step 05 fixture files, commands, and generator in `codegen-lab`. `build/
 
 ## 3. Return a layout from inside the DLL
 
-This is the complete example of `build/v2/memory_layout.inc` referenced by [Step 05](05-c-codegen-tutorial.md#5-emit-the-tables-and-shared-api). The generator owns the two tables between the macros and exports. [`offsetof`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.17) measures a member relative to its enclosing type. `_Alignof` is C11; these Windows fixture builds use `/std:c11`.
+This is the complete example of `build/v2/memory_layout.inc` referenced by [Step 05](05-c-codegen-tutorial.md#5-emit-the-tables-and-shared-api). The generator owns the two tables between the macros and exports. `COUNT` divides the byte size of the whole array by the byte size of one row: if a table occupies `48` bytes and one row occupies `24`, it has `2` rows. Use it only with actual arrays, not pointers. Keep this calculation in the macro because it must be a compile-time constant for the static table initializer. [`offsetof`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.17) measures a member relative to its enclosing type. `_Alignof` is C11; these Windows fixture builds use `/std:c11`.
+
+`codegen-lab/build/v2/memory_layout.inc`
 
 ```c
 #include "engine_api.h"
@@ -80,6 +82,8 @@ cl /nologo /W4 /TC /std:c11 /LD /Ibuild\v1 engine.c /Fobuild\v1\engine.obj /Febu
 
 For local tests, set the fixture directory in a `.runsettings` file next to your test solution. Use the **absolute** path of your `codegen-lab/build` directory, then select the file under **Test → Configure Run Settings**. [Visual Studio run settings](https://learn.microsoft.com/en-us/visualstudio/test/configure-unit-tests-by-using-a-dot-runsettings-file) documents test environment variables. Alternatively, set the same variable in the shell before running the Google Test executable with `--gtest_filter=DllMigration.*`.
 
+`memorymigration/engine-fixtures.runsettings`
+
 ```xml
 <RunSettings>
   <RunConfiguration>
@@ -91,6 +95,8 @@ For local tests, set the fixture directory in a `.runsettings` file next to your
 ```
 
 Create `memorymigration/memory_test/dll_test.cpp` in `memory_tests`. Keep `pch.h` first. [`LoadLibraryW`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryw) takes the full fixture path; [`GetProcAddress`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) resolves an exported name. Run assertions inside a helper so the test always reaches `FreeLibrary` for a module it loaded.
+
+`memorymigration/memory_test/dll_test.cpp`
 
 ```cpp
 #include "pch.h"
@@ -145,7 +151,11 @@ TEST(DllMigration, LoadsOneLayout)
 
 Append the following to `codegen-lab/engine.c` below the generated include. This is the Step 02a pattern with a one-region private index at byte zero. A larger `engine` array in v2 moves the region; the generated `fields_Player` table still measures fields relative to `Player`. The host will ask for the required size, not cast the block. `engine_init` creates ordinary defaults for this fixture; the source build uses a known HP value so the test can observe migration.
 
+`codegen-lab/engine.c`
+
 ```c
+#include "memory_layout.inc"  // Keep the existing include.
+
 #ifdef PLAYER_HAS_AMMO
 #define ENGINE_WORDS 2
 #else
@@ -230,7 +240,11 @@ First append just `DllMigration.MigratesMatchingHp` from the bottom of the snipp
 
 **First green:** Replace the stub with the helpers below, but don't add the rejection test yet. In `CheckMigration`, initially require `ASSERT_TRUE(planned)`, `ASSERT_EQ(1u, count)`, and `ASSERT_TRUE(copy_field(&source->block, &destination->block, op))` instead of the `should_copy` assertion and its `if/else`. This build only handles the compatible migration. Run `MigratesMatchingHp` before adding failure handling. The host supplies separate committed pages using [`VirtualAlloc`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc); this fixture uses only ordinary x64 struct alignment. The test never includes `FixtureState` or `FixtureIndex`. On a failed plan it performs no copy, and the source engine's read export still works. Validate sizes against the actual allocations before applying even a successful plan.
 
+`memorymigration/memory_test/dll_test.cpp`
+
 ```cpp
+// ... (your existing DllMigration.LoadsOneLayout test; replace the RunMigration stub and keep only one copy of each test)
+
 typedef uint64_t (__cdecl *SizeFn)(void);
 typedef int (__cdecl *InitFn)(void *, uint64_t);
 typedef int (__cdecl *LiveFn)(const void *, uint64_t, RegionLayout *, EngineLayout *);

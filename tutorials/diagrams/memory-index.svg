@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="124" viewBox="0 0 760 124" role="img" aria-labelledby="title desc">
+  <title id="title">Fixed regions in a memory block</title>
+  <desc id="desc">The Memory index begins at byte zero. Padding and the Engine, Game, and Editor regions follow, then free space.</desc>
+  <rect width="760" height="124" rx="12" fill="#f8fafc"/>
+  <g font-family="system-ui,sans-serif" font-size="16" fill="#172554">
+    <text x="22" y="29" font-weight="700">Block base: offset 0</text>
+    <g stroke="#475569">
+      <rect x="22" y="46" width="174" height="47" fill="#bfdbfe"/>
+      <rect x="196" y="46" width="84" height="47" fill="#e2e8f0"/>
+      <rect x="280" y="46" width="103" height="47" fill="#dcfce7"/>
+      <rect x="383" y="46" width="103" height="47" fill="#dcfce7"/>
+      <rect x="486" y="46" width="103" height="47" fill="#dcfce7"/>
+      <rect x="589" y="46" width="149" height="47" fill="#fff"/>
+    </g>
+    <g text-anchor="middle">
+      <text x="109" y="75">Memory index</text><text x="238" y="75">Padding</text>
+      <text x="332" y="75">Engine</text><text x="435" y="75">Game</text>
+      <text x="538" y="75">Editor</text><text x="664" y="75">Free space</text>
+    </g>
+  </g>
+</svg>

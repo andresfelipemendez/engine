@@ -6,16 +6,26 @@ Finish [the planner](01a-copy-plan-tutorial.md) and [the byte-zero index](02-mem
 
 In `memorymigration/memory/memory.h`, declare this function inside the C linkage guards. Its caller owns `region`, so the returned `EngineLayout.regions` can point to it without referring to a local variable that disappears on return. Keep `region` and the field table alive until planning finishes.
 
+`memorymigration/memory/memory.h`
+
 ```c
+// ... (inside the C linkage guards, after build_copy_plan)
+
 bool describe_game(MemoryBlock block, const FieldLayout *fields,
                    uint32_t count, RegionLayout *region, EngineLayout *layout);
+
+// ... (keep the closing C linkage and header guards)
 ```
 
 ## 2. Describe one initialized fixture
 
 In `memorymigration/memory/memory.c`, add `describe_game` with the declared signature. Cast the five parameters to `void` and return `false` for now. Append these fixture declarations and first test to `memorymigration/memory_test/test.cpp`:
 
+`memorymigration/memory_test/test.cpp`
+
 ```cpp
+// ... (your existing MemoryIndex tests)
+
 typedef struct { int32_t hp; } LiveGame;
 typedef struct { Memory index; int32_t engine[1]; LiveGame game; } LiveV1;
 
@@ -47,7 +57,11 @@ TEST(LiveLayout, DescribesOneGame)
 
 This is an **engine-side** helper for already initialized blocks, not a new operation the host performs on arbitrary bytes.
 
+`memorymigration/memory/memory.c`
+
 ```c
+// ... (keep the planner and fits; replace the describe_game stub)
+
 bool describe_game(MemoryBlock block, const FieldLayout *fields,
                    uint32_t count, RegionLayout *region, EngineLayout *layout)
 {
@@ -55,8 +69,8 @@ bool describe_game(MemoryBlock block, const FieldLayout *fields,
         return false;
     }
     const Memory *index = (const Memory *)block.base;
-    const Region *game = memory_find_region(index, REGION_GAME);
-    if (!game || game->offset < sizeof(Memory) ||
+    const Region *game = &index->regions[REGION_GAME];
+    if (game->offset < sizeof(Memory) ||
         !fits(game->offset, game->size, block.capacity)) {
         return false;
     }
@@ -88,7 +102,11 @@ Run `DescribesOneGame` again. Expect one pass.
 
 Append to `memorymigration/memory_test/test.cpp`. These fixture structs stand in for two engine builds. The setup writes the index directly so the test isolates placement from the allocator. The descriptor passed to the planner is identical in shape for both builds, but its region offset differs.
 
+`memorymigration/memory_test/test.cpp`
+
 ```cpp
+// ... (your existing LiveV1 fixture and LiveLayout.DescribesOneGame test)
+
 typedef struct { Memory index; int32_t engine[2]; LiveGame game; } LiveV2;
 
 TEST(LiveLayout, FindsHpAfterGameMoves)
@@ -127,8 +145,10 @@ TEST(LiveLayout, FindsHpAfterGameMoves)
     size_t count = 0;
     ASSERT_TRUE(build_copy_plan(&source_layout, &destination_layout, &op, 1, &count));
     ASSERT_EQ(1u, count);
-    EXPECT_EQ(source_region.offset + hp.offset, op.src_offset);
-    EXPECT_EQ(destination_region.offset + hp.offset, op.dest_offset);
+    const uint64_t expected_source_offset = source_region.offset + hp.offset;
+    const uint64_t expected_destination_offset = destination_region.offset + hp.offset;
+    EXPECT_EQ(expected_source_offset, op.src_offset);
+    EXPECT_EQ(expected_destination_offset, op.dest_offset);
     ASSERT_TRUE(copy_field(&source, &destination, op));
     EXPECT_EQ(37, destination_block.game.hp);
     EXPECT_EQ(99, destination_block.engine[1]);

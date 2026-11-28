@@ -8,7 +8,11 @@ There are two cases: **inline arrays**, whose elements live inside the struct, a
 
 Append the following to `memorymigration/memory_test/test.cpp` in the same Google Test project as [Step 01](01-first-memory-migration-test.md). For the first run set `.size = 0` in the fixture's `CopyOp`: it describes the right locations but no bytes. Add `#include <stdint.h>` with the other includes. Reuse `copy_field` from `memory.lib`; leave `.mem` and the DLLs alone for this checkpoint.
 
+`memorymigration/memory_test/test.cpp`
+
 ```cpp
+// ... (your existing scalar migration and copy-plan tests)
+
 typedef struct { int32_t scores[2]; } GameV1;
 typedef struct { int32_t scores[3]; } GameV2;
 
@@ -42,7 +46,7 @@ The field description for each version needs the **array offset within the struc
 
 For this exercise, explicitly allow a fixed array to grow or shrink: copy `min(source_count, destination_count)` elements, leave new entries initialized, and drop trailing entries if the array shrank. If dropping game data isn't acceptable, reject shrinking instead. A changed element kind is an error even if both kinds occupy four bytes.
 
-For identical scalar elements, the copy can be one `memcpy`. Before computing the byte count, check that the stride is nonzero and `count <= SIZE_MAX / stride`. Then reuse the source and destination bounds checks from the single-field test. For the example, the copy is two `i32` elements, not three. The source array doesn't have a third element to read.
+For identical scalar elements, the copy can be one `memcpy`. Count elements first, then convert to bytes. Here two `i32` elements at four bytes each mean `2 × 4 = 8` bytes to copy. Before multiplying a general count by a stride, check that the stride is nonzero. Divide `SIZE_MAX` (the largest value `size_t` can hold) by the stride to find how many whole elements its byte count can represent. Reject a larger count before multiplying, then reuse the source and destination bounds checks. For a smaller example, if the byte limit were `15`, three four-byte elements would fit, but four would need `16` bytes. The source array doesn't have a third element to read.
 
 **Red:** Build and run `ArrayMigration.PreservesDefaultInNewSlot` in Test Explorer with the zero-byte operation. The destination scores stay at `-1`. **Green:** Use `.size = sizeof(source_game.scores)` as shown and rerun. The first two scores change, and the extra slot still has its default. No element loop is needed for contiguous values with identical representations. Temporarily use `sizeof(destination_game.scores)` as the byte count. The copy should now be rejected because it requests three elements from a two-element source. Restore the original byte count. Kind validation belongs in the later metadata-driven copy planner, not this byte-copy helper.
 
@@ -50,26 +54,43 @@ For identical scalar elements, the copy can be one `memcpy`. Before computing th
 
 Once inline arrays work, add the following type to `memorymigration/memory/memory.h` next to `CopyOp` (add `<stdint.h>` with the header's includes). Start with two already-reserved ranges; allocating those ranges is a separate job. A persistent reference stores an offset, not a C pointer. Put it in a shared DLL header later only if the modules need to exchange it directly.
 
+`memorymigration/memory/memory.h`
+
 ```c
-#include <stdint.h>
+// ... (your existing standard-library includes)
+#include <stdint.h>  // Keep this with the other includes.
+
+// ... (your existing type declarations, including CopyOp)
 
 typedef struct {
     uint64_t offset;    /* Start of the elements, relative to the block base. */
     uint64_t count;     /* Live elements. */
     uint64_t capacity;  /* Allocated element slots, not bytes. */
 } ArrayRef;
+
+// ... (keep the existing function declarations)
 ```
 
 Add this declaration inside the C linkage guards in `memory.h` and a stub definition in `memory.c` that casts the arguments to `void` and returns `false`:
 
+`memorymigration/memory/memory.h`
+
 ```c
+// ... (inside the C linkage guards, after copy_field)
+
 bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
                  ArrayRef source_ref, ArrayRef destination_ref);
+
+// ... (keep the other declarations and closing guards)
 ```
 
 Append to `memorymigration/memory_test/test.cpp`. The fixture stands in for two blocks with pre-reserved slices. The destination reference is chosen independently; it must not be overwritten with the source offset.
 
+`memorymigration/memory_test/test.cpp`
+
 ```cpp
+// ... (your existing ArrayMigration.PreservesDefaultInNewSlot test)
+
 TEST(ArrayMigration, CopiesLiveScoresToADifferentOffset)
 {
     int32_t source_words[] = {0, 10, 20, 99, 0, 0};
@@ -96,37 +117,58 @@ TEST(ArrayMigration, CopiesLiveScoresToADifferentOffset)
 
 Run the test in two stages. First leave out the lines starting with `ArrayRef bad`. **Red:** the stub returns `false`. **Green:** for the fixture with known-small offsets and counts, replace the stub body with:
 
+`memorymigration/memory/memory.c`
+
 ```c
+bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
+                 ArrayRef source_ref, ArrayRef destination_ref)
+{
+    const size_t bytes_per_score = sizeof(int32_t);
+    const size_t scores_to_copy = (size_t)source_ref.count;
+    const size_t bytes_to_copy = scores_to_copy * bytes_per_score;
     const CopyOp op = {
         .src_offset = (size_t)source_ref.offset,
         .dest_offset = (size_t)destination_ref.offset,
-        .size = (size_t)source_ref.count * sizeof(int32_t),
+        .size = bytes_to_copy,
     };
     return copy_field(source, destination, op);
+}
 ```
 
-Rerun; the copied scores are `10, 20`, and `99` was not copied. Next restore the last three test lines. **Red:** the helper accepts `count > capacity` because the byte ranges still fit. **Green:** before building `op`, add:
+Rerun; the copied scores are `10, 20`, and `99` was not copied. Next restore the last three test lines. **Red:** the helper accepts `count > capacity` because the byte ranges still fit. **Green:** insert the following checks **after** `bytes_per_score` and **before** casting the count or multiplying it. A reference can fail even if the physical block has room: its reserved slice is smaller than the block.
+
+`memorymigration/memory/memory.c`
 
 ```c
-    if (source_ref.count > source_ref.capacity ||
-        source_ref.count > destination_ref.capacity ||
-        source_ref.count > SIZE_MAX / sizeof(int32_t) ||
-        source_ref.offset > SIZE_MAX || destination_ref.offset > SIZE_MAX) {
+bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
+                 ArrayRef source_ref, ArrayRef destination_ref)
+{
+    // ... (keep const size_t bytes_per_score = sizeof(int32_t);)
+
+    if (source_ref.count > source_ref.capacity) {
         return false;
     }
+    if (source_ref.count > destination_ref.capacity) {
+        return false;
+    }
+
+    const size_t max_scores_with_representable_byte_count = SIZE_MAX / bytes_per_score;
+    if (source_ref.count > max_scores_with_representable_byte_count) {
+        return false;
+    }
+    if (source_ref.offset > SIZE_MAX || destination_ref.offset > SIZE_MAX) {
+        return false;
+    }
+
+    // ... (keep the cast, bytes_to_copy multiplication, CopyOp initializer, and return)
+}
 ```
 
 Rerun the entire `ArrayMigration` group. This validates the live copy, not ownership of either reserved range; add that validation before using the helper on a DLL's description. Only after this succeeds should an engine install a destination field with the destination offset and the copied count.
 
 For the prototype, use `{0}` as the canonical empty reference, since byte zero is occupied by `Memory`. A reserved array can also have `count == 0` and a nonzero offset and capacity. The declared field metadata says **this field stores an `ArrayRef`**, and describes the element kind, stride, and required alignment. The `ArrayRef` in a live block supplies the current offset, count, and capacity. Neither the reference nor the metadata is enough on its own.
 
-```text
-SOURCE       Game.scores = {offset: 128, count: 2, capacity: 4}
-             source base + 128 → [10] [20] [unused] [unused]
-
-DESTINATION  Game.scores = {offset: 200, count: 2, capacity: 2}
-             destination base + 200 → [10] [20]
-```
+![Copy live scores 10 and 20 from offset 128 in the source to offset 200 in the destination. The two unused source slots are not copied.](diagrams/array-migration.svg)
 
 A valid migration can change both **offset** and **capacity**. It preserves the live values and their order. Copying the old `ArrayRef` as an ordinary field would incorrectly point to offset 128 in the new block.
 
