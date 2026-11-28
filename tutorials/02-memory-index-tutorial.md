@@ -43,59 +43,9 @@ const Region *memory_find_region(const Memory *index, RegionType type);
 
 `Marker` stands in for each region's real payload so this fixture needs just one placement rule.
 
-## 2. Place the regions in the C library
+## 2. Place only `Game` first
 
-In `memorymigration/memory/memory.c`, replace `memory_init` and add the lookup below it. Keep `#include "memory.h"`.
-
-```c
-bool memory_init(MemoryBlock block)
-{
-    if (!block.base || block.capacity < sizeof(Memory))
-        return false;
-
-    size_t cursor = sizeof(Memory);
-    const size_t stride = sizeof(Marker);
-    const size_t padding = (stride - cursor % stride) % stride;
-    /* Check the whole layout before writing even the first region. */
-    if (padding > block.capacity - cursor ||
-        REGION_COUNT > (block.capacity - cursor - padding) / stride)
-        return false;
-    cursor += padding;
-
-    Memory *index = (Memory *)block.base;
-    unsigned char *bytes = block.base;
-    for (size_t i = 0; i < REGION_COUNT; ++i) {
-        index->regions[i] = (Region){cursor, stride};
-        /* Distinct values expose a lookup that lands in the wrong slot. */
-        *(Marker *)(bytes + cursor) = (Marker){10 * (1 + (int)i)};
-        cursor += stride;
-    }
-    index->front = cursor;
-    index->back = block.capacity;
-    return true;
-}
-
-const Region *memory_find_region(const Memory *index, RegionType type)
-{
-    if (!index || (unsigned)type >= REGION_COUNT)
-        return NULL;
-    return &index->regions[type];
-}
-```
-
-The fit check happens before writing anything. [`malloc` supplies a suitably aligned base](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.20.3) for this fixture; a multiple of `sizeof(Marker)` keeps the markers on valid array-style strides without C11 `_Alignof`. For heterogeneous regions, align each region separately. Lookup checks the slot, not the entry's byte range; use it on a successfully initialized block.
-
-## 3. Look up `Game` in a unit test
-
-In the `memory_tests` project's `test.cpp` (`memorymigration/memory_test/test.cpp` in the checkout), update `CheckCursors`: replace `EXPECT_EQ(sizeof(Memory), index->front);` with the following. Change the `MemoryBlock` initializer's capacity in `MemoryInit.RejectsUndersizedBlock` to `sizeof(storage)` so it proves that a block with room for the index alone is rejected.
-
-```cpp
-const Region *editor = memory_find_region(index, REGION_EDITOR);
-ASSERT_TRUE(editor != NULL);
-EXPECT_EQ(editor->offset + editor->size, index->front);
-```
-
-Append this helper and these cases to the same file. Fatal assertions stop the helper before it forms an invalid payload pointer; the calling test still frees the block.
+Append this case to `memorymigration/memory_test/test.cpp`. Fatal assertions stop the helper before it reads an invalid offset, while the calling test still frees the block.
 
 ```cpp
 static void CheckGameSlot(MemoryBlock block)
@@ -120,12 +70,93 @@ static void CheckGameSlot(MemoryBlock block)
 TEST(MemoryIndex, FindsGameInFixedSlot)
 {
     const size_t capacity = 256;
-    MemoryBlock block = {(unsigned char *)malloc(capacity), capacity};
+    MemoryBlock block = {
+        .base = (unsigned char *)malloc(capacity),
+        .capacity = capacity,
+    };
     ASSERT_TRUE(block.base != NULL);
     CheckGameSlot(block);
     free(block.base);
 }
+```
 
+**Red:** In `memorymigration/memory/memory.c`, leave the header-only initializer in place. Append a `memory_find_region` stub using the header's signature: cast both arguments to `void` and return `NULL`. Run `MemoryIndex.FindsGameInFixedSlot`. It fails at the pointer comparison, before reading a marker.
+
+**Green:** Replace both functions with the following. Use one direct assignment to the known `Game` slot. Round up from the header to the next marker stride; `malloc` gives this fixture an aligned starting address. The other slots remain empty for now.
+
+```c
+bool memory_init(MemoryBlock block)
+{
+    if (!block.base || block.capacity < sizeof(Memory)) {
+        return false;
+    }
+
+    size_t cursor = sizeof(Memory);
+    const size_t stride = sizeof(Marker);
+    const size_t padding = (stride - cursor % stride) % stride;
+    /* Check the whole layout before writing even the first region. */
+    if (padding > block.capacity - cursor ||
+        1 > (block.capacity - cursor - padding) / stride) {
+        return false;
+    }
+    cursor += padding;
+
+    Memory *index = (Memory *)block.base;
+    unsigned char *bytes = block.base;
+    /* Start with just Game; leave the other slots empty. */
+    *index = (Memory){0};
+    index->regions[REGION_GAME] = (Region){.offset = cursor, .size = stride};
+    *(Marker *)(bytes + cursor) = (Marker){.value = 20};
+    cursor += stride;
+    index->front = cursor;
+    index->back = block.capacity;
+    return true;
+}
+
+const Region *memory_find_region(const Memory *index, RegionType type)
+{
+    if (!index || (unsigned)type >= REGION_COUNT) {
+        return NULL;
+    }
+    return &index->regions[type];
+}
+```
+
+Rerun `FindsGameInFixedSlot`: expect one pass. The earlier header-only `front` expectation no longer applies. In the next checkpoint, update it for region placement and strengthen the minimum-capacity test.
+
+## 3. Require the other regions before adding a loop
+
+In `test.cpp`, replace the old `front` assertion in `CheckCursors` with these checks. Distinct markers aren't needed here: the sizes prove the slots are populated, and the offsets prove placement order. In `MemoryInit.RejectsUndersizedBlock`, pass `sizeof(storage)` as the capacity: a header alone no longer fits the layout.
+
+```cpp
+const Region *engine = memory_find_region(index, REGION_ENGINE);
+const Region *game = memory_find_region(index, REGION_GAME);
+const Region *editor = memory_find_region(index, REGION_EDITOR);
+ASSERT_TRUE(engine != NULL && game != NULL && editor != NULL);
+ASSERT_EQ(sizeof(Marker), engine->size);
+ASSERT_EQ(sizeof(Marker), editor->size);
+EXPECT_EQ(engine->offset + engine->size, game->offset);
+EXPECT_EQ(game->offset + game->size, editor->offset);
+EXPECT_EQ(editor->offset + editor->size, index->front);
+```
+
+**Red:** Run `MemoryInit.SetsCursors`. `Engine` has size zero. **Green:** In `memory_init`, change `1 > (block.capacity - cursor - padding) / stride` to `REGION_COUNT > (block.capacity - cursor - padding) / stride`. Replace the direct `Game` placement block, from its comment through `cursor += stride`, with:
+
+```c
+    *index = (Memory){0};
+    for (size_t i = 0; i < REGION_COUNT; ++i) {
+        index->regions[i] = (Region){.offset = cursor, .size = stride};
+        /* Distinct values expose a lookup that lands in the wrong slot. */
+        *(Marker *)(bytes + cursor) = (Marker){.value = 10 * (1 + (int)i)};
+        cursor += stride;
+    }
+```
+
+Now `Game` keeps its marker value but moves after `Engine`; the lookup test still passes because it follows the index, not a hard-coded byte offset.
+
+Append one regression case for the lookup's existing bounds guard. `REGION_COUNT` is a sentinel, not the last slot.
+
+```cpp
 TEST(MemoryIndex, RejectsInvalidSlot)
 {
     const Memory index = {0};
@@ -133,9 +164,7 @@ TEST(MemoryIndex, RejectsInvalidSlot)
 }
 ```
 
-Build `memory_tests`, then run the `MemoryInit` and `MemoryIndex` groups in **Test → Test Explorer**. Expect five passing cases across both groups. If `SetsCursors` expects `front` at the end of the header, update it to check the end of `Editor`. If the marker is wrong, check that `Game` uses slot 1 and that the lookup adds the offset to the block base.
-
-**Try it:** Temporarily change the lookup in `CheckGameSlot` to `REGION_ENGINE`. Expect the slot assertion to fail. Restore `REGION_GAME` before continuing.
+Build and run `MemoryInit` and `MemoryIndex`: expect five passes. If the layout does not fit, none of its entries should be written. The fit check happens before writing anything. [`malloc` supplies a suitably aligned base](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.20.3) for this fixture; a multiple of `sizeof(Marker)` keeps the markers on valid array-style strides without C11 `_Alignof`. For heterogeneous regions, align each region separately. Lookup checks the slot, not the entry's byte range; use it on a successfully initialized block.
 
 ## Review: the index is not migration metadata
 

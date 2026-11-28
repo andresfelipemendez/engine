@@ -2,7 +2,7 @@
 
 A **lexer** (or **tokenizer**) turns bytes into meaningful pieces called tokens. A **parser** turns those pieces into structure. In `int *count;`, the lexer sees a keyword, a star, a name, and a semicolon. The parser is the part that decides the star means `count` is a pointer.
 
-Create `lexer-lab` outside the repository. In the first four sections, you'll create `lexer.h` (token types and the lexer API), `lexer.c` (tokenization), and `lexer_demo.c` (the test caller) in that folder. No arena or file I/O is needed for this checkpoint; loader integration can wait.
+Create `lexer-lab` outside the repository. Create `lexer.h` (token types and API) and `lexer.c` (tokenization) there. The caller is a Google Test file in your existing test project. No arena or file I/O is needed for this checkpoint; loader integration can wait.
 
 ## 1. Decide what a token looks like (`lexer.h`)
 
@@ -67,8 +67,9 @@ Start with **peek**: look at a byte without advancing. Use `int` as the return t
 static int peek(const Lexer *lex, size_t ahead)
 {
     /* The scanner maintains pos <= length. */
-    if (ahead >= lex->length - lex->pos)
+    if (ahead >= lex->length - lex->pos) {
         return -1;
+    }
     return (unsigned char)lex->source[lex->pos + ahead];
 }
 
@@ -90,37 +91,133 @@ static int is_name_start(int c)
 
 static Token token(const Lexer *lex, TokenKind kind, size_t start)
 {
-    Token t = {kind, start, lex->pos - start};
+    Token t = {
+        .kind = kind,
+        .start = start,
+        .length = lex->pos - start,
+    };
     return t;
 }
 
 static TokenKind name_kind(const char *text, size_t length)
 {
     /* Check the length first so a short token cannot cause an overread. */
-    if (length == 3 && memcmp(text, "int", 3) == 0)
+    if (length == 3 && memcmp(text, "int", 3) == 0) {
         return TOK_KW_INT;
-    if (length == 6 && memcmp(text, "extern", 6) == 0)
+    }
+    if (length == 6 && memcmp(text, "extern", 6) == 0) {
         return TOK_KW_EXTERN;
+    }
     return TOK_IDENTIFIER;
 }
 ```
 
 The name classifier checks the **length and contents**. The characters in a token are not necessarily followed by `\0`, so use [`memcmp`](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/memcmp-wmemcmp), which compares a fixed count of bytes, rather than `strcmp`, which expects terminated strings. Consume the whole identifier before classifying it: otherwise `integer` could incorrectly become `int` plus `eger`.
 
-## 3. Implement `lexer_next` (`lexer.c`, continued)
+## 3. Recognize one star before scanning words
 
-The pattern is **skip whitespace → remember start → consume one token → return its span**. A second call starts right where the first one finished.
+Add `lexer-lab/lexer.c` to `memory_tests` as an Existing Item, using C (`/TC`) and no precompiled header. Add `lexer-lab` to the include directories. Append a compiling stub to `lexer.c`:
 
 ```c
 Token lexer_next(Lexer *lex)
 {
-    while (is_space(peek(lex, 0)))
+    return token(lex, TOK_EOF, lex->pos);
+}
+```
+
+Create `memorymigration/memory_test/lexer_test.cpp` in `memory_tests`. The header declares a C function; wrap its include so Google Test can link it without C++ name mangling.
+
+```cpp
+#include "pch.h"
+extern "C" {
+#include "lexer.h"
+}
+
+TEST(Lexer, ConsumesOneStarThenStops)
+{
+    const char text[] = "*";
+    Lexer lex = {.source = text, .length = sizeof(text) - 1, .pos = 0};
+    Token star = lexer_next(&lex);
+    EXPECT_EQ(TOK_STAR, star.kind);
+    EXPECT_EQ(0u, star.start);
+    EXPECT_EQ(1u, star.length);
+    EXPECT_EQ(TOK_EOF, lexer_next(&lex).kind);
+}
+```
+
+**Red:** Build and run `Lexer.ConsumesOneStarThenStops`. The first token is EOF, not a star. **Green:** Replace only the stub body:
+
+```c
+    size_t start = lex->pos;
+    if (peek(lex, 0) == '*') {
+        ++lex->pos;
+        return token(lex, TOK_STAR, start);
+    }
+    return token(lex, TOK_EOF, start);
+```
+
+Rerun the case; it passes. No loop was needed for a token that's always one byte.
+
+## 4. Scan a word without consuming its delimiter
+
+Append to `lexer_test.cpp`:
+
+```cpp
+TEST(Lexer, StopsAnIdentifierBeforeTheStar)
+{
+    const char text[] = "integer*";
+    Lexer lex = {.source = text, .length = sizeof(text) - 1, .pos = 0};
+    Token word = lexer_next(&lex);
+    EXPECT_EQ(TOK_IDENTIFIER, word.kind);
+    EXPECT_EQ(7u, word.length);
+    EXPECT_EQ(TOK_STAR, lexer_next(&lex).kind);
+}
+```
+
+**Red:** The star-only scanner reports EOF at byte zero. **Green:** Insert this branch immediately after `size_t start = lex->pos;`. The loop is now needed because a word can contain more than one byte. Classify it after scanning the full word so `integer` is not mistaken for `int`.
+
+```c
+    int c = peek(lex, 0);
+    if (is_name_start(c)) {
+        do {
+            ++lex->pos;
+            c = peek(lex, 0);
+        } while (is_name_start(c) || is_digit(c));
+        return token(lex, name_kind(lex->source + start, lex->pos - start), start);
+    }
+```
+
+Run both cases; expect two passes. Add this regression for an unrecognized byte and a spaced numeric token:
+
+```cpp
+TEST(Lexer, AdvancesPastAnUnknownByte)
+{
+    const char text[] = "@ 16;";
+    Lexer lex = {.source = text, .length = sizeof(text) - 1, .pos = 0};
+    EXPECT_EQ(TOK_ERROR, lexer_next(&lex).kind);
+    Token number = lexer_next(&lex);
+    EXPECT_EQ(TOK_DECIMAL, number.kind);
+    EXPECT_EQ(2u, number.start);
+    EXPECT_EQ(2u, number.length);
+    EXPECT_EQ(TOK_SEMICOLON, lexer_next(&lex).kind);
+    EXPECT_EQ(TOK_EOF, lexer_next(&lex).kind);
+}
+```
+
+**Red:** The scanner can't consume `@` yet. **Green, one change at a time:** First consume the unknown byte and return `TOK_ERROR` (keep the EOF guard so a read at the end doesn't advance). Then skip whitespace when starting the next token, read the digit run, and recognize `;`. Rerun after each change to watch the next assertion fail. The complete replacement for `lexer_next` is below. Other punctuation in the switch follows the same one-byte rule; add cases for each spelling before relying on them in a parser.
+
+```c
+Token lexer_next(Lexer *lex)
+{
+    while (is_space(peek(lex, 0))) {
         lex->pos++;
+    }
 
     size_t start = lex->pos;
     int c = peek(lex, 0);
-    if (c == -1)
+    if (c == -1) {
         return token(lex, TOK_EOF, start);
+    }
 
     if (is_name_start(c)) {
         do {
@@ -155,77 +252,26 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-Trace it with `*count;`: the first call consumes byte 0 and returns the star. The second advances over `count` and stops when it **peeks** at `;`. It does not consume the semicolon. The third call consumes `;`. The fourth returns a zero-length EOF token. Every non-EOF token consumes at least one byte, so a loop can't get stuck on unknown input.
-
-The decimal rule reads digits; it does not convert them to an integer yet. This is enough for `int values[16];`, but not enough to tokenize general C numbers such as `0xFF` or `3.5f` correctly.
-
-## 4. See it run (`lexer_demo.c`)
-
-Create `lexer-lab/lexer_demo.c` beside `lexer.c` and type the complete driver below. Start with a string literal rather than your Windows file loader. That way if the test fails, you only have the lexer to debug.
-
-```c
-#include "lexer.h"
-#include <stdio.h>
-
-static const char *kind_name(TokenKind kind)
-{
-    switch (kind) {
-    case TOK_EOF:        return "EOF";
-    case TOK_ERROR:      return "ERROR";
-    case TOK_IDENTIFIER: return "IDENTIFIER";
-    case TOK_DECIMAL:    return "DECIMAL";
-    case TOK_KW_INT:     return "KW_INT";
-    case TOK_KW_EXTERN:  return "KW_EXTERN";
-    case TOK_STAR:       return "STAR";
-    case TOK_SEMICOLON:  return "SEMICOLON";
-    case TOK_COMMA:      return "COMMA";
-    case TOK_LPAREN:     return "LPAREN";
-    case TOK_RPAREN:     return "RPAREN";
-    case TOK_LBRACKET:   return "LBRACKET";
-    case TOK_RBRACKET:   return "RBRACKET";
-    }
-    return "UNKNOWN";
-}
-
-int main(void)
-{
-    const char input[] = "extern int *count;";
-    Lexer lex = {input, sizeof input - 1, 0};  /* Exclude the trailing NUL. */
-
-    for (;;) {
-        Token t = lexer_next(&lex);
-        printf("%-12s [%zu, %zu)  ", kind_name(t.kind),
-               t.start, t.start + t.length);
-        if (t.length != 0)
-            fwrite(lex.source + t.start, 1, t.length, stdout);
-        putchar('\n');
-        if (t.kind == TOK_EOF || t.kind == TOK_ERROR)
-            return t.kind == TOK_ERROR ? 1 : 0;
-    }
-}
-```
-
-Save all three files. In an MSVC Developer PowerShell, change to `lexer-lab` and run:
-
-```powershell
-cl /nologo /std:c11 /W4 lexer.c lexer_demo.c /Fe:lexer_demo.exe
-.\lexer_demo.exe
-```
-
-The spans should match the table above. Next, change only `input` and try:
-
-| Input | What to check |
-| --- | --- |
-| `""` | EOF at offset 0 |
-| `"int integer;"` | `int` is a keyword, `integer` is a single identifier |
-| `"int *a[16];"` | `16` is one decimal token, and brackets are separate tokens |
-| `"int (*a)[4];"` | Parentheses are tokens; it's not the lexer's job to understand them |
-| `"int a;\r\nint b;"` | The second `int` starts at byte 8, after both newline bytes |
-| `"@"` | An error token consumes one byte and the driver stops |
-
-Once those work, initialize the same lexer from the loader: `Lexer lex = {sb.data, sb.length, 0};`. You can keep the token on the stack and return it by value. Only allocate a token array in the arena if you actually need to keep a copy of every token. Either way, the source bytes must stay alive as long as you're using token offsets to read spellings.
+Run the `Lexer` group in Test Explorer. Expect three passes. A successful non-EOF token, even an error token, advances the source cursor. Keep the source bytes alive as long as code uses those offsets.
 
 ## 5. Add comments without changing token boundaries
+
+Append this case to `lexer_test.cpp` before adding comment support:
+
+```cpp
+TEST(Lexer, KeepsWordsSeparateAcrossAComment)
+{
+    const char text[] = "int/**/count;";
+    Lexer lex = {.source = text, .length = sizeof(text) - 1, .pos = 0};
+    EXPECT_EQ(TOK_KW_INT, lexer_next(&lex).kind);
+    Token name = lexer_next(&lex);
+    EXPECT_EQ(TOK_IDENTIFIER, name.kind);
+    EXPECT_EQ(7u, name.start);
+    EXPECT_EQ(TOK_SEMICOLON, lexer_next(&lex).kind);
+}
+```
+
+**Red:** After `int`, `/` is an error. **Green:** Skip the comment in place, without removing bytes from the source or changing downstream offsets. Add the helper and call below, then rerun all four tests.
 
 Only try this after the starter lexer works. Add this helper **above** `lexer_next` in `lexer.c`:
 
@@ -234,23 +280,27 @@ Only try this after the starter lexer works. Add this helper **above** `lexer_ne
 static int skip_trivia(Lexer *lex, Token *error)
 {
     for (;;) {
-        while (is_space(peek(lex, 0)))
+        while (is_space(peek(lex, 0))) {
             lex->pos++;
+        }
 
-        if (peek(lex, 0) != '/')
+        if (peek(lex, 0) != '/') {
             return 1;
+        }
 
         if (peek(lex, 1) == '/') {
             lex->pos += 2;
             int c;
-            while ((c = peek(lex, 0)) != -1 && c != '\r' && c != '\n')
+            while ((c = peek(lex, 0)) != -1 && c != '\r' && c != '\n') {
                 lex->pos++;
+            }
         } else if (peek(lex, 1) == '*') {
             size_t start = lex->pos;
             lex->pos += 2;
             while (peek(lex, 0) != -1 &&
-                   !(peek(lex, 0) == '*' && peek(lex, 1) == '/'))
+                   !(peek(lex, 0) == '*' && peek(lex, 1) == '/')) {
                 lex->pos++;
+            }
 
             if (peek(lex, 0) == -1) {
                 *error = token(lex, TOK_ERROR, start);
@@ -268,8 +318,9 @@ Replace the initial whitespace loop in `lexer_next` with:
 
 ```c
     Token error;
-    if (!skip_trivia(lex, &error))
+    if (!skip_trivia(lex, &error)) {
         return error;
+    }
 ```
 
 Now `int/**/count;` produces two separate words. `// comment` at EOF succeeds, but `/* comment` at EOF returns an error spanning from the opening slash to the end. Test `/` by itself too: it takes the ordinary error-token path, without reading past the buffer. For future line-number diagnostics, count `\r\n` as one logical newline while keeping both bytes in your offset calculations.
@@ -288,17 +339,21 @@ This is a **pattern over token kinds**, not characters. Here's a small example t
 /* On success, store the identifier token in *name. On failure, stop. */
 static int parse_int_declaration(Lexer *lex, Token *name)
 {
-    if (lexer_next(lex).kind != TOK_KW_INT)
+    if (lexer_next(lex).kind != TOK_KW_INT) {
         return 0;
+    }
 
     Token ident = lexer_next(lex);
-    if (ident.kind != TOK_IDENTIFIER)
+    if (ident.kind != TOK_IDENTIFIER) {
         return 0;
+    }
 
-    if (lexer_next(lex).kind != TOK_SEMICOLON)
+    if (lexer_next(lex).kind != TOK_SEMICOLON) {
         return 0;
-    if (lexer_next(lex).kind != TOK_EOF)
+    }
+    if (lexer_next(lex).kind != TOK_EOF) {
         return 0;
+    }
 
     *name = ident;
     return 1;

@@ -139,6 +139,7 @@
     </Manifest>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="engine_api.h" />
     <ClInclude Include="memory.h" />
   </ItemGroup>
   <ItemGroup>

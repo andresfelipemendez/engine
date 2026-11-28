@@ -37,13 +37,221 @@ typedef struct {
 In `memorymigration/memory/memory.h`, include `engine_api.h` and add this declaration inside the existing C linkage guards. The caller provides room for `limit` operations. On failure `*count` is zero; don't execute any entries, even if the planner wrote a partial list.
 
 ```c
-bool build_copy_plan(const EngineLayout *src, const EngineLayout *dest,
+bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
                      CopyOp *ops, size_t limit, size_t *count);
 ```
 
-## 2. Validate first, then match by name
+## 2. Plan one `Player.hp` copy without a loop
 
-Append the following to `memorymigration/memory/memory.c`, which already includes `<string.h>`. This checkpoint accepts trusted, readable descriptor arrays and name strings, one scalar storage width, and non-overlapping layouts. It checks numeric ranges and rejects duplicate names. These checks cannot make an arbitrary pointer safe to dereference. The caller must also verify each advertised block size against its actual allocation before executing the plan.
+Append the fixture and test below to `memorymigration/memory_test/test.cpp`. The source has one `hp` field; the destination lists `ammo` before `hp`. [`offsetof`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.17) measures each offset. Inspect the operation before executing it so you can tell a planning bug from a copy bug.
+
+```cpp
+typedef struct { int32_t hp; } PlanPlayerV1;
+typedef struct { int32_t ammo, hp; } PlanPlayerV2;
+
+static const FieldLayout source_hp = {
+    .name = "hp",
+    .kind = STORAGE_I32,
+    .offset = offsetof(PlanPlayerV1, hp),
+    .size = sizeof(int32_t),
+    .alignment = alignof(int32_t),
+};
+static const FieldLayout destination_fields[] = {
+    {
+        .name = "ammo",
+        .kind = STORAGE_I32,
+        .offset = offsetof(PlanPlayerV2, ammo),
+        .size = sizeof(int32_t),
+        .alignment = alignof(int32_t),
+    },
+    {
+        .name = "hp",
+        .kind = STORAGE_I32,
+        .offset = offsetof(PlanPlayerV2, hp),
+        .size = sizeof(int32_t),
+        .alignment = alignof(int32_t),
+    },
+};
+
+static bool PlanPlayer(const FieldLayout *fields, uint32_t field_count,
+                       CopyOp *op, size_t *count)
+{
+    const RegionLayout source_region = {
+        .name = "Player",
+        .field_count = 1,
+        .offset = 0,
+        .size = sizeof(PlanPlayerV1),
+        .alignment = alignof(PlanPlayerV1),
+        .fields = &source_hp,
+    };
+    const RegionLayout destination_region = {
+        .name = "Player",
+        .field_count = field_count,
+        .offset = 0,
+        .size = sizeof(PlanPlayerV2),
+        .alignment = alignof(PlanPlayerV2),
+        .fields = fields,
+    };
+    const EngineLayout source_layout = {
+        .block_size = sizeof(PlanPlayerV1),
+        .block_alignment = alignof(PlanPlayerV1),
+        .region_count = 1,
+        .regions = &source_region,
+    };
+    const EngineLayout destination_layout = {
+        .block_size = sizeof(PlanPlayerV2),
+        .block_alignment = alignof(PlanPlayerV2),
+        .region_count = 1,
+        .regions = &destination_region,
+    };
+    return build_copy_plan(&source_layout, &destination_layout, op, 1, count);
+}
+
+TEST(CopyPlan, MovesOnlyHp)
+{
+    CopyOp op = {0};
+    size_t count = 0;
+    ASSERT_TRUE(PlanPlayer(destination_fields, 2, &op, &count));
+    ASSERT_EQ(1u, count);
+    EXPECT_EQ(offsetof(PlanPlayerV1, hp), op.src_offset);
+    EXPECT_EQ(offsetof(PlanPlayerV2, hp), op.dest_offset);
+    EXPECT_EQ(sizeof(int32_t), op.size);
+
+    PlanPlayerV1 source_player = {.hp = 37};
+    PlanPlayerV2 destination_player = {.ammo = 12, .hp = 0};
+    const MemoryBlock source = {
+        .base = (unsigned char *)&source_player,
+        .capacity = sizeof(source_player),
+    };
+    const MemoryBlock destination = {
+        .base = (unsigned char *)&destination_player,
+        .capacity = sizeof(destination_player),
+    };
+    ASSERT_TRUE(copy_field(&source, &destination, op));
+    EXPECT_EQ(37, destination_player.hp);
+    EXPECT_EQ(12, destination_player.ammo);
+}
+```
+
+**Red:** Append this compiling stub to `memorymigration/memory/memory.c`. Build `memory_tests`, then run `CopyPlan.MovesOnlyHp` in Test Explorer. Expect `ASSERT_TRUE(PlanPlayer(...))` to fail. No bytes have been copied yet.
+
+```c
+bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
+                     CopyOp *ops, size_t limit, size_t *count)
+{
+    (void)source;
+    (void)destination;
+    (void)ops;
+    (void)limit;
+    *count = 0;
+    return false;
+}
+```
+
+**Green:** Replace only the stub body with the following. For this fixture, you know where `Player.hp` is in each table. Read the offsets from those slots rather than hard-coding the byte counts or including the `Player` types in the planner. These guards are for the fixture's shape, not general metadata validation.
+
+```c
+    *count = 0;
+    if (limit == 0 || source->region_count != 1 || destination->region_count != 1) {
+        return false;
+    }
+    const RegionLayout *source_region = &source->regions[0];
+    const RegionLayout *destination_region = &destination->regions[0];
+    if (source_region->field_count != 1 || destination_region->field_count != 2) {
+        return false;
+    }
+
+    /* This fixture puts hp at source slot 0 and destination slot 1. */
+    const FieldLayout *source_field = &source_region->fields[0];
+    const FieldLayout *destination_field = &destination_region->fields[1];
+    ops[0] = (CopyOp){
+        .src_offset = (size_t)(source_region->offset + source_field->offset),
+        .dest_offset = (size_t)(destination_region->offset + destination_field->offset),
+        .size = (size_t)source_field->size,
+    };
+    *count = 1;
+    return true;
+```
+
+Rebuild and rerun `CopyPlan`. Expect one pass. You can now plan and apply one `Player.hp` copy without a loop. If the destination offset is `0` instead of `4` on x64, inspect the fixture before changing the planner: the destination row must use `offsetof(PlanPlayerV2, hp)`, not `offsetof(PlanPlayerV1, hp)`. Both offsets fit, but byte zero belongs to `ammo` on the destination.
+
+## 3. Make descriptor order irrelevant
+
+Append this case to `test.cpp`. Swap the **metadata rows**, not the struct members. `hp` still occupies the same bytes, but it is no longer at slot 1 in the destination table.
+
+```cpp
+TEST(CopyPlan, FindsHpWhenDescriptorOrderChanges)
+{
+    const FieldLayout reordered[] = {destination_fields[1], destination_fields[0]};
+    CopyOp op = {0};
+    size_t count = 0;
+    ASSERT_TRUE(PlanPlayer(reordered, 2, &op, &count));
+    ASSERT_EQ(1u, count);
+    EXPECT_EQ(offsetof(PlanPlayerV2, hp), op.dest_offset);
+}
+```
+
+**Red:** Run the new case. Expect the destination-offset assertion to fail: the planner picked slot 1, which now describes `ammo`. Both fields fit, so a bounds check alone cannot catch this mistake.
+
+**Green:** In `memory.c`, include `<string.h>` if needed. In `build_copy_plan`, replace the temporary slot comment and both field declarations with this lookup. Leave the shape checks and `ops[0]` assignment alone. You need just one search because the source still has one field and there's still one region on each side.
+
+```c
+    const FieldLayout *source_field = &source_region->fields[0];
+    const FieldLayout *destination_field = NULL;
+    for (uint32_t i = 0; i < destination_region->field_count; ++i) {
+        const FieldLayout *field = &destination_region->fields[i];
+        if (strcmp(source_field->name, field->name) == 0) {
+            destination_field = field;
+            break;
+        }
+    }
+    if (!destination_field) {
+        return false;
+    }
+```
+
+Rebuild and run `CopyPlan`. Expect two passes. [`strcmp`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.21.4.2) compares the contents of names, not the addresses where each build stores them.
+
+## 4. Reject a matching name when the copy would be wrong
+
+Append this test to `test.cpp`. Keep both destination rows so the temporary shape check cannot reject the fixture before the planner sees the mismatch.
+
+```cpp
+TEST(CopyPlan, RejectsSameSizeKindMismatch)
+{
+    FieldLayout bad[] = {destination_fields[0], destination_fields[1]};
+    bad[1].kind = STORAGE_U32;  /* Size still matches; meaning does not. */
+    CopyOp op = {0};
+    size_t count = 1;
+    EXPECT_FALSE(PlanPlayer(bad, 2, &op, &count));
+    EXPECT_EQ(0u, count);
+}
+```
+
+**Red:** The planner returns `true` and reports one operation. A matching name and byte width don't make `i32` and `u32` interchangeable. **Green:** Replace the `if (!destination_field)` guard with this one, then rerun `CopyPlan`. Expect three passes.
+
+```c
+    if (!destination_field || source_field->kind != destination_field->kind ||
+        source_field->size != destination_field->size) {
+        return false;
+    }
+```
+
+Now append this case to `test.cpp`. It checks that the planner rejects the descriptor, without asking `copy_field` to execute the invalid operation.
+
+```cpp
+TEST(CopyPlan, RejectsFieldOutsideItsRegion)
+{
+    FieldLayout bad[] = {destination_fields[0], destination_fields[1]};
+    bad[1].offset = sizeof(PlanPlayerV2);  /* Valid end, no room for a field. */
+    CopyOp op = {0};
+    size_t count = 1;
+    EXPECT_FALSE(PlanPlayer(bad, 2, &op, &count));
+    EXPECT_EQ(0u, count);
+}
+```
+
+**Red:** The planner again returns `true`. It found the name, but didn't check that the complete field fits. **Green:** Add this helper immediately above `build_copy_plan` in `memory.c`. It checks the start before subtracting, just as `copy_field` does.
 
 ```c
 static bool fits(uint64_t offset, uint64_t size, uint64_t limit)
@@ -51,59 +259,129 @@ static bool fits(uint64_t offset, uint64_t size, uint64_t limit)
     /* Check before subtracting so an invalid start cannot wrap. */
     return offset <= limit && size <= limit - offset;
 }
+```
 
+Then insert this guard immediately before `ops[0] = ...`. Verify each region against its block **and** each field against its region. Together these checks prove that the sum of the offsets fits in the block and that the cast to `size_t` is safe.
+
+```c
+    if (source->block_size > SIZE_MAX || destination->block_size > SIZE_MAX ||
+        !fits(source_region->offset, source_region->size, source->block_size) ||
+        !fits(destination_region->offset, destination_region->size, destination->block_size) ||
+        !fits(source_field->offset, source_field->size, source_region->size) ||
+        !fits(destination_field->offset, destination_field->size, destination_region->size)) {
+        return false;
+    }
+```
+
+Rebuild and run `CopyPlan`: expect four passes. In the last case, the field starts at the end of the region, so zero bytes remain for `hp`.
+
+## 5. Generalize when one region is no longer enough
+
+Append this case to `test.cpp`. The source has two regions and the destination lists them in reverse order. Both regions contain a field called `hp`; the **region name** tells the planner which pair belongs together. You should get two operations, in source traversal order, not a copy to the corresponding table slot.
+
+```cpp
+TEST(CopyPlan, MatchesTwoRegionsByName)
+{
+    const size_t word = sizeof(int32_t);
+    const RegionLayout source_regions[] = {
+        {.name = "Player", .field_count = 1, .offset = 0,
+         .size = word, .alignment = alignof(int32_t), .fields = &source_hp},
+        {.name = "Enemy", .field_count = 1, .offset = word,
+         .size = word, .alignment = alignof(int32_t), .fields = &source_hp},
+    };
+    const RegionLayout destination_regions[] = {source_regions[1], source_regions[0]};
+    const EngineLayout source_layout = {
+        .block_size = 2 * word, .block_alignment = alignof(int32_t),
+        .region_count = 2, .regions = source_regions,
+    };
+    const EngineLayout destination_layout = {
+        .block_size = 2 * word, .block_alignment = alignof(int32_t),
+        .region_count = 2, .regions = destination_regions,
+    };
+    CopyOp ops[2] = {0};
+    size_t count = 0;
+    ASSERT_TRUE(build_copy_plan(&source_layout, &destination_layout, ops, 2, &count));
+    ASSERT_EQ(2u, count);
+    EXPECT_EQ(0u, ops[0].src_offset);
+    EXPECT_EQ(0u, ops[0].dest_offset);
+    EXPECT_EQ(word, ops[1].src_offset);
+    EXPECT_EQ(word, ops[1].dest_offset);
+}
+```
+
+**Red:** `MatchesTwoRegionsByName` fails at `ASSERT_TRUE`: the planner still rejects anything but one region. Read the loops below as two separate searches: first match a region by name, then repeat the same field-name search you built in §3 for each field of that region. Each match appends one operation instead of writing to slot zero.
+
+**Green:** In `memory.c`, keep `fits`. Replace `build_copy_plan` with the two functions below. `valid_layout` brings the range checks together so matching doesn't have to repeat them. It also rejects duplicate names **within one layout**: if two destination regions are called `Player`, `Player.hp` no longer selects a single destination. Having one `Player` in each layout is the match you want. The exercise assumes trusted, readable descriptor arrays and non-overlapping ranges. Before executing a plan, compare the reported block sizes to the actual allocations.
+
+Keep `*count` at zero until matching finishes. If the planner rejects a later descriptor or runs out of operation slots, the caller must not execute the partially written list.
+
+```c
 static bool valid_layout(const EngineLayout *layout)
 {
     if (layout->block_size > SIZE_MAX ||
-        (layout->region_count && !layout->regions))
+        (layout->region_count && !layout->regions)) {
         return false;
+    }
     for (uint32_t i = 0; i < layout->region_count; ++i) {
         const RegionLayout *r = &layout->regions[i];
         if (!r->name || !fits(r->offset, r->size, layout->block_size) ||
-            (r->field_count && !r->fields))
+            (r->field_count && !r->fields)) {
             return false;
-        for (uint32_t k = 0; k < i; ++k)
-            if (strcmp(r->name, layout->regions[k].name) == 0)
+        }
+        for (uint32_t k = 0; k < i; ++k) {
+            if (strcmp(r->name, layout->regions[k].name) == 0) {
                 return false;
+            }
+        }
         for (uint32_t j = 0; j < r->field_count; ++j) {
             const FieldLayout *f = &r->fields[j];
             if (!f->name || (f->kind != STORAGE_I32 && f->kind != STORAGE_U32) ||
-                f->size != sizeof(int32_t) || !fits(f->offset, f->size, r->size))
+                f->size != sizeof(int32_t) || !fits(f->offset, f->size, r->size)) {
                 return false;
-            for (uint32_t k = 0; k < j; ++k)
-                if (strcmp(f->name, r->fields[k].name) == 0)
+            }
+            for (uint32_t k = 0; k < j; ++k) {
+                if (strcmp(f->name, r->fields[k].name) == 0) {
                     return false;
+                }
+            }
         }
     }
     return true;
 }
 
-bool build_copy_plan(const EngineLayout *src, const EngineLayout *dest,
+bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
                      CopyOp *ops, size_t limit, size_t *count)
 {
     size_t n = 0;
     *count = 0;
-    if (!valid_layout(src) || !valid_layout(dest))
+    if (!valid_layout(source) || !valid_layout(destination)) {
         return false;
+    }
 
-    for (uint32_t i = 0; i < src->region_count; ++i) {
-        const RegionLayout *a = &src->regions[i];
-        for (uint32_t j = 0; j < dest->region_count; ++j) {
-            const RegionLayout *b = &dest->regions[j];
-            if (strcmp(a->name, b->name) != 0)
+    for (uint32_t i = 0; i < source->region_count; ++i) {
+        const RegionLayout *source_region = &source->regions[i];
+        for (uint32_t j = 0; j < destination->region_count; ++j) {
+            const RegionLayout *destination_region = &destination->regions[j];
+            if (strcmp(source_region->name, destination_region->name) != 0) {
                 continue;
-            for (uint32_t x = 0; x < a->field_count; ++x) {
-                const FieldLayout *from = &a->fields[x];
-                for (uint32_t y = 0; y < b->field_count; ++y) {
-                    const FieldLayout *to = &b->fields[y];
-                    if (strcmp(from->name, to->name) != 0)
+            }
+            for (uint32_t x = 0; x < source_region->field_count; ++x) {
+                const FieldLayout *source_field = &source_region->fields[x];
+                for (uint32_t y = 0; y < destination_region->field_count; ++y) {
+                    const FieldLayout *destination_field = &destination_region->fields[y];
+                    if (strcmp(source_field->name, destination_field->name) != 0) {
                         continue;
-                    if (from->kind != to->kind || from->size != to->size || n == limit)
+                    }
+                    if (source_field->kind != destination_field->kind ||
+                        source_field->size != destination_field->size || n == limit) {
                         return false;
+                    }
                     /* Containment checks proved both sums fit their blocks. */
-                    ops[n++] = (CopyOp){(size_t)(a->offset + from->offset),
-                                        (size_t)(b->offset + to->offset),
-                                        (size_t)from->size};
+                    ops[n++] = (CopyOp){
+                        .src_offset = (size_t)(source_region->offset + source_field->offset),
+                        .dest_offset = (size_t)(destination_region->offset + destination_field->offset),
+                        .size = (size_t)source_field->size,
+                    };
                 }
             }
         }
@@ -113,75 +391,8 @@ bool build_copy_plan(const EngineLayout *src, const EngineLayout *dest,
 }
 ```
 
-A new field never matches an old field, so no operation can overwrite its initialized value. [`strcmp`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.21.4.2) compares the string contents, not the addresses where two builds happen to store the names.
+Rebuild and run the `CopyPlan` group. Expect five passes. If the last test produces two operations with swapped destination offsets, check the region-name comparison before looking at the field loop. If `MovesOnlyHp` fails, check that a destination-only field still gets no operation.
 
-## 3. Test the plan separately from the copy
-
-Append to `memorymigration/memory_test/test.cpp`. The reordered fixture forces the offsets to differ on the MSVC x64 target. The table entries are hand-written, but [`offsetof`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.17) lets the compiler measure member offsets rather than relying on guessed padding.
-
-```cpp
-typedef struct { int32_t hp; } PlanPlayerV1;
-typedef struct { int32_t ammo, hp; } PlanPlayerV2;
-
-static const FieldLayout old_hp = {"hp", STORAGE_I32,
-    offsetof(PlanPlayerV1, hp), sizeof(int32_t), alignof(int32_t)};
-static const FieldLayout new_fields[] = {
-    {"ammo", STORAGE_I32, offsetof(PlanPlayerV2, ammo), sizeof(int32_t), alignof(int32_t)},
-    {"hp", STORAGE_I32, offsetof(PlanPlayerV2, hp), sizeof(int32_t), alignof(int32_t)}
-};
-
-static bool PlanPlayer(const FieldLayout *fields, uint32_t field_count,
-                       CopyOp *op, size_t *count)
-{
-    const RegionLayout old_region = {"Player", 1, 0, sizeof(PlanPlayerV1),
-                                     alignof(PlanPlayerV1), &old_hp};
-    const RegionLayout new_region = {"Player", field_count, 0, sizeof(PlanPlayerV2),
-                                     alignof(PlanPlayerV2), fields};
-    const EngineLayout old_layout = {sizeof(PlanPlayerV1), alignof(PlanPlayerV1), 1, &old_region};
-    const EngineLayout new_layout = {sizeof(PlanPlayerV2), alignof(PlanPlayerV2), 1, &new_region};
-    return build_copy_plan(&old_layout, &new_layout, op, 1, count);
-}
-
-TEST(CopyPlan, MovesOnlyHp)
-{
-    CopyOp op = {0};
-    size_t count = 0;
-    ASSERT_TRUE(PlanPlayer(new_fields, 2, &op, &count));
-    ASSERT_EQ(1u, count);
-    EXPECT_EQ(offsetof(PlanPlayerV1, hp), op.old_offset);
-    EXPECT_EQ(offsetof(PlanPlayerV2, hp), op.new_offset);
-    EXPECT_EQ(sizeof(int32_t), op.size);
-
-    PlanPlayerV1 old_player = {37};
-    PlanPlayerV2 new_player = {12, 0};
-    const MemoryBlock src = {(unsigned char *)&old_player, sizeof old_player};
-    const MemoryBlock dest = {(unsigned char *)&new_player, sizeof new_player};
-    ASSERT_TRUE(copy_field(&src, &dest, op));
-    EXPECT_EQ(37, new_player.hp);
-    EXPECT_EQ(12, new_player.ammo);
-}
-
-TEST(CopyPlan, RejectsSameSizeKindMismatch)
-{
-    FieldLayout bad = new_fields[1];
-    bad.kind = STORAGE_U32;  /* Size still matches; meaning does not. */
-    CopyOp op = {0};
-    size_t count = 1;
-    EXPECT_FALSE(PlanPlayer(&bad, 1, &op, &count));
-    EXPECT_EQ(0u, count);
-}
-
-TEST(CopyPlan, RejectsFieldOutsideItsRegion)
-{
-    FieldLayout bad = new_fields[1];
-    bad.offset = sizeof(PlanPlayerV2);  /* Valid end, no room for a field. */
-    CopyOp op = {0};
-    size_t count = 1;
-    EXPECT_FALSE(PlanPlayer(&bad, 1, &op, &count));
-    EXPECT_EQ(0u, count);
-}
-```
-
-Build `memory_tests` and run `CopyPlan` in Test Explorer. Expect three passes. If `MovesOnlyHp` gets offset zero for the destination, check that the planner uses `to->offset`, not the source field offset. The `alignof` spelling is used only in the C++-compiled test fixture; the planner copies bytes and does not dereference typed payloads.
+**Next test to drive:** Add a fixture with two destination regions both named `Player`, at different valid offsets. Pass room for **two** operations so the limit cannot reject it first. Expect `false` and zero published operations. Temporarily disable the region-name uniqueness check and rerun just that case: it should fail because `Player.hp` can now match both regions. Restore the check and rerun the group.
 
 Next: [02 · Memory index](02-memory-index-tutorial.md), then [02a · Describe a live block](02a-live-layout-tutorial.md).

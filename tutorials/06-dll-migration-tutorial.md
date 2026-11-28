@@ -21,12 +21,15 @@ This is the complete example of `build/v2/memory_layout.inc` referenced by [Step
 #include "memory.h"
 #include <stddef.h>
 
-#define COUNT(a) ((uint32_t)(sizeof(a) / sizeof((a)[0])))
-#define FIELD(kind, T, member, C) \
-    {#member, kind, offsetof(T, member), sizeof(C), _Alignof(C)}
-#define REGION(name, member, T, table) \
-    {name, COUNT(table), offsetof(EngineMemory, member), \
-     sizeof(T), _Alignof(T), table}
+#define COUNT(source_layout) ((uint32_t)(sizeof(source_layout) / sizeof((source_layout)[0])))
+/* Parameter names differ from member names so .name and .kind stay intact. */
+#define FIELD(storage_kind, T, member, C) \
+    {.name = #member, .kind = storage_kind, .offset = offsetof(T, member), \
+     .size = sizeof(C), .alignment = _Alignof(C)}
+#define REGION(region_name, member, T, table) \
+    {.name = region_name, .field_count = COUNT(table), \
+     .offset = offsetof(EngineMemory, member), .size = sizeof(T), \
+     .alignment = _Alignof(T), .fields = table}
 
 static const FieldLayout fields_Player[] = {
     FIELD(STORAGE_I32, Player, ammo, int32_t),
@@ -49,10 +52,15 @@ ENGINE_LAYOUT_EXPORT int __cdecl engine_describe_layout(
     const void *block, EngineLayout *out)
 {
     (void)block; /* This export describes only the fixed standalone fixture. */
-    if (!out)
+    if (!out) {
         return 0;
-    *out = (EngineLayout){sizeof(EngineMemory), _Alignof(EngineMemory),
-                          COUNT(regions), regions};
+    }
+    *out = (EngineLayout){
+        .block_size = sizeof(EngineMemory),
+        .block_alignment = _Alignof(EngineMemory),
+        .region_count = COUNT(regions),
+        .regions = regions,
+    };
     return 1;
 }
 
@@ -94,11 +102,13 @@ static HMODULE LoadFixture(const wchar_t *relative)
 {
     wchar_t dir[1024], path[1200];
     DWORD n = GetEnvironmentVariableW(L"ENGINE_FIXTURE_DIR", dir, 1024);
-    if (!n || n >= 1024)
+    if (!n || n >= 1024) {
         return NULL;
+    }
     int written = swprintf(path, 1200, L"%ls\\%ls", dir, relative);
-    if (written < 0 || written >= 1200)
+    if (written < 0 || written >= 1200) {
         return NULL;
+    }
     return LoadLibraryW(path);
 }
 
@@ -129,11 +139,11 @@ TEST(DllMigration, LoadsOneLayout)
 }
 ```
 
-Run `DllMigration.LoadsOneLayout`. Expect one pass. If loading fails, first check the absolute fixture directory, the DLL's location, and x64 on both sides. If an export fails, inspect `dumpbin /exports build\v1\engine_v1.dll`. Don't use a layout table after unloading: the output struct belongs to the test, but its table and string pointers point into the DLL.
+**Red:** For the first run, keep the `LoadFixture` signature but replace its body with `(void)relative; return NULL;`. Run `DllMigration.LoadsOneLayout`: it fails at the module assertion, before any export is called. **Green:** Restore the real `LoadFixture` body above and rerun. If you want to separate the next two checks, first run with only the version lookup and version assertion in `CheckOneDll`; then add the layout lookup and descriptor assertions. Expect one pass. If loading fails, first check the absolute fixture directory, the DLL's location, and x64 on both sides. If an export fails, inspect `dumpbin /exports build\v1\engine_v1.dll`. Don't use a layout table after unloading: the output struct belongs to the test, but its table and string pointers point into the DLL.
 
 ## 5. Give each DLL its own live block
 
-Append the following to `codegen-lab/engine.c` below the generated include. This is the Step 02a pattern with a one-region private index at byte zero. A larger `engine` array in v2 moves the region; the generated `fields_Player` table still measures fields relative to `Player`. The host will ask for the required size, not cast the block. `engine_init` creates ordinary defaults for this fixture; the old build uses a known HP value so the test can observe migration.
+Append the following to `codegen-lab/engine.c` below the generated include. This is the Step 02a pattern with a one-region private index at byte zero. A larger `engine` array in v2 moves the region; the generated `fields_Player` table still measures fields relative to `Player`. The host will ask for the required size, not cast the block. `engine_init` creates ordinary defaults for this fixture; the source build uses a known HP value so the test can observe migration.
 
 ```c
 #ifdef PLAYER_HAS_AMMO
@@ -156,8 +166,9 @@ __declspec(dllexport) uint64_t __cdecl engine_state_size(void)
 
 __declspec(dllexport) int __cdecl engine_init(void *block, uint64_t size)
 {
-    if (!block || size < sizeof(FixtureState))
+    if (!block || size < sizeof(FixtureState)) {
         return 0;
+    }
     FixtureState *state = block;
     *state = (FixtureState){0};
     state->index.player_offset = offsetof(FixtureState, player);
@@ -172,13 +183,19 @@ __declspec(dllexport) int __cdecl engine_init(void *block, uint64_t size)
 __declspec(dllexport) int __cdecl engine_describe_live(
     const void *block, uint64_t size, RegionLayout *region, EngineLayout *out)
 {
-    if (!block || size < sizeof(FixtureState))
+    if (!block || size < sizeof(FixtureState)) {
         return 0;
+    }
     const FixtureState *state = block;
     *region = regions[0];
     /* The generated field table stays; replace the aggregate's placement. */
     region->offset = state->index.player_offset;
-    *out = (EngineLayout){sizeof(FixtureState), _Alignof(FixtureState), 1, region};
+    *out = (EngineLayout){
+        .block_size = sizeof(FixtureState),
+        .block_alignment = _Alignof(FixtureState),
+        .region_count = 1,
+        .regions = region,
+    };
     return 1;
 }
 
@@ -209,7 +226,9 @@ cl /nologo /W4 /TC /std:c11 /LD /DPLAYER_HAS_AMMO /Ibuild\bad engine.c /Fobuild\
 
 ## 6. Diff the descriptions into a copy plan
 
-Append these helpers and cases to `dll_test.cpp`. The host supplies separate committed pages using [`VirtualAlloc`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc); this fixture uses only ordinary x64 struct alignment. The test never includes `FixtureState` or `FixtureIndex`. On a failed plan it performs no copy, and the old engine's read export still works. Validate sizes against the actual allocations before applying even a successful plan.
+First append just `DllMigration.MigratesMatchingHp` from the bottom of the snippet to `dll_test.cpp`. Give it a compiling stub, `static void RunMigration(const wchar_t *path, bool should_copy) { (void)path; (void)should_copy; ADD_FAILURE() << "migration not wired"; }`, above that case. **Red:** The integration test reports that message; the one-DLL test still passes.
+
+**First green:** Replace the stub with the helpers below, but don't add the rejection test yet. In `CheckMigration`, initially require `ASSERT_TRUE(planned)`, `ASSERT_EQ(1u, count)`, and `ASSERT_TRUE(copy_field(&source->block, &destination->block, op))` instead of the `should_copy` assertion and its `if/else`. This build only handles the compatible migration. Run `MigratesMatchingHp` before adding failure handling. The host supplies separate committed pages using [`VirtualAlloc`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc); this fixture uses only ordinary x64 struct alignment. The test never includes `FixtureState` or `FixtureIndex`. On a failed plan it performs no copy, and the source engine's read export still works. Validate sizes against the actual allocations before applying even a successful plan.
 
 ```cpp
 typedef uint64_t (__cdecl *SizeFn)(void);
@@ -227,20 +246,24 @@ typedef struct {
 static bool OpenInstance(const wchar_t *path, Instance *out)
 {
     out->dll = LoadFixture(path);
-    if (!out->dll)
+    if (!out->dll) {
         return false;
+    }
     VersionFn version = (VersionFn)GetProcAddress(out->dll, "engine_api_version");
-    if (!version || version() != ENGINE_API_VERSION)
+    if (!version || version() != ENGINE_API_VERSION) {
         return false;
+    }
     SizeFn size = (SizeFn)GetProcAddress(out->dll, "engine_state_size");
     InitFn init = (InitFn)GetProcAddress(out->dll, "engine_init");
     out->describe = (LiveFn)GetProcAddress(out->dll, "engine_describe_live");
     out->read = (ReadFn)GetProcAddress(out->dll, "engine_read_values");
-    if (!size || !init || !out->describe || !out->read)
+    if (!size || !init || !out->describe || !out->read) {
         return false;
+    }
     uint64_t bytes = size();
-    if (!bytes || bytes > SIZE_MAX)
+    if (!bytes || bytes > SIZE_MAX) {
         return false;
+    }
     out->block.capacity = (size_t)bytes;
     out->block.base = (unsigned char *)VirtualAlloc(NULL, out->block.capacity,
                                       MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
@@ -249,53 +272,56 @@ static bool OpenInstance(const wchar_t *path, Instance *out)
 
 static void CloseInstance(Instance *instance)
 {
-    if (instance->block.base)
+    if (instance->block.base) {
         VirtualFree(instance->block.base, 0, MEM_RELEASE);
-    if (instance->dll)
+    }
+    if (instance->dll) {
         FreeLibrary(instance->dll);
+    }
 }
 
-static void CheckMigration(const Instance *old, const Instance *candidate,
+static void CheckMigration(const Instance *source, const Instance *destination,
                            bool should_copy)
 {
-    RegionLayout old_region = {0}, new_region = {0};
-    EngineLayout a = {0}, b = {0};
-    ASSERT_TRUE(old->describe(old->block.base, old->block.capacity, &old_region, &a));
-    ASSERT_TRUE(candidate->describe(candidate->block.base, candidate->block.capacity,
-                                    &new_region, &b));
-    ASSERT_LE(a.block_size, old->block.capacity);
-    ASSERT_LE(b.block_size, candidate->block.capacity);
-    ASSERT_NE(old_region.offset, new_region.offset);
+    RegionLayout source_region = {0}, destination_region = {0};
+    EngineLayout source_layout = {0}, destination_layout = {0};
+    ASSERT_TRUE(source->describe(source->block.base, source->block.capacity, &source_region, &source_layout));
+    ASSERT_TRUE(destination->describe(destination->block.base, destination->block.capacity,
+                                    &destination_region, &destination_layout));
+    ASSERT_LE(source_layout.block_size, source->block.capacity);
+    ASSERT_LE(destination_layout.block_size, destination->block.capacity);
+    ASSERT_NE(source_region.offset, destination_region.offset);
     CopyOp op = {0};
     size_t count = 0;
-    bool planned = build_copy_plan(&a, &b, &op, 1, &count);
+    bool planned = build_copy_plan(&source_layout, &destination_layout, &op, 1, &count);
     ASSERT_EQ(should_copy, planned);
     if (planned) {
         ASSERT_EQ(1u, count);
-        ASSERT_TRUE(copy_field(&old->block, &candidate->block, op));
+        ASSERT_TRUE(copy_field(&source->block, &destination->block, op));
     } else {
         EXPECT_EQ(0u, count);
     }
     int32_t hp = 0, ammo = 0;
-    candidate->read(candidate->block.base, &hp, &ammo);
+    destination->read(destination->block.base, &hp, &ammo);
     EXPECT_EQ(should_copy ? 37 : 0, hp);
     EXPECT_EQ(12, ammo);
-    old->read(old->block.base, &hp, &ammo);
+    source->read(source->block.base, &hp, &ammo);
     EXPECT_EQ(37, hp);
 }
 
 static void RunMigration(const wchar_t *path, bool should_copy)
 {
-    Instance old = {0}, candidate = {0};
-    bool opened_old = OpenInstance(L"v1\\engine_v1.dll", &old);
-    bool opened_candidate = OpenInstance(path, &candidate);
-    EXPECT_TRUE(opened_old);
-    EXPECT_TRUE(opened_candidate);
-    if (opened_old && opened_candidate)
-        CheckMigration(&old, &candidate, should_copy);
+    Instance source = {0}, destination = {0};
+    bool opened_source = OpenInstance(L"v1\\engine_v1.dll", &source);
+    bool opened_destination = OpenInstance(path, &destination);
+    EXPECT_TRUE(opened_source);
+    EXPECT_TRUE(opened_destination);
+    if (opened_source && opened_destination) {
+        CheckMigration(&source, &destination, should_copy);
+    }
     /* CheckMigration has returned, so none of its borrowed tables are in use. */
-    CloseInstance(&candidate);
-    CloseInstance(&old);
+    CloseInstance(&destination);
+    CloseInstance(&source);
 }
 
 TEST(DllMigration, MigratesMatchingHp)
@@ -309,8 +335,8 @@ TEST(DllMigration, RejectsCandidateAndKeepsOldState)
 }
 ```
 
-Build `memory_tests` and run `DllMigration` in Test Explorer. Expect three passes. If offsets don't differ, check `/DPLAYER_HAS_AMMO` and the live export: it must replace the generated aggregate offset. If the bad candidate is accepted, compare the two `hp` kinds and check that you loaded `engine_bad.dll`.
+**Next red:** Append `RejectsCandidateAndKeepsOldState` from the snippet and run it. The compatible-only path fails at `ASSERT_TRUE(planned)`: the planner correctly rejected the mismatch, but the integration code doesn't handle rejection yet. **Green:** Restore the shown `ASSERT_EQ(should_copy, planned)` and `if/else`. The failure path executes no copy and still reads the source engine. Build `memory_tests` and run `DllMigration` in Test Explorer. Expect three passes. If offsets don't differ, check `/DPLAYER_HAS_AMMO` and the live export: it must replace the generated aggregate offset. If the bad candidate is accepted, compare the two `hp` kinds and check that you loaded `engine_bad.dll`.
 
-This proves an attempt can be rejected without losing the old state. A real host would discard only the candidate on failure, or replace its active `(DLL, block)` pair together on success. This test releases both instances at the end; it doesn't implement dispatch or a reload loop.
+This proves an attempt can be rejected without losing the source state. A real host would discard only the candidate on failure, or replace its active `(DLL, block)` pair together on success. This test releases both instances at the end; it doesn't implement dispatch or a reload loop.
 
 Next: [07 · Array migration](07-array-migration-tutorial.md).

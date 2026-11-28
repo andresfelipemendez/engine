@@ -27,6 +27,21 @@ Show the end result up front. Start with a small success, repeat the core action
 - **Checkpoints:** Give a command run from a named directory, the expected output or exit status, and a common failure with a specific fix. After the happy path, ask the learner to change one thing and predict what happens. Make clear whether output was observed in verification or is only expected from the exercise.
 - **Review and next lesson:** Summarize what the checkpoint proved and what it didn't. Separate scratch code from eventual integration and name the integration destination. Link the next lesson; add a short optional knowledge check only if it reinforces the concept.
 
+## Build behavior one failing test at a time
+
+- For a new function, start with one concrete fixture and, if necessary, a compiling stub. Show the exact test to run and the assertion that should fail. A linker error is not the intended first red result. Neither is undefined behavior: use a sentinel inside real backing storage, a stub, or a deliberately incomplete branch so a failing assertion is safe to reproduce.
+- Make the smallest implementation that passes. If one specific model is enough, start there: use known slots or one direct operation before introducing loops, searches, or reusable abstractions. Label temporary assumptions so they cannot be mistaken for the final contract.
+- Add one test that breaks the current assumption before generalizing it (for example, reorder fields before teaching name lookup). Explain why the current code fails and which new behavior forces the next change. After each green, rerun the earlier tests. Refactor only with the suite green.
+- Give exact insertion or replacement points and the expected red and green results for each checkpoint. Do not front-load a full implementation and ask the learner to test it afterward.
+
+## Format C and C++ examples for readability
+
+- Always use braces for `if`, `else if`, and `else` bodies, even for a single statement. Use braces for loop bodies too. Put the body on its own indented line in fenced snippets.
+- Always parenthesize the operand of `sizeof`: write `sizeof(Memory)` for a type, `sizeof(block)` for a variable, and `sizeof(items[0])` or `sizeof(*field)` for other expressions. Apply this to inline examples as well as fenced code blocks.
+- Use designated initializers whenever setting named struct members, including nested fixtures and generated C tables. Keep `{0}` for whole-object zeroing and positional values for arrays without named members. Use C99 designators in C and set the Google Test project to C++20 for C-style test snippets; in C++, write the designators in declaration order.
+
+- Name copy and migration roles `source` and `destination`, not `old` and `new`. In `CopyOp`, match the engine's `src_offset` and `dest_offset` field names. Use version numbers such as `V1` and `V2` when describing schema versions rather than copy direction.
+
 ## Explain decisions and comment the code
 
 - **Explain why here and now.** Near each non-obvious step, state what problem it solves and what would go wrong without it. Tie the rationale to an observable checkpoint when possible. For example: “Build `memory` as a static library because it supplies functions, not an entry point. If you build it as an application, MSVC will look for `main`.” Distinguish a language requirement from a project decision or a simplification made for this fixture.
@@ -43,4 +58,4 @@ Show the end result up front. Start with a small success, repeat the core action
 
 Read the lesson from a blank editor and fresh terminal: Can the learner name every file, put each snippet in its place, build and run it in order, and recognize success or failure? Resolve missing declarations, inputs, commands, and call sites, or label an incomplete snippet as an optional design sketch. If you verify runnable snippets, compile the text as written in a temporary directory and report what you actually ran. Do not fill in the project's implementation for the learner.
 
-Before handing it off, check that prerequisites point backward in the roadmap, each non-obvious decision has a concise rationale, substantial snippets explain their critical lines, and key technical claims have verified citations. Remove any explanation that neither helps with the current action nor prepares the learner to interpret its result.
+Before handing it off, check that prerequisites point backward in the roadmap, each non-obvious decision has a concise rationale, control-flow bodies have braces, `sizeof` operands have parentheses, substantial snippets explain their critical lines, and key technical claims have verified citations. Remove any explanation that neither helps with the current action nor prepares the learner to interpret its result.

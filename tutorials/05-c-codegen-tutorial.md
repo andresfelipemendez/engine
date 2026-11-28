@@ -43,7 +43,15 @@ Leave defaults and numeric field IDs out of the grammar for now. The engine init
 
 ## 2. Teach the lexer just three new tokens
 
-Start from the [lexer tutorial](04-lexer-tutorial.md). In the scratch `lexer.h`, add `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE` to `TokenKind`. In the scratch `lexer.c`, add `if (length == 6 && memcmp(text, "struct", 6) == 0) return TOK_KW_STRUCT;` to `name_kind` before its fallback. In the `lexer_next` punctuation switch, add `case '{': return token(lex, TOK_LBRACE, start);` and `case '}': return token(lex, TOK_RBRACE, start);`. The lexer should return `i32`, `hp`, and `Player` as `TOK_IDENTIFIER`. It already knows digits are allowed after the first letter of an identifier.
+Start from the [lexer tutorial](04-lexer-tutorial.md). In the scratch `lexer.h`, add `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE` to `TokenKind`. In the scratch `lexer.c`, add the following check to `name_kind` before its fallback:
+
+```c
+if (length == 6 && memcmp(text, "struct", 6) == 0) {
+    return TOK_KW_STRUCT;
+}
+```
+
+In the `lexer_next` punctuation switch, add `case '{': return token(lex, TOK_LBRACE, start);` and `case '}': return token(lex, TOK_RBRACE, start);`. The lexer should return `i32`, `hp`, and `Player` as `TOK_IDENTIFIER`. It already knows digits are allowed after the first letter of an identifier.
 
 When stepping through the parser test in the next section, feed the scanner `struct Player { i32 hp }` to isolate lexer problems. Ignore byte spans at first; successive calls to `lexer_next` should produce:
 
@@ -61,7 +69,7 @@ Test `struct Player { i23 hp }` too. That is valid **tokenization**; `i23` is ju
 
 ## 3. Parse one struct in `generate_memory.c`
 
-Create `codegen-lab/generate_memory.c` beside `lexer.c`. Start it with the includes, types, and helpers below, then add the shared parser entry point and Google Test checkpoint below.
+Create `codegen-lab/generate_memory.c` beside `lexer.c`. Copy the includes, types, `take`, `spelling_is`, and `parse_field` below. For now, give `parse_struct` the shown signature but a stub body: `(void)p; (void)out; return 0;`. Save the full loop for the second test.
 
 The AST can be two nested arrays. Store name tokens as byte spans into the source buffer, and keep that buffer alive until you finish writing the output. A fixed limit is fine for a first tool; diagnose exceeding it rather than writing past the array.
 
@@ -90,10 +98,12 @@ typedef struct {
 static int take(Parser *p, TokenKind kind, Token *out)
 {
     /* Keep the unexpected token current so the caller can report its span. */
-    if (p->current.kind != kind)
+    if (p->current.kind != kind) {
         return 0;
-    if (out != NULL)
+    }
+    if (out != NULL) {
         *out = p->current;
+    }
     p->current = lexer_next(&p->lex);
     return 1;
 }
@@ -108,15 +118,17 @@ static int spelling_is(const char *source, Token t, const char *word)
 static int parse_field(Parser *p, FieldDecl *out)
 {
     Token type = p->current;
-    if (type.kind != TOK_IDENTIFIER)
+    if (type.kind != TOK_IDENTIFIER) {
         return 0;
+    }
 
-    if (spelling_is(p->lex.source, type, "i32"))
+    if (spelling_is(p->lex.source, type, "i32")) {
         out->type = SCHEMA_I32;
-    else if (spelling_is(p->lex.source, type, "u32"))
+    } else if (spelling_is(p->lex.source, type, "u32")) {
         out->type = SCHEMA_U32;
-    else
+    } else {
         return 0; /* p->current still points at the unknown word. */
+    }
 
     take(p, TOK_IDENTIFIER, NULL);
     return take(p, TOK_IDENTIFIER, &out->name);
@@ -127,19 +139,23 @@ static int parse_struct(Parser *p, StructDecl *out)
     out->field_count = 0;
     if (!take(p, TOK_KW_STRUCT, NULL) ||
         !take(p, TOK_IDENTIFIER, &out->name) ||
-        !take(p, TOK_LBRACE, NULL))
+        !take(p, TOK_LBRACE, NULL)) {
         return 0;
+    }
 
     while (p->current.kind != TOK_RBRACE) {
         /* Stop at a missing closing brace or before indexing past fields[]. */
-        if (p->current.kind == TOK_EOF || out->field_count == 32)
+        if (p->current.kind == TOK_EOF || out->field_count == 32) {
             return 0;
-        if (!parse_field(p, &out->fields[out->field_count]))
+        }
+        if (!parse_field(p, &out->fields[out->field_count])) {
             return 0;
+        }
         out->field_count++;
     }
-    if (out->field_count == 0)
+    if (out->field_count == 0) {
         return 0;
+    }
     return take(p, TOK_RBRACE, NULL);
 }
 ```
@@ -150,7 +166,11 @@ In `generate_memory.c`, add `#include <stdio.h>` and `#include <stdlib.h>` besid
 static int parse_schema(const char *source, size_t length, StructDecl *out)
 {
     Parser p = {0};
-    p.lex = (Lexer){source, length, 0};
+    p.lex = (Lexer){
+        .source = source,
+        .length = length,
+        .pos = 0,
+    };
     p.current = lexer_next(&p.lex);
     return parse_struct(&p, out) && p.current.kind == TOK_EOF;
 }
@@ -164,25 +184,43 @@ int schema_field_count(const char *source, size_t length)
 #endif
 ```
 
-Add `codegen-lab/lexer.c` and `codegen-lab/generate_memory.c` to `memory_tests` as **Existing Items**. For those two files use `/TC /std:c11` and no precompiled header. Set `CODEGEN_TEST` in the **file-level** preprocessor definitions for `generate_memory.c`. Append to `memorymigration/memory_test/test.cpp`:
+In `memory_tests`, remove the Step 04 `lexer-lab/lexer.c` project item without deleting the file, and replace its include directory with `codegen-lab`. Add `codegen-lab/lexer.c` and `codegen-lab/generate_memory.c` as **Existing Items**. Compile only one copy of the lexer, so its symbols are defined once. For those two files use `/TC /std:c11` and no precompiled header. Set `CODEGEN_TEST` in the **file-level** preprocessor definitions for `generate_memory.c`. Append to `memorymigration/memory_test/test.cpp`:
 
 ```cpp
 extern "C" int schema_field_count(const char *, size_t);
 
-TEST(SchemaParser, ParsesStringAndRejectsUnknownKind)
+TEST(SchemaParser, ParsesOneField)
 {
-    const char good[] = "struct Player { i32 ammo i32 hp }";
-    const char bad[] = "struct Player { i23 ammo i32 hp }";
-    EXPECT_EQ(2, schema_field_count(good, sizeof good - 1));
-    EXPECT_EQ(-1, schema_field_count(bad, sizeof bad - 1));
+    const char text[] = "struct Player { i32 hp }";
+    EXPECT_EQ(1, schema_field_count(text, sizeof(text) - 1));
 }
 ```
 
-Build `memory_tests` and run `SchemaParser` in Test Explorer. Expect one pass. If valid input is rejected at byte zero, inspect the first token: it should be `TOK_KW_STRUCT`, not `TOK_IDENTIFIER`. Keep this narrow parser until the one-struct file fixture works. Before accepting general schemas, add validation for duplicate names, reserved identifiers, generated-symbol collisions, and names beyond your chosen limit.
+**Red:** Build and run `SchemaParser.ParsesOneField`. Expect `-1` instead of `1`. **Green:** Copy the full `parse_struct` signature and its opening checks through the first `if` block above. For the remainder of its body, read one field directly and then require the closing brace. No loop and no second field yet:
+
+```c
+    if (!parse_field(p, &out->fields[0])) {
+        return 0;
+    }
+    out->field_count = 1;
+    return take(p, TOK_RBRACE, NULL);
+```
+
+Rerun the case; expect one pass. Now append:
+
+```cpp
+TEST(SchemaParser, ParsesTwoFields)
+{
+    const char text[] = "struct Player { i32 ammo i32 hp }";
+    EXPECT_EQ(2, schema_field_count(text, sizeof(text) - 1));
+}
+```
+
+**Red:** The parser expects `}` immediately after `ammo`, so it rejects the second field. **Green:** Replace `parse_struct` with the full version above. Its loop runs the same field rule until `}`. Check for EOF before trying another field so a missing brace doesn't look like a valid end. Add regression cases for an unknown type (`i23 hp`) and a missing closing brace: both should return `-1`. Rerun `SchemaParser` and the earlier `Lexer` cases. If valid input is rejected at byte zero, inspect the first token: it should be `TOK_KW_STRUCT`, not `TOK_IDENTIFIER`. Keep this narrow parser until the one-struct file fixture works. Before accepting general schemas, add validation for duplicate names, reserved identifiers, generated-symbol collisions, and names beyond your chosen limit.
 
 ## 4. Emit `memory.h` one line at a time
 
-For the v2 fixture, aim for this output (add an include guard in the generated file):
+Generate v1 first: one struct and one member. Add v2 only after the one-field output compiles. For the v2 fixture, aim for this output (add an include guard in the generated file):
 
 ```c
 #include <stdint.h>
@@ -205,8 +243,8 @@ static const struct {
     const char *c_type;
     const char *storage_kind;
 } schema_types[] = {
-    [SCHEMA_I32] = {"int32_t", "STORAGE_I32"},
-    [SCHEMA_U32] = {"uint32_t", "STORAGE_U32"},
+    [SCHEMA_I32] = {.c_type = "int32_t", .storage_kind = "STORAGE_I32"},
+    [SCHEMA_U32] = {.c_type = "uint32_t", .storage_kind = "STORAGE_U32"},
 };
 
 static void emit_struct(FILE *out, const char *source, const StructDecl *decl)
@@ -222,6 +260,50 @@ static void emit_struct(FILE *out, const char *source, const StructDecl *decl)
 }
 ```
 
+Use `emit_struct` on one member before taking on complete files. In `generate_memory.c`, keep the function signature above but start with a stub body that casts all three arguments to `void` and writes nothing. Append this test-only adapter below it. It captures text in a temporary stream so the test doesn't depend on a working directory.
+
+```c
+#ifdef CODEGEN_TEST
+int schema_emits_member(const char *source, size_t length, const char *member)
+{
+    StructDecl decl;
+    if (!parse_schema(source, length, &decl)) {
+        return 0;
+    }
+    FILE *file = tmpfile();
+    if (!file) {
+        return 0;
+    }
+    emit_struct(file, source, &decl);
+    rewind(file);
+    char line[128];
+    int found = 0;
+    while (fgets(line, sizeof(line), file)) {
+        if (strcmp(line, member) == 0) {
+            found = 1;
+            break;
+        }
+    }
+    fclose(file);
+    return found;
+}
+#endif
+```
+
+Append to `test.cpp`:
+
+```cpp
+extern "C" int schema_emits_member(const char *, size_t, const char *);
+
+TEST(SchemaEmitter, EmitsOneMember)
+{
+    const char text[] = "struct Player { i32 hp }";
+    EXPECT_TRUE(schema_emits_member(text, sizeof(text) - 1, "    int32_t hp;\n"));
+}
+```
+
+**Red:** The empty writer emits no declaration. **Green:** Implement the `emit_struct` body above with one field only: remove the `for` and use `decl->fields[0]` in the `fprintf` block. Run the case; it passes. Now add a second case with `struct Player { i32 ammo i32 hp }` and expect the same `hp` line. It fails because the first row is `ammo`. Restore the `for` from the complete implementation and run both cases. The emitter loop is now driven by a second member that must appear in the output.
+
 Below `emit_struct`, add the wrapper that writes the entire header. Even for one parsed struct, pass `&decl, 1`; later pass the array of parsed structs and its count. The `region_` prefix must match the member name used by the metadata emitter in §5.
 
 ```c
@@ -230,8 +312,9 @@ static int emit_memory_header(FILE *out, const char *source,
 {
     fputs("#ifndef GENERATED_MEMORY_H\n#define GENERATED_MEMORY_H\n\n"
           "#include <stdint.h>\n\n", out);
-    for (size_t i = 0; i < count; ++i)
+    for (size_t i = 0; i < count; ++i) {
         emit_struct(out, source, &decls[i]);
+    }
 
     fputs("typedef struct {\n", out);
     for (size_t i = 0; i < count; ++i) {
@@ -304,7 +387,7 @@ static const RegionLayout regions[] = {
 };
 ```
 
-`FIELD(STORAGE_I32, Player, hp, int32_t)` expands to `{ "hp", STORAGE_I32, offsetof(Player, hp), sizeof(int32_t), _Alignof(int32_t) }` in this MSVC C11 build. `offsetof(Player, hp)` is relative to the start of `Player`; `offsetof(EngineMemory, region_Player)` in `REGION` is relative to the start of the block. **The generator prints expressions; the compiler supplies the actual numbers.**
+`FIELD(STORAGE_I32, Player, hp, int32_t)` sets `.name = "hp"`, `.kind = STORAGE_I32`, `.offset = offsetof(Player, hp)`, `.size = sizeof(int32_t)`, and `.alignment = _Alignof(int32_t)` in this MSVC C11 build. `offsetof(Player, hp)` is relative to the start of `Player`; `offsetof(EngineMemory, region_Player)` in `REGION` is relative to the start of the block. **The generator prints expressions; the compiler supplies the actual numbers.**
 
 ### Task 2: Assemble a complete `memory_layout.inc`
 
@@ -338,10 +421,12 @@ static int copy_template(FILE *out, const char *path)
             break;
         }
     }
-    if (ferror(in))
+    if (ferror(in)) {
         ok = 0;
-    if (fclose(in) != 0)
+    }
+    if (fclose(in) != 0) {
         ok = 0;
+    }
     return ok;
 }
 
@@ -357,10 +442,12 @@ static int write_layout_file(const char *path, const char *source,
     int ok = copy_template(out, "templates/memory_layout_prefix.inc") &&
              emit_layout_tables(out, source, decls, count) &&
              copy_template(out, "templates/memory_layout_suffix.inc");
-    if (fclose(out) != 0)
+    if (fclose(out) != 0) {
         ok = 0;
-    if (!ok)
+    }
+    if (!ok) {
         fprintf(stderr, "could not finish %s\n", path);
+    }
     return ok;
 }
 ```
@@ -380,8 +467,8 @@ static int write_outputs(const char *dir, const char *source,
     };
     char paths[3][1024];
     for (size_t i = 0; i < 3; ++i) {
-        int n = snprintf(paths[i], sizeof paths[i], "%s/%s", dir, names[i]);
-        if (n < 0 || (size_t)n >= sizeof paths[i]) {
+        int n = snprintf(paths[i], sizeof(paths[i]), "%s/%s", dir, names[i]);
+        if (n < 0 || (size_t)n >= sizeof(paths[i])) {
             fputs("output path is too long\n", stderr);
             return 0;
         }
@@ -395,8 +482,9 @@ static int write_outputs(const char *dir, const char *source,
         }
         int ok = i == 0 ? emit_memory_header(out, source, decls, count)
                         : copy_template(out, "templates/engine_api.h");
-        if (fclose(out) != 0)
+        if (fclose(out) != 0) {
             ok = 0;
+        }
         if (!ok) {
             fprintf(stderr, "could not finish %s\n", paths[i]);
             return 0;
@@ -414,14 +502,17 @@ static int read_schema(const char *path, char *buffer, size_t capacity,
                        size_t *length)
 {
     FILE *file = fopen(path, "rb");
-    if (!file)
+    if (!file) {
         return 0;
+    }
     size_t n = fread(buffer, 1, capacity, file);
     int ok = !ferror(file) && n < capacity;
-    if (fclose(file) != 0)
+    if (fclose(file) != 0) {
         ok = 0;
-    if (ok)
+    }
+    if (ok) {
         *length = n;
+    }
     return ok;
 }
 
@@ -430,7 +521,7 @@ int main(int argc, char **argv)
     char source[4097];
     size_t length = 0;
     StructDecl decl;
-    if (argc != 3 || !read_schema(argv[1], source, sizeof source, &length)) {
+    if (argc != 3 || !read_schema(argv[1], source, sizeof(source), &length)) {
         fputs("usage: generate_memory <readable schema, max 4096 bytes> <output dir>\n", stderr);
         return EXIT_FAILURE;
     }
@@ -478,36 +569,42 @@ extern "C" int __cdecl generated_layout_v2(const void *, EngineLayout *);
 
 TEST(GeneratedLayout, FileFixturesDriveTheSamePlanner)
 {
-    EngineLayout a = {0}, b = {0};
-    ASSERT_TRUE(generated_layout_v1(NULL, &a));
-    ASSERT_TRUE(generated_layout_v2(NULL, &b));
-    ASSERT_EQ(1u, a.region_count);
-    ASSERT_EQ(1u, b.region_count);
-    ASSERT_EQ(1u, a.regions[0].field_count);
-    ASSERT_EQ(2u, b.regions[0].field_count);
-    EXPECT_STREQ("Player", a.regions[0].name);
-    EXPECT_STREQ("Player", b.regions[0].name);
-    EXPECT_STREQ("hp", a.regions[0].fields[0].name);
-    EXPECT_STREQ("hp", b.regions[0].fields[1].name);
-    EXPECT_EQ(STORAGE_I32, a.regions[0].fields[0].kind);
-    EXPECT_EQ(STORAGE_I32, b.regions[0].fields[1].kind);
-    EXPECT_EQ(sizeof(int32_t), a.regions[0].fields[0].size);
-    EXPECT_EQ(sizeof(int32_t), b.regions[0].fields[1].size);
-    EXPECT_EQ(0u, a.regions[0].fields[0].offset);
-    EXPECT_EQ(sizeof(int32_t), b.regions[0].fields[1].offset);
+    EngineLayout source_layout = {0}, destination_layout = {0};
+    ASSERT_TRUE(generated_layout_v1(NULL, &source_layout));
+    ASSERT_TRUE(generated_layout_v2(NULL, &destination_layout));
+    ASSERT_EQ(1u, source_layout.region_count);
+    ASSERT_EQ(1u, destination_layout.region_count);
+    ASSERT_EQ(1u, source_layout.regions[0].field_count);
+    ASSERT_EQ(2u, destination_layout.regions[0].field_count);
+    EXPECT_STREQ("Player", source_layout.regions[0].name);
+    EXPECT_STREQ("Player", destination_layout.regions[0].name);
+    EXPECT_STREQ("hp", source_layout.regions[0].fields[0].name);
+    EXPECT_STREQ("hp", destination_layout.regions[0].fields[1].name);
+    EXPECT_EQ(STORAGE_I32, source_layout.regions[0].fields[0].kind);
+    EXPECT_EQ(STORAGE_I32, destination_layout.regions[0].fields[1].kind);
+    EXPECT_EQ(sizeof(int32_t), source_layout.regions[0].fields[0].size);
+    EXPECT_EQ(sizeof(int32_t), destination_layout.regions[0].fields[1].size);
+    EXPECT_EQ(0u, source_layout.regions[0].fields[0].offset);
+    EXPECT_EQ(sizeof(int32_t), destination_layout.regions[0].fields[1].offset);
 
-    int32_t old_values[] = {37}, new_values[] = {12, 0};
-    ASSERT_EQ(sizeof old_values, a.block_size);
-    ASSERT_EQ(sizeof new_values, b.block_size);
-    const MemoryBlock src = {(unsigned char *)&old_values, sizeof old_values};
-    const MemoryBlock dest = {(unsigned char *)&new_values, sizeof new_values};
+    int32_t source_values[] = {37}, destination_values[] = {12, 0};
+    ASSERT_EQ(sizeof(source_values), source_layout.block_size);
+    ASSERT_EQ(sizeof(destination_values), destination_layout.block_size);
+    const MemoryBlock source = {
+        .base = (unsigned char *)&source_values,
+        .capacity = sizeof(source_values),
+    };
+    const MemoryBlock destination = {
+        .base = (unsigned char *)&destination_values,
+        .capacity = sizeof(destination_values),
+    };
     CopyOp op = {0};
     size_t count = 0;
-    ASSERT_TRUE(build_copy_plan(&a, &b, &op, 1, &count));
+    ASSERT_TRUE(build_copy_plan(&source_layout, &destination_layout, &op, 1, &count));
     ASSERT_EQ(1u, count);
-    ASSERT_TRUE(copy_field(&src, &dest, op));
-    EXPECT_EQ(37, new_values[1]);
-    EXPECT_EQ(12, new_values[0]);
+    ASSERT_TRUE(copy_field(&source, &destination, op));
+    EXPECT_EQ(37, destination_values[1]);
+    EXPECT_EQ(12, destination_values[0]);
 }
 ```
 

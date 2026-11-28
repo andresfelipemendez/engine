@@ -73,3 +73,89 @@ TEST(ScalarMigration, RejectsCopyPastDestination) {
 	EXPECT_EQ(12, next[0].ammo);
 	EXPECT_EQ(-1, next[1].hp);
 }
+
+typedef struct { int32_t hp; } PlanPlayerV1;
+typedef struct { int32_t ammo, hp; } PlanPlayerV2;
+
+static const FieldLayout old_hp = {
+	.name = "hp",
+	.kind = STORAGE_I32,
+	.offset = offsetof(PlanPlayerV1, hp),
+	.size = sizeof(int32_t),
+	.alignment = alignof(int32_t)
+};
+
+static const FieldLayout new_fields[] = {
+	{
+		.name = "ammo",
+		.kind = STORAGE_I32,
+		.offset = offsetof(PlanPlayerV2, ammo),
+		.size = sizeof(int32_t),
+		.alignment = alignof(int32_t)
+	},
+	{
+		.name = "hp",
+		.kind = STORAGE_I32,
+		.offset = offsetof(PlanPlayerV2, hp),
+		.size = sizeof(int32_t),
+		.alignment = alignof(int32_t)
+	},
+};
+
+static bool PlanPlayer(const FieldLayout* fields, uint32_t field_count, CopyOp* op, size_t* count)
+{
+	const RegionLayout old_region = {
+		.name = "Player",
+		.field_count = 1,
+		.offset = 0,
+		.size = sizeof(PlanPlayerV1),
+		.alignment = alignof(PlanPlayerV1),
+		.fields = &old_hp,
+	};
+	const RegionLayout new_region = {
+		.name = "Player",
+		.field_count = field_count,
+		.offset = 0,
+		.size = sizeof(PlanPlayerV2),
+		.alignment = alignof(PlanPlayerV2),
+		.fields = fields,
+	};
+	const EngineLayout old_layout = {
+		.block_size = sizeof(PlanPlayerV1),
+		.block_alignment = alignof(PlanPlayerV1),
+		.region_count = 1,
+		.regions = &old_region,
+	};
+	const EngineLayout new_layout = {
+		.block_size = sizeof(PlayerV2),
+		.block_alignment = alignof(PlanPlayerV2),
+		.region_count = 1,
+		.regions = &new_region,
+	};
+	return build_copy_plan(&old_layout, &new_layout, op, 1, count);
+}
+
+TEST(CopyPlan, MovesOnlyHp)
+{
+	CopyOp op = { 0 };
+	size_t count = 0;
+	ASSERT_TRUE(PlanPlayer(new_fields, 2, &op, &count));
+	ASSERT_EQ(1u, count);
+	EXPECT_EQ(offsetof(PlanPlayerV1, hp), op.src_offset);
+	EXPECT_EQ(offsetof(PlanPlayerV2, hp), op.dest_offset);
+	EXPECT_EQ(sizeof(int32_t), op.size);
+
+	PlanPlayerV1 src_player = { .hp = 37 };
+	PlanPlayerV2 dest_player = { .ammo = 12, .hp = 0 };
+	const MemoryBlock source = {
+		.base = (unsigned char*)&src_player,
+		.capacity = sizeof(src_player),
+	};
+	const MemoryBlock dest = {
+		.base = (unsigned char*)&dest_player,
+		.capacity = sizeof(dest_player),
+	};
+	ASSERT_TRUE(copy_field(&source, &dest, op));
+	EXPECT_EQ(37, dest_player.hp);
+	EXPECT_EQ(12, dest_player.ammo);
+}

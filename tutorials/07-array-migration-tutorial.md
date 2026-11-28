@@ -6,7 +6,7 @@ There are two cases: **inline arrays**, whose elements live inside the struct, a
 
 ## 1. Inline arrays: copy elements, not the whole struct
 
-Append the following to `memorymigration/memory_test/test.cpp` in the same Google Test project as [Step 01](01-first-memory-migration-test.md). Add `#include <stdint.h>` with the other includes. Reuse `copy_field` from `memory.lib`; leave `.mem` and the DLLs alone for this checkpoint.
+Append the following to `memorymigration/memory_test/test.cpp` in the same Google Test project as [Step 01](01-first-memory-migration-test.md). For the first run set `.size = 0` in the fixture's `CopyOp`: it describes the right locations but no bytes. Add `#include <stdint.h>` with the other includes. Reuse `copy_field` from `memory.lib`; leave `.mem` and the DLLs alone for this checkpoint.
 
 ```cpp
 typedef struct { int32_t scores[2]; } GameV1;
@@ -14,32 +14,41 @@ typedef struct { int32_t scores[3]; } GameV2;
 
 TEST(ArrayMigration, PreservesDefaultInNewSlot)
 {
-    GameV1 old_game = {{10, 20}};
-    GameV2 new_game = {{-1, -1, -1}};
-    const MemoryBlock src = {(unsigned char *)&old_game, sizeof old_game};
-    const MemoryBlock dest = {(unsigned char *)&new_game, sizeof new_game};
+    GameV1 source_game = {.scores = {10, 20}};
+    GameV2 destination_game = {.scores = {-1, -1, -1}};
+    const MemoryBlock source = {
+        .base = (unsigned char *)&source_game,
+        .capacity = sizeof(source_game),
+    };
+    const MemoryBlock destination = {
+        .base = (unsigned char *)&destination_game,
+        .capacity = sizeof(destination_game),
+    };
     /* Only two elements exist in the source; leave the new slot alone. */
-    const CopyOp op = {offsetof(GameV1, scores), offsetof(GameV2, scores),
-                       sizeof old_game.scores};
+    const CopyOp op = {
+        .src_offset = offsetof(GameV1, scores),
+        .dest_offset = offsetof(GameV2, scores),
+        .size = sizeof(source_game.scores),
+    };
 
-    ASSERT_TRUE(copy_field(&src, &dest, op));
-    EXPECT_EQ(10, new_game.scores[0]);
-    EXPECT_EQ(20, new_game.scores[1]);
-    EXPECT_EQ(-1, new_game.scores[2]);
+    ASSERT_TRUE(copy_field(&source, &destination, op));
+    EXPECT_EQ(10, destination_game.scores[0]);
+    EXPECT_EQ(20, destination_game.scores[1]);
+    EXPECT_EQ(-1, destination_game.scores[2]);
 }
 ```
 
 The field description for each version needs the **array offset within the struct**, the **element kind**, the **element stride** in bytes, and the **number of elements**. For a C array, elements are contiguous and the stride is `sizeof(element)` ([C99 §§6.2.5 and 6.5.3.4](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). Use the generated C code to obtain the offset with `offsetof` and the count with `sizeof(array) / sizeof(array[0])` when `array` is the actual member, not a pointer. The host doesn't need `GameV1` or `GameV2` as C types.
 
-For this exercise, explicitly allow a fixed array to grow or shrink: copy `min(old_count, new_count)` elements, leave new entries initialized, and drop trailing entries if the array shrank. If dropping game data isn't acceptable, reject shrinking instead. A changed element kind is an error even if both kinds occupy four bytes.
+For this exercise, explicitly allow a fixed array to grow or shrink: copy `min(source_count, destination_count)` elements, leave new entries initialized, and drop trailing entries if the array shrank. If dropping game data isn't acceptable, reject shrinking instead. A changed element kind is an error even if both kinds occupy four bytes.
 
-For identical scalar elements, the copy can be one `memcpy`. Before computing the byte count, check that the stride is nonzero and `count <= SIZE_MAX / stride`. Then reuse the source and destination bounds checks from the single-field test. For the example, the copy is two `i32` elements, not three. The old array doesn't have a third element to read.
+For identical scalar elements, the copy can be one `memcpy`. Before computing the byte count, check that the stride is nonzero and `count <= SIZE_MAX / stride`. Then reuse the source and destination bounds checks from the single-field test. For the example, the copy is two `i32` elements, not three. The source array doesn't have a third element to read.
 
-**Checkpoint:** Build the Google Test project and run `ArrayMigration.PreservesDefaultInNewSlot` in Test Explorer. Expect one pass. Temporarily use `sizeof new_game.scores` as the byte count. The copy should now be rejected because it requests three elements from a two-element source. Restore the original byte count. Kind validation belongs in the later metadata-driven copy planner, not this byte-copy helper.
+**Red:** Build and run `ArrayMigration.PreservesDefaultInNewSlot` in Test Explorer with the zero-byte operation. The destination scores stay at `-1`. **Green:** Use `.size = sizeof(source_game.scores)` as shown and rerun. The first two scores change, and the extra slot still has its default. No element loop is needed for contiguous values with identical representations. Temporarily use `sizeof(destination_game.scores)` as the byte count. The copy should now be rejected because it requests three elements from a two-element source. Restore the original byte count. Kind validation belongs in the later metadata-driven copy planner, not this byte-copy helper.
 
 ## 2. Arena-backed arrays: move the contents and rebuild the reference
 
-Once inline arrays work, plan the arena-backed case as a separate test in the same project. Start with this reference type above the new case in `test.cpp`. Store a reference, not a C pointer, in persistent memory. In the later DLL experiment, put this type in the shared API header only if the host and both DLLs need to exchange it directly.
+Once inline arrays work, add the following type to `memorymigration/memory/memory.h` next to `CopyOp` (add `<stdint.h>` with the header's includes). Start with two already-reserved ranges; allocating those ranges is a separate job. A persistent reference stores an offset, not a C pointer. Put it in a shared DLL header later only if the modules need to exchange it directly.
 
 ```c
 #include <stdint.h>
@@ -51,14 +60,72 @@ typedef struct {
 } ArrayRef;
 ```
 
-For the prototype, use `{0, 0, 0}` as the canonical empty reference, since byte zero is occupied by `Memory`. A reserved array can also have `count == 0` and a nonzero offset and capacity. The declared field metadata says **this field stores an `ArrayRef`**, and describes the element kind, stride, and required alignment. The `ArrayRef` in a live block supplies the current offset, count, and capacity. Neither the reference nor the metadata is enough on its own.
+Add this declaration inside the C linkage guards in `memory.h` and a stub definition in `memory.c` that casts the arguments to `void` and returns `false`:
+
+```c
+bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
+                 ArrayRef source_ref, ArrayRef destination_ref);
+```
+
+Append to `memorymigration/memory_test/test.cpp`. The fixture stands in for two blocks with pre-reserved slices. The destination reference is chosen independently; it must not be overwritten with the source offset.
+
+```cpp
+TEST(ArrayMigration, CopiesLiveScoresToADifferentOffset)
+{
+    int32_t source_words[] = {0, 10, 20, 99, 0, 0};
+    int32_t destination_words[] = {0, 0, 0, -1, -1, -1};
+    const MemoryBlock source = {
+        .base = (unsigned char *)&source_words, .capacity = sizeof(source_words),
+    };
+    const MemoryBlock destination = {
+        .base = (unsigned char *)&destination_words, .capacity = sizeof(destination_words),
+    };
+    const ArrayRef source_ref = {.offset = sizeof(int32_t), .count = 2, .capacity = 3};
+    const ArrayRef destination_ref = {.offset = 3 * sizeof(int32_t), .count = 0, .capacity = 3};
+    ASSERT_TRUE(copy_scores(&source, &destination, source_ref, destination_ref));
+    EXPECT_EQ(10, destination_words[3]);
+    EXPECT_EQ(20, destination_words[4]);
+    EXPECT_EQ(-1, destination_words[5]);
+
+    /* Same byte ranges still fit, but now the reference is inconsistent. */
+    ArrayRef bad = source_ref;
+    bad.capacity = 1;
+    EXPECT_FALSE(copy_scores(&source, &destination, bad, destination_ref));
+}
+```
+
+Run the test in two stages. First leave out the lines starting with `ArrayRef bad`. **Red:** the stub returns `false`. **Green:** for the fixture with known-small offsets and counts, replace the stub body with:
+
+```c
+    const CopyOp op = {
+        .src_offset = (size_t)source_ref.offset,
+        .dest_offset = (size_t)destination_ref.offset,
+        .size = (size_t)source_ref.count * sizeof(int32_t),
+    };
+    return copy_field(source, destination, op);
+```
+
+Rerun; the copied scores are `10, 20`, and `99` was not copied. Next restore the last three test lines. **Red:** the helper accepts `count > capacity` because the byte ranges still fit. **Green:** before building `op`, add:
+
+```c
+    if (source_ref.count > source_ref.capacity ||
+        source_ref.count > destination_ref.capacity ||
+        source_ref.count > SIZE_MAX / sizeof(int32_t) ||
+        source_ref.offset > SIZE_MAX || destination_ref.offset > SIZE_MAX) {
+        return false;
+    }
+```
+
+Rerun the entire `ArrayMigration` group. This validates the live copy, not ownership of either reserved range; add that validation before using the helper on a DLL's description. Only after this succeeds should an engine install a destination field with the destination offset and the copied count.
+
+For the prototype, use `{0}` as the canonical empty reference, since byte zero is occupied by `Memory`. A reserved array can also have `count == 0` and a nonzero offset and capacity. The declared field metadata says **this field stores an `ArrayRef`**, and describes the element kind, stride, and required alignment. The `ArrayRef` in a live block supplies the current offset, count, and capacity. Neither the reference nor the metadata is enough on its own.
 
 ```text
-OLD  Game.scores = {offset: 128, count: 2, capacity: 4}
-     old base + 128 → [10] [20] [unused] [unused]
+SOURCE       Game.scores = {offset: 128, count: 2, capacity: 4}
+             source base + 128 → [10] [20] [unused] [unused]
 
-NEW  Game.scores = {offset: 200, count: 2, capacity: 2}
-     new base + 200 → [10] [20]
+DESTINATION  Game.scores = {offset: 200, count: 2, capacity: 2}
+             destination base + 200 → [10] [20]
 ```
 
 A valid migration can change both **offset** and **capacity**. It preserves the live values and their order. Copying the old `ArrayRef` as an ordinary field would incorrectly point to offset 128 in the new block.
@@ -78,6 +145,6 @@ Both arrays and strings follow the same outline: validate the old range, allocat
 
 ## 4. Only then try arrays of structs
 
-For `Enemy[]`, the old and new **element strides can differ** if `Enemy` gains or reorders fields. Use the old stride to find old element `i`, the new stride to find new element `i`, and apply the element's own field-copy plan to each pair. Initialize new elements or fields before copying so their defaults survive. Don't use one raw `memcpy` across changed struct layouts.
+For `Enemy[]`, the old and new **element strides can differ** if `Enemy` gains or reorders fields. Use the source stride to find source element `i` and the destination stride to find destination element `i`, and apply the element's own field-copy plan to each pair. Initialize new elements or fields before copying so their defaults survive. Don't use one raw `memcpy` across changed struct layouts.
 
-**Next scratch test:** use two differently sized blocks. Put `{10, 20}` at an old array offset, allocate the candidate array at a different offset, and verify the values through the new reference. Then corrupt the old count so it exceeds capacity, and make sure the migration rejects it without modifying the old block. Only after those tests pass should you add array syntax to your `.mem` language.
+**Next test:** Replace the pre-reserved destination slice with an allocation from the destination's arena. Assert that the destination reference is installed only after a successful copy; keep the same live values and default checks. Add a rejection case with too little destination arena space and confirm the source is still readable. Only after those tests pass should you add array syntax to your `.mem` language.

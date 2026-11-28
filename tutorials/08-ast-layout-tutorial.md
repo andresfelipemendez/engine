@@ -26,7 +26,7 @@ field      = builtin_type IDENTIFIER ";"
 builtin_type = "char" | "int" | "double"
 ```
 
-Add `TOK_KW_STRUCT`, `TOK_KW_CHAR`, and `TOK_KW_DOUBLE` to the lexer tutorial's enum and keyword classifier. `TOK_KW_INT` is already there. Add `TOK_LBRACE` and `TOK_RBRACE` to its punctuation switch. First run your token dump on the fixture; don't debug the lexer and parser at the same time.
+Add `TOK_KW_STRUCT`, `TOK_KW_CHAR`, and `TOK_KW_DOUBLE` to the lexer tutorial's enum and keyword classifier. `TOK_KW_INT` is already there. Add `TOK_LBRACE` and `TOK_RBRACE` to its punctuation switch. First add a `Lexer` case that expects `TOK_KW_STRUCT`, `TOK_IDENTIFIER`, and `TOK_LBRACE` from `struct Record {`. Run it before and after adding the tokens; don't debug the lexer and parser at the same time.
 
 Your parser's first output should be something like:
 
@@ -78,10 +78,12 @@ typedef struct {
 
 static int take(Parser *p, TokenKind kind, Token *out)
 {
-    if (p->current.kind != kind)
+    if (p->current.kind != kind) {
         return 0;
-    if (out != NULL)
+    }
+    if (out != NULL) {
         *out = p->current;
+    }
     p->current = lexer_next(&p->lex);
     return 1;
 }
@@ -95,33 +97,40 @@ Each grammar rule can be a function. Here's the field rule. Notice that it valid
 static FieldDecl *parse_field(Parser *p)
 {
     TypeKind type;
-    if (take(p, TOK_KW_CHAR, NULL))
+    if (take(p, TOK_KW_CHAR, NULL)) {
         type = TYPE_CHAR;
-    else if (take(p, TOK_KW_INT, NULL))
+    } else if (take(p, TOK_KW_INT, NULL)) {
         type = TYPE_INT;
-    else if (take(p, TOK_KW_DOUBLE, NULL))
+    } else if (take(p, TOK_KW_DOUBLE, NULL)) {
         type = TYPE_DOUBLE;
-    else
+    } else {
         return NULL;
+    }
 
     Token name;
     if (!take(p, TOK_IDENTIFIER, &name) ||
-        !take(p, TOK_SEMICOLON, NULL))
+        !take(p, TOK_SEMICOLON, NULL)) {
         return NULL;
+    }
 
     /* Allocate only after the field syntax matches; malformed input gets no node. */
-    FieldDecl *field = arena_alloc(p->arena, sizeof *field,
+    FieldDecl *field = arena_alloc(p->arena, sizeof(*field),
                                    _Alignof(FieldDecl));
-    if (field == NULL)
+    if (field == NULL) {
         return NULL;
-    *field = (FieldDecl){type, name, NULL};
+    }
+    *field = (FieldDecl){
+        .type = type,
+        .name = name,
+        .next = NULL,
+    };
     return field;
 }
 ```
 
 Try parsing `int count;` directly with `parse_field`. Now remove the semicolon: the identifier is valid, but `take` sees EOF instead of `;`, so the field rule fails. For a first debugger or token dump, inspect `p.current.start` on failure. Later, report the expected token and track allocation failure separately from syntax errors.
 
-Next, write `parse_struct` as a driver for that field rule:
+Start `parse_struct` with **one** call to `parse_field` between the braces. Test `struct Record { char tag; };` and check that the node name is `tag` and its `next` is null. Then add `int count;` before `}` and require `tag` followed by `count`. The one-field version fails on the second field. Generalize only then, using this sequence:
 
 1. Take `TOK_KW_STRUCT`, the tag identifier, and `TOK_LBRACE`.
 2. Read fields until the current token is `TOK_RBRACE`. For each field, call `parse_field`; **stop if it fails**, including on unexpected EOF. Append each node at the tail, not the head, or you'll reverse the declaration order and compute the wrong layout.
@@ -136,8 +145,9 @@ FieldDecl **link = &first;
 
 while (p->current.kind != TOK_RBRACE) {
     FieldDecl *field = parse_field(p);
-    if (field == NULL)
+    if (field == NULL) {
         return NULL;
+    }
     /* Write the tail link and advance it without reversing declaration order. */
     *link = field;
     link = &field->next;
@@ -172,33 +182,75 @@ The cursor ends at 17. The struct has alignment 8, so its size is **24 bytes**, 
 
 Store this separately from the AST at first. For example, a layout record can point to its `StructDecl`, store the total size and alignment, and have one `{field, offset, size, alignment}` result per field. Later, this also gives you a place to store layouts for the same AST under different targets or packing rules.
 
-## 5. Use the compiler to check your work
+## 5. Make the layout rule pass two compiler checks
 
-In your scratch folder, create `record_layout_check.c`. Copy `struct Record` from section 1 into it, then append the complete snippet below. This is a standalone compiler check; don't add it to the parser build.
+Before walking an AST, test the rule for **placing one member**. In a scratch `layout-lab/member_layout.c`, add this compiling stub. Add the file to `memory_tests` as an Existing Item (`/TC`, no precompiled header). Here `cursor` is the end of the preceding member and `alignment` is a known nonzero target alignment.
 
 ```c
 #include <stddef.h>
-#include <stdio.h>
 
-int main(void)
+size_t member_offset(size_t cursor, size_t alignment)
 {
-    /* Use the compiler as an independent check on the hand-computed layout. */
-    printf("size=%zu align=%zu\n", sizeof(struct Record),
-           _Alignof(struct Record));
-    printf("tag=%zu count=%zu value=%zu end=%zu\n",
-           offsetof(struct Record, tag), offsetof(struct Record, count),
-           offsetof(struct Record, value), offsetof(struct Record, end));
+    (void)cursor;
+    (void)alignment;
+    return (size_t)-1;
 }
 ```
 
-In an x64 Native Tools Command Prompt, change to the scratch folder and run `cl /nologo /W4 /TC /std:c11 record_layout_check.c`, then `record_layout_check.exe`. This verifier uses C11's `_Alignof`; for MSVC in a mode that lacks it, use `__alignof(struct Record)` instead. With default MSVC x64 packing, expect:
+Create `memorymigration/memory_test/layout_test.cpp`:
 
-```text
-size=24 align=8
-tag=0 count=4 value=8 end=16
+```cpp
+#include "pch.h"
+#include <stddef.h>
+extern "C" size_t member_offset(size_t, size_t);
+
+struct OneMember { char tag; };
+
+TEST(MemberLayout, PlacesFirstMemberAtZero)
+{
+    EXPECT_EQ(offsetof(OneMember, tag), member_offset(0, alignof(char)));
+}
 ```
 
-If the numbers differ, first check the field order, target, and packing flags, then compare these numbers with the layout pass, not the lexer offsets. Then change the field order or add a second struct and predict the new result before running the check again.
+**Red:** Run `MemberLayout.PlacesFirstMemberAtZero`: the stub returns `(size_t)-1`. **Green:** In `member_offset`, keep `(void)alignment;` and replace the rest of the body with `return cursor;`. Rerun the case. At the start of this struct there is no padding.
+
+Now append a second case with a member that cannot start immediately after the preceding byte:
+
+```cpp
+struct TwoMembers { char tag; int count; };
+
+TEST(MemberLayout, PadsBeforeAnInt)
+{
+    EXPECT_EQ(offsetof(TwoMembers, count), member_offset(sizeof(char), alignof(int)));
+}
+```
+
+**Red:** The helper gives offset 1, while MSVC x64 puts `count` at offset 4. **Green:** Replace the body with the padding calculation below. This helper is for the small test inputs; validate overflow and alignment before applying it to a general layout.
+
+```c
+    size_t remainder = cursor % alignment;
+    return cursor + (remainder ? alignment - remainder : 0);
+```
+
+Run both `MemberLayout` cases. They should pass. Now append one `Record` test to compare the full calculation from §4 with the compiler. Copy `struct Record` from §1 into `layout_test.cpp` above the test. Use four explicit calls instead of walking the AST yet:
+
+```cpp
+TEST(MemberLayout, MatchesRecordIncludingTailPadding)
+{
+    const size_t tag = member_offset(0, alignof(char));
+    const size_t count = member_offset(tag + sizeof(char), alignof(int));
+    const size_t value = member_offset(count + sizeof(int), alignof(double));
+    const size_t end = member_offset(value + sizeof(double), alignof(char));
+    EXPECT_EQ(offsetof(Record, tag), tag);
+    EXPECT_EQ(offsetof(Record, count), count);
+    EXPECT_EQ(offsetof(Record, value), value);
+    EXPECT_EQ(offsetof(Record, end), end);
+    /* Array stride includes tail padding; the last field ends at byte 17. */
+    EXPECT_EQ(sizeof(Record), member_offset(end + sizeof(char), alignof(Record)));
+}
+```
+
+Expect the suite to pass. To see what the last assertion protects, first compare `end + sizeof(char)` directly with `sizeof(Record)`; it fails with 17 versus 24. Restore the round-up before letting a list of AST fields drive this same rule in a loop. The compiler is the independent check, not a second copy of your algorithm.
 
 **What to add next:** Try fixed-size arrays, then pointers, then fields that are another previously defined struct. At that point, you'll want a type representation richer than the three-value `TypeKind` and a lookup table for struct tags. Treat `#pragma pack`, explicit alignment, unions, and bit-fields as later features; don't silently claim correct offsets for input that uses rules you haven't modeled. If you plan to migrate memory between struct versions, record the layout for **each version separately**—matching field names do not imply matching offsets.
 

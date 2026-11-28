@@ -3,6 +3,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include "engine_api.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -43,8 +44,9 @@ typedef struct {
 	size_t size;
 } CopyOp;
 
-bool  memory_init(MemoryBlock block);
+bool memory_init(MemoryBlock block);
 bool copy_field(const MemoryBlock* src, const MemoryBlock* dest, CopyOp op);
+bool build_copy_plan(const EngineLayout* src, const EngineLayout* dest, CopyOp* ops, size_t limit, size_t* count);
 
 #ifdef __cplusplus
 }
