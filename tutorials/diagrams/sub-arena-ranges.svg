@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="268" viewBox="0 0 800 268" role="img" aria-labelledby="title desc">
+  <title id="title">Reserve two sub-arenas and leave room for alignment padding</title>
+  <desc id="desc">Persistent begins at 76 and occupies five bytes through 80. Padding occupies 81 through 83. Scratch starts at 84 and occupies eight bytes through 91. The first unreserved byte is 92.</desc>
+  <rect width="800" height="268" rx="12" fill="#F5F9FF"/>
+  <path d="M24 42H776" stroke="#CDDAEA"/><path d="M24 42h34" stroke="#365CC7" stroke-width="2"/>
+  <g fill="#15283F" font-family="Inter, Segoe UI, system-ui, sans-serif">
+    <text x="24" y="30" font-size="20" font-weight="750">Reserve two sub-arenas</text>
+    <text x="776" y="30" text-anchor="end" font-size="14">Hex offsets from block base · one cell = one byte</text>
+    <g font-size="16" font-weight="700">
+      <text x="26" y="69">Persistent start: 76 (0x4C)</text><text x="378" y="69">Scratch start: 84 (0x54)</text>
+      <text x="774" y="69" text-anchor="end">Root front: 92 (0x5C)</text>
+    </g>
+    <g fill="none" stroke="#15283F" stroke-width="2">
+      <path d="M26 77v45m-5-5 5 5 5-5 M378 77v45m-5-5 5 5 5-5 M730 77v45m-5-5 5 5 5-5"/>
+      <path d="M26 114v-10h220v10 M246 114v-10h132v10 M378 114v-10h352v10" stroke="#536B82"/>
+    </g>
+    <g text-anchor="middle" font-size="14">
+      <text x="136" y="97">Persistent: 5 bytes</text><text x="312" y="97">Padding: 3 bytes</text><text x="554" y="97">Scratch: 8 bytes</text>
+    </g>
+    <g stroke="#536B82">
+      <rect x="26" y="122" width="220" height="42" fill="#B9EBDD"/><rect x="246" y="122" width="132" height="42" fill="#FCE0A4"/>
+      <rect x="378" y="122" width="352" height="42" fill="#C9DEFF"/><rect x="730" y="122" width="44" height="42" fill="#FFFFFF"/>
+      <path d="M70 122v42m44-42v42m44-42v42m44-42v42 M290 122v42m44-42v42 M422 122v42m44-42v42m44-42v42m44-42v42m44-42v42m44-42v42m44-42v42"/>
+    </g>
+    <g font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="14" text-anchor="middle">
+      <text x="48" y="148">0x4C</text><text x="92" y="148">0x4D</text><text x="136" y="148">0x4E</text><text x="180" y="148">0x4F</text><text x="224" y="148">0x50</text>
+      <text x="268" y="148">0x51</text><text x="312" y="148">0x52</text><text x="356" y="148">0x53</text>
+      <text x="400" y="148">0x54</text><text x="444" y="148">0x55</text><text x="488" y="148">0x56</text><text x="532" y="148">0x57</text>
+      <text x="576" y="148">0x58</text><text x="620" y="148">0x59</text><text x="664" y="148">0x5A</text><text x="708" y="148">0x5B</text><text x="752" y="148">0x5C</text>
+    </g>
+    <text x="774" y="184" text-anchor="end" font-size="14">First free byte</text>
+    <text x="26" y="185" font-size="14">Offsets 0x00–0x4B and 0x5D–0xFF omitted.</text>
+    <g font-size="16">
+      <text x="26" y="210">76 (persistent start) + 5 (persistent bytes) = 81 (front before alignment)</text>
+      <text x="26" y="233">81 (front before alignment) + 3 (padding bytes) = 84 (scratch start)</text>
+      <text x="26" y="256">84 (scratch start) + 8 (scratch bytes) = 92 (root front)</text>
+    </g>
+  </g>
+</svg>

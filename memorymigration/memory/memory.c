@@ -135,3 +135,32 @@ bool build_copy_plan(const EngineLayout* src, const EngineLayout* dest, CopyOp* 
 	*count = n;
 	return true;
 }
+
+bool describe_game(MemoryBlock block, const FieldLayout* fields, uint32_t count, RegionLayout* region, EngineLayout* layout)
+{
+	if (!block.base || block.capacity < sizeof(Memory)) {
+		return false;
+	}
+	const Memory* index = (const Memory*)block.base;
+	const Region* game = &index->regions[REGION_GAME];
+	if (game->offset < sizeof(Memory) || !fits(game->offset, game->size, block.capacity)) {
+		return false;
+	}
+
+	*region = (RegionLayout){
+		.name = "Game",
+		.field_count = count,
+		.offset = game->offset,
+		.size = game->size,
+		.alignment = sizeof(int32_t),
+		.fields = fields,
+	};
+	*layout = (EngineLayout){
+		.block_size = block.capacity,
+		.block_alignment = 1,
+		.region_count = 1,
+		.regions = region,
+	};
+
+	return true;
+}

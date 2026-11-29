@@ -1,5 +1,10 @@
 # 05 · Build a tiny memory-schema generator in C
 
+> [!info] What you'll accomplish
+> 🔍 **Parse** a `.mem` schema into struct and field declarations.
+>
+> 🛠️ **Generate** C declarations and layout metadata the compiler can measure.
+
 Instead of TOML or parsing full C headers, give the generator one job: read a small declaration language and emit C. Start with `Player`, then feed its generated layout tables into the [DLL migration tutorial](06-dll-migration-tutorial.md).
 
 ![The lexer tokenizes Player.mem, the parser finds structs and fields, and the emitter writes C that MSVC compiles into a DLL.](diagrams/codegen-pipeline.svg)
@@ -12,9 +17,7 @@ Finish [04 · Lexer](04-lexer-tutorial.md). Create `codegen-lab` outside the rep
 
 In `codegen-lab`, create a `schemas` directory and save this first fixture:
 
-`codegen-lab/schemas/player-v1.mem`
-
-```text
+```text file:codegen-lab/schemas/player-v1.mem
 struct Player {
     i32 hp
 }
@@ -22,9 +25,7 @@ struct Player {
 
 Create the second fixture in the same directory. Put `ammo` first so that `hp` actually moves:
 
-`codegen-lab/schemas/player-v2.mem`
-
-```text
+```text file:codegen-lab/schemas/player-v2.mem
 struct Player {
     i32 ammo
     i32 hp
@@ -47,9 +48,7 @@ Leave defaults and numeric field IDs out of the grammar for now. The engine init
 
 Start from the [lexer tutorial](04-lexer-tutorial.md). In the scratch `lexer.h`, add `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE` to `TokenKind`. In the scratch `lexer.c`, add the following check to `name_kind` before its fallback:
 
-`codegen-lab/lexer.c`
-
-```c
+```c file:codegen-lab/lexer.c
 static TokenKind name_kind(const char *text, size_t length)
 {
     // ... (keep the existing keyword checks)
@@ -64,9 +63,7 @@ if (length == 6 && memcmp(text, "struct", 6) == 0) {
 
 In the same file, add the brace cases to the `lexer_next` punctuation switch. Keep its other cases and default branch.
 
-`codegen-lab/lexer.c`
-
-```c
+```c file:codegen-lab/lexer.c
 Token lexer_next(Lexer *lex)
 {
     // ... (keep the existing word and number handling)
@@ -103,9 +100,7 @@ Create `codegen-lab/generate_memory.c` beside `lexer.c`. Copy the includes, type
 
 The AST can be two nested arrays. Store name tokens as byte spans into the source buffer, and keep that buffer alive until you finish writing the output. A fixed limit is fine for a first tool; diagnose exceeding it rather than writing past the array.
 
-`codegen-lab/generate_memory.c`
-
-```c
+```c file:codegen-lab/generate_memory.c
 #include "lexer.h"
 #include <string.h>
 
@@ -194,9 +189,7 @@ static int parse_struct(Parser *p, StructDecl *out)
 
 In `generate_memory.c`, add `#include <stdio.h>` and `#include <stdlib.h>` beside the other includes. Append the following below `parse_struct` so the string fixture and the later file path use the same parser. The first `lexer_next` primes lookahead; checking EOF prevents accepting merely a valid prefix.
 
-`codegen-lab/generate_memory.c`
-
-```c
+```c file:codegen-lab/generate_memory.c
 // ... (your existing parse_struct function)
 
 static int parse_schema(const char *source, size_t length, StructDecl *out)
@@ -222,9 +215,7 @@ int schema_field_count(const char *source, size_t length)
 
 In `memory_tests`, remove the Step 04 `lexer-lab/lexer.c` project item without deleting the file, and replace its include directory with `codegen-lab`. Add `codegen-lab/lexer.c` and `codegen-lab/generate_memory.c` as **Existing Items**. Compile only one copy of the lexer, so its symbols are defined once. For those two files use `/TC /std:c11` and no precompiled header. Set `CODEGEN_TEST` in the **file-level** preprocessor definitions for `generate_memory.c`. Append to `memorymigration/memory_test/test.cpp`:
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing LiveLayout and copy tests)
 
 extern "C" int schema_field_count(const char *, size_t);
@@ -236,11 +227,13 @@ TEST(SchemaParser, ParsesOneField)
 }
 ```
 
-**Red:** Build and run `SchemaParser.ParsesOneField`. Expect `-1` instead of `1`. **Green:** Copy the full `parse_struct` signature and its opening checks through the first `if` block above. For the remainder of its body, read one field directly and then require the closing brace. No loop and no second field yet:
+> [!failure] Red
+> Build and run `SchemaParser.ParsesOneField`. Expect `-1` instead of `1`.
 
-`codegen-lab/generate_memory.c`
+> [!success] Green
+> Copy the full `parse_struct` signature and its opening checks through the first `if` block above. For the remainder of its body, read one field directly and then require the closing brace. No loop and no second field yet:
 
-```c
+```c file:codegen-lab/generate_memory.c
 static int parse_struct(Parser *p, StructDecl *out)
 {
     // ... (keep the opening checks through the opening brace token)
@@ -255,9 +248,7 @@ static int parse_struct(Parser *p, StructDecl *out)
 
 Rerun the case; expect one pass. Now append:
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing SchemaParser.ParsesOneField test)
 
 TEST(SchemaParser, ParsesTwoFields)
@@ -267,15 +258,17 @@ TEST(SchemaParser, ParsesTwoFields)
 }
 ```
 
-**Red:** The parser expects `}` immediately after `ammo`, so it rejects the second field. **Green:** Replace `parse_struct` with the full version above. Its loop runs the same field rule until `}`. Check for EOF before trying another field so a missing brace doesn't look like a valid end. Add regression cases for an unknown type (`i23 hp`) and a missing closing brace: both should return `-1`. Rerun `SchemaParser` and the earlier `Lexer` cases. If valid input is rejected at byte zero, inspect the first token: it should be `TOK_KW_STRUCT`, not `TOK_IDENTIFIER`. Keep this narrow parser until the one-struct file fixture works. Before accepting general schemas, add validation for duplicate names, reserved identifiers, generated-symbol collisions, and names beyond your chosen limit.
+> [!failure] Red
+> The parser expects `}` immediately after `ammo`, so it rejects the second field.
+
+> [!success] Green
+> Replace `parse_struct` with the full version above. Its loop runs the same field rule until `}`. Check for EOF before trying another field so a missing brace doesn't look like a valid end. Add regression cases for an unknown type (`i23 hp`) and a missing closing brace: both should return `-1`. Rerun `SchemaParser` and the earlier `Lexer` cases. If valid input is rejected at byte zero, inspect the first token: it should be `TOK_KW_STRUCT`, not `TOK_IDENTIFIER`. Keep this narrow parser until the one-struct file fixture works. Before accepting general schemas, add validation for duplicate names, reserved identifiers, generated-symbol collisions, and names beyond your chosen limit.
 
 ## 4. Emit `memory.h` one line at a time
 
 Generate v1 first: one struct and one member. Add v2 only after the one-field output compiles. For the v2 fixture, aim for this output (add an include guard in the generated file):
 
-`codegen-lab/build/v2/memory.h`
-
-```c
+```c file:codegen-lab/build/v2/memory.h
 #include <stdint.h>
 
 typedef struct {
@@ -290,9 +283,7 @@ typedef struct {
 
 In `codegen-lab/generate_memory.c`, insert `emit_struct` below `parse_struct` and above `main` (`<stdio.h>` is already included). Once you validate the name length, use `%.*s` with the token's length to print its spelling without allocating a NUL-terminated copy. The build tool below calls it once per struct and emits `EngineMemory` from the same struct list:
 
-`codegen-lab/generate_memory.c`
-
-```c
+```c file:codegen-lab/generate_memory.c
 // ... (keep parse_schema and the CODEGEN_TEST parser adapter above these additions)
 
 /* Keep the spelling and the migration kind together so both emitters agree. */
@@ -319,9 +310,7 @@ static void emit_struct(FILE *out, const char *source, const StructDecl *decl)
 
 Use `emit_struct` on one member before taking on complete files. In `generate_memory.c`, keep the function signature above but start with a stub body that casts all three arguments to `void` and writes nothing. Append this test-only adapter below it. It captures text in a temporary stream so the test doesn't depend on a working directory.
 
-`codegen-lab/generate_memory.c`
-
-```c
+```c file:codegen-lab/generate_memory.c
 // ... (your existing emit_struct function)
 
 #ifdef CODEGEN_TEST
@@ -355,9 +344,7 @@ int schema_emits_member(const char *source, size_t length, const char *member)
 
 Append to `test.cpp`:
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing SchemaParser tests)
 
 extern "C" int schema_emits_member(const char *, size_t, const char *);
@@ -369,13 +356,15 @@ TEST(SchemaEmitter, EmitsOneMember)
 }
 ```
 
-**Red:** The empty writer emits no declaration. **Green:** Implement the `emit_struct` body above with one field only: remove the `for` and use `decl->fields[0]` in the `fprintf` block. Run the case; it passes. Now add a second case with `struct Player { i32 ammo i32 hp }` and expect the same `hp` line. It fails because the first row is `ammo`. Restore the `for` from the complete implementation and run both cases. The emitter loop is now driven by a second member that must appear in the output.
+> [!failure] Red
+> The empty writer emits no declaration.
+
+> [!success] Green
+> Implement the `emit_struct` body above with one field only: remove the `for` and use `decl->fields[0]` in the `fprintf` block. Run the case; it passes. Now add a second case with `struct Player { i32 ammo i32 hp }` and expect the same `hp` line. It fails because the first row is `ammo`. Restore the `for` from the complete implementation and run both cases. The emitter loop is now driven by a second member that must appear in the output.
 
 Below `emit_struct`, add the wrapper that writes the entire header. Even for one parsed struct, pass `&decl, 1`; later pass the array of parsed structs and its count. The `region_` prefix must match the member name used by the metadata emitter in §5.
 
-`codegen-lab/generate_memory.c`
-
-```c
+```c file:codegen-lab/generate_memory.c
 // ... (your existing emit_struct and schema_emits_member helpers)
 
 static int emit_memory_header(FILE *out, const char *source,
@@ -411,9 +400,7 @@ This field table is the other required output of the DSL. `memory.h` lets engine
 
 In `codegen-lab/generate_memory.c`, add `emit_layout_tables` below `emit_memory_header` and above `main`. Pass it the **same validated declarations, in the same order**, as the header emitter. For a field, `%.*s` prints the member name from its token span. `schema_types` supplies both `STORAGE_I32` and `int32_t`, so the type in the layout row agrees with the declaration. The second loop emits a region row that references the field table emitted in the first loop.
 
-`codegen-lab/generate_memory.c`
-
-```c
+```c file:codegen-lab/generate_memory.c
 // ... (your existing emit_memory_header helper)
 
 static int emit_layout_tables(FILE *out, const char *source,
@@ -451,9 +438,7 @@ static int emit_layout_tables(FILE *out, const char *source,
 
 When you run the file-based generator below, the v2 layout table should contain these rows. The Google Test checkpoint compiles them and asserts the resulting values:
 
-`codegen-lab/build/v2/memory_layout.inc`
-
-```c
+```c file:codegen-lab/build/v2/memory_layout.inc
 // ... (generated includes and macros above these rows)
 
 static const FieldLayout fields_Player[] = {
@@ -484,9 +469,7 @@ End each template with a newline. **Do not copy either sample table** into the t
 
 In `generate_memory.c`, add these helpers below `emit_layout_tables`. `copy_template` streams the fixed text unchanged into the output. `write_layout_file` opens the output, writes the prefix, tables, and suffix in that order, and checks the final close. Open the output in binary mode so copying a Windows template does not translate its line endings again.
 
-`codegen-lab/generate_memory.c`
-
-```c
+```c file:codegen-lab/generate_memory.c
 // ... (your existing emit_layout_tables helper)
 
 static int copy_template(FILE *out, const char *path)
@@ -543,9 +526,7 @@ The next checkpoint calls this writer from the generator build tool. When inspec
 
 In `codegen-lab/generate_memory.c`, add `write_outputs` above `main` and below the emitter helpers. It writes all three files from one invocation. Each output path is built from the caller's directory, and each stream is closed even if its emitter fails.
 
-`codegen-lab/generate_memory.c`
-
-```c
+```c file:codegen-lab/generate_memory.c
 // ... (your existing write_layout_file helper)
 
 static int write_outputs(const char *dir, const char *source,
@@ -591,9 +572,7 @@ static int write_outputs(const char *dir, const char *source,
 
 Append this file reader and build-tool entry point to `codegen-lab/generate_memory.c`, after `write_outputs`. `CODEGEN_TEST` excludes the build-tool entry point from the Google Test build. The lexer uses a byte count, not a terminating zero. The extra byte makes the size-limit check unambiguous: exactly 4096 bytes fit; 4097 do not. The source stays in scope through emission because each token stores a span into it. [`fread` counts items actually read](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fread); with item size 1 that count is bytes. Check `ferror` separately so a failed read is not mistaken for a short file.
 
-`codegen-lab/generate_memory.c`
-
-```c
+```c file:codegen-lab/generate_memory.c
 // ... (your existing write_outputs function)
 
 #ifndef CODEGEN_TEST
@@ -652,9 +631,7 @@ If a command can't open an input, template, or output, check that you're in `cod
 
 In `codegen-lab/generated_v1.c`, include the generated table under fixture-specific function names. In `generated_v2.c`, use `generated_version_v2`, `generated_layout_v2`, and `build/v2/memory_layout.inc` instead. Compile both as C (`/TC /std:c11`), with precompiled headers disabled for these two files, by adding them as **Existing Items** to `memory_tests`. Keep them in `codegen-lab` so the relative includes find their outputs. Two translation units keep incompatible `Player` definitions out of the same C file.
 
-`codegen-lab/generated_v1.c`
-
-```c
+```c file:codegen-lab/generated_v1.c
 /* Link these as ordinary test functions, not DLL exports. */
 #define ENGINE_LAYOUT_EXPORT
 #define engine_api_version generated_version_v1
@@ -664,9 +641,7 @@ In `codegen-lab/generated_v1.c`, include the generated table under fixture-speci
 
 Append this test and the two declarations to `memorymigration/memory_test/test.cpp`. It asserts what the disk fixtures generated, then substitutes those descriptions for the hand-written ones from Step 01a. The test uses integer arrays as backing fixtures for this fixed MSVC x64 case; the offsets are asserted before copying.
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing SchemaEmitter tests)
 
 extern "C" int __cdecl generated_layout_v1(const void *, EngineLayout *);

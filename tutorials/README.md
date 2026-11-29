@@ -23,8 +23,12 @@ At each red–green checkpoint, run the named test before changing the implement
 | 07a | [Migrate an inline array](07-array-migration-tutorial.md) | The existing Google Test suite proves that live values copy and the extra destination slot keeps its default. |
 | 07b | [Copy live elements between reserved ranges](07-array-migration-tutorial.md#2-arena-backed-arrays-move-the-contents-and-rebuild-the-reference) | A unit test copies only live elements between different offsets, then rejects `count > capacity`. Allocation and installation of the destination reference are later integration steps. |
 
+In Obsidian, enable the community plugin [Codeblock Customizer](https://github.com/mugiwara85/CodeblockCustomizer#header) to display a file path as part of the code block. Without the plugin, the path is still visible in the Markdown source on the opening fence (`file:…`). Commands, sample output, and grammar examples don't have file headers.
+
 In snippets for an existing file, `// ... (your existing ...)` marks code to keep. Use those lines to locate the edit; don't replace the omitted code with comments. Snippets for a new or complete replacement file show the file contents without omission markers.
 
-## Optional side lesson
+## Optional side lessons
 
+- [02b · Store and migrate strings by offset](02b-string-pool-tutorial.md): try after Step 02. Grow a pool down from `back`, resolve only in-range references with a terminator, and test migration into a block with a different string offset.
+- [02c · Reserve and use independent sub-arenas](02c-sub-arena-tutorial.md): try after Step 02. Grow reservations up from `front`, test independent local cursors, and demonstrate scratch reuse.
 - [08 · C-header AST and layout](08-ast-layout-tutorial.md): try after Step 04. Compare the layout pass with compiler-measured `sizeof` and `offsetof` in tests. The main `.mem` path asks the compiler to measure layout directly; this lesson is for learning how alignment and padding produce those results.

@@ -1,5 +1,10 @@
 # 08 · From lexer tokens to a C struct AST and memory layout (optional)
 
+> [!info] What you'll accomplish
+> 🌿 **Represent** struct declarations and linked fields in an AST.
+>
+> 📏 **Compute** member offsets and compare the result with the compiler.
+
 Your end goal has two parts: **discover which structs and fields the source declares**, then **determine where those fields sit in an object**. Keep those as separate passes. The parser reads syntax. The layout pass uses the target compiler's type sizes, alignments, and packing rules. Nothing in the text `int count;` tells the lexer its offset within a struct.
 
 Work through one struct first, then parse a list. These are snippets to adapt in a scratch project, not a complete C parser.
@@ -8,9 +13,7 @@ Work through one struct first, then parse a list. These are snippets to adapt in
 
 Start with tagged struct definitions containing one or more named fields of type `char`, `int`, or `double`. For now, require one field per declaration. No typedefs, pointers, arrays, bit-fields, or packing directives yet. Create `layout-lab` outside the repository and save this fixture there:
 
-`layout-lab/record_fixture.h`
-
-```c
+```c file:layout-lab/record_fixture.h
 struct Record {
     char tag;
     int count;
@@ -46,9 +49,7 @@ There are deliberately no byte offsets in that output yet. The source token for 
 
 Create `layout-lab/ast_example.c` for the parser sketch. Reuse the `Token` type from the lexer tutorial and `Arena` from the arena tutorial. Here, a name token is a compact reference back to the original source bytes. An arena-allocated linked list is a simple first choice: you can add fields without knowing how many are coming, and you can keep them in declaration order.
 
-`layout-lab/ast_example.c`
-
-```c
+```c file:layout-lab/ast_example.c
 #include "lexer.h"
 #include "arena.h"
 
@@ -77,9 +78,7 @@ The links aren't the layout of the described C structs: they are just how your *
 
 A parser often needs to look before consuming. For example, when reading a struct body, `}` means “there are no more fields.” Keep one current token in the parser. `take` advances only when that token is the kind you expected.
 
-`layout-lab/ast_example.c`
-
-```c
+```c file:layout-lab/ast_example.c
 // ... (your existing TypeKind, FieldDecl, and StructDecl declarations)
 
 /* These examples use lexer.h and arena.h from the earlier tutorials. */
@@ -106,9 +105,7 @@ Initialize `Parser p = {0};`, set `p.lex` to a fresh lexer over your source, set
 
 Each grammar rule can be a function. Here's the field rule. Notice that it validates the tokens before it allocates the node:
 
-`layout-lab/ast_example.c`
-
-```c
+```c file:layout-lab/ast_example.c
 // ... (your existing Parser type and take helper)
 
 static FieldDecl *parse_field(Parser *p)
@@ -156,9 +153,7 @@ Start `parse_struct` with **one** call to `parse_field` between the braces. Test
 
 One way to append without a special case for the first field uses a pointer to the link where the next field goes:
 
-`layout-lab/ast_example.c`
-
-```c
+```c file:layout-lab/ast_example.c
 static StructDecl *parse_struct(Parser *p)
 {
     // ... (read struct, the tag, and the opening brace)
@@ -212,9 +207,7 @@ Store this separately from the AST at first. For example, a layout record can po
 
 Before walking an AST, test the rule for **placing one member**. In a scratch `layout-lab/member_layout.c`, add this compiling stub. Add the file to `memory_tests` as an Existing Item (`/TC`, no precompiled header). Here `cursor` is the end of the preceding member and `alignment` is a known nonzero target alignment.
 
-`layout-lab/member_layout.c`
-
-```c
+```c file:layout-lab/member_layout.c
 #include <stddef.h>
 
 size_t member_offset(size_t cursor, size_t alignment)
@@ -227,9 +220,7 @@ size_t member_offset(size_t cursor, size_t alignment)
 
 Create `memorymigration/memory_test/layout_test.cpp`:
 
-`memorymigration/memory_test/layout_test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/layout_test.cpp
 #include "pch.h"
 #include <stddef.h>
 extern "C" size_t member_offset(size_t, size_t);
@@ -242,13 +233,15 @@ TEST(MemberLayout, PlacesFirstMemberAtZero)
 }
 ```
 
-**Red:** Run `MemberLayout.PlacesFirstMemberAtZero`: the stub returns `(size_t)-1`. **Green:** In `member_offset`, keep `(void)alignment;` and replace the rest of the body with `return cursor;`. Rerun the case. At the start of this struct there is no padding.
+> [!failure] Red
+> Run `MemberLayout.PlacesFirstMemberAtZero`: the stub returns `(size_t)-1`.
+
+> [!success] Green
+> In `member_offset`, keep `(void)alignment;` and replace the rest of the body with `return cursor;`. Rerun the case. At the start of this struct there is no padding.
 
 Now append a second case with a member that cannot start immediately after the preceding byte:
 
-`memorymigration/memory_test/layout_test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/layout_test.cpp
 // ... (your existing MemberLayout.PlacesFirstMemberAtZero test)
 
 struct TwoMembers { char tag; int count; };
@@ -259,11 +252,13 @@ TEST(MemberLayout, PadsBeforeAnInt)
 }
 ```
 
-**Red:** The helper gives offset 1, while MSVC x64 puts `count` at offset 4. **Green:** Replace the body with the padding calculation below. This helper is for the small test inputs; validate overflow and alignment before applying it to a general layout.
+> [!failure] Red
+> The helper gives offset 1, while MSVC x64 puts `count` at offset 4.
 
-`layout-lab/member_layout.c`
+> [!success] Green
+> Replace the body with the padding calculation below. This helper is for the small test inputs; validate overflow and alignment before applying it to a general layout.
 
-```c
+```c file:layout-lab/member_layout.c
 size_t member_offset(size_t cursor, size_t alignment)
 {
     const size_t remainder = cursor % alignment;
@@ -278,9 +273,7 @@ size_t member_offset(size_t cursor, size_t alignment)
 
 Run both `MemberLayout` cases. They should pass. Now append one `Record` test to compare the full calculation from §4 with the compiler. Copy `struct Record` from §1 into `layout_test.cpp` above the test. Use four explicit calls instead of walking the AST yet:
 
-`memorymigration/memory_test/layout_test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/layout_test.cpp
 // ... (your existing MemberLayout.PadsBeforeAnInt test; keep the Record definition above the test below)
 
 TEST(MemberLayout, MatchesRecordIncludingTailPadding)

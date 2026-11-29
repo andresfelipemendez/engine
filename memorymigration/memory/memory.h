@@ -51,6 +51,8 @@ bool memory_init(MemoryBlock block);
 bool copy_field(const MemoryBlock* src, const MemoryBlock* dest, CopyOp op);
 bool build_copy_plan(const EngineLayout* src, const EngineLayout* dest, CopyOp* ops, size_t limit, size_t* count);
 
+bool describe_game(MemoryBlock block, const FieldLayout* fields, uint32_t count, RegionLayout* region, EngineLayout* layout);
+
 #ifdef __cplusplus
 }
 #endif

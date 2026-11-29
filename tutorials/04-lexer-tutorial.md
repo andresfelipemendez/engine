@@ -1,5 +1,10 @@
 # 04 · Write your first C header lexer
 
+> [!info] What you'll accomplish
+> 🔍 **Scan** source bytes into tokens and record their spans.
+>
+> 🧪 **Check** end of input and progress after an invalid byte.
+
 A **lexer** (or **tokenizer**) turns bytes into meaningful pieces called tokens. A **parser** turns those pieces into structure. In `int *count;`, the lexer sees a keyword, a star, a name, and a semicolon. The parser is the part that decides the star means `count` is a pointer.
 
 Create `lexer-lab` outside the repository. Create `lexer.h` (token types and API) and `lexer.c` (tokenization) there. The caller is a Google Test file in your existing test project. No arena or file I/O is needed for this checkpoint; loader integration can wait.
@@ -21,9 +26,7 @@ For `extern int *count;`, the lexer should produce:
 
 Create `lexer-lab/lexer.h` with the complete header below.
 
-`lexer-lab/lexer.h`
-
-```c
+```c file:lexer-lab/lexer.h
 #ifndef LEXER_H
 #define LEXER_H
 
@@ -62,9 +65,7 @@ Create `lexer-lab/lexer.c` beside `lexer.h`. Append `lexer_next` to this file in
 
 Start with **peek**: look at a byte without advancing. Use `int` as the return type so `-1` can mean end of input, while all actual bytes are in `0..255`. Check the boundary *before* looking into the buffer. If the input has eight bytes and `pos` is six, two bytes remain. `ahead = 0` asks for byte six and `ahead = 1` asks for byte seven. `ahead = 2` would ask for byte eight, which is already outside the buffer. That is why the comparison uses `>=`, not `>`.
 
-`lexer-lab/lexer.c`
-
-```c
+```c file:lexer-lab/lexer.c
 #include "lexer.h"
 #include <string.h>
 
@@ -124,9 +125,7 @@ The name classifier checks the **length and contents**. The characters in a toke
 
 Add `lexer-lab/lexer.c` to `memory_tests` as an Existing Item, using C (`/TC`) and no precompiled header. Add `lexer-lab` to the include directories. Append a compiling stub to `lexer.c`:
 
-`lexer-lab/lexer.c`
-
-```c
+```c file:lexer-lab/lexer.c
 // ... (your existing name_kind helper)
 
 Token lexer_next(Lexer *lex)
@@ -137,9 +136,7 @@ Token lexer_next(Lexer *lex)
 
 Create `memorymigration/memory_test/lexer_test.cpp` in `memory_tests`. The header declares a C function; wrap its include so Google Test can link it without C++ name mangling.
 
-`memorymigration/memory_test/lexer_test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/lexer_test.cpp
 #include "pch.h"
 extern "C" {
 #include "lexer.h"
@@ -157,11 +154,13 @@ TEST(Lexer, ConsumesOneStarThenStops)
 }
 ```
 
-**Red:** Build and run `Lexer.ConsumesOneStarThenStops`. The first token is EOF, not a star. **Green:** Replace only the stub body:
+> [!failure] Red
+> Build and run `Lexer.ConsumesOneStarThenStops`. The first token is EOF, not a star.
 
-`lexer-lab/lexer.c`
+> [!success] Green
+> Replace only the stub body:
 
-```c
+```c file:lexer-lab/lexer.c
 Token lexer_next(Lexer *lex)
 {
     size_t start = lex->pos;
@@ -179,9 +178,7 @@ Rerun the case; it passes. No loop was needed for a token that's always one byte
 
 Append to `lexer_test.cpp`:
 
-`memorymigration/memory_test/lexer_test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/lexer_test.cpp
 // ... (your existing Lexer.ConsumesOneStarThenStops test)
 
 TEST(Lexer, StopsAnIdentifierBeforeTheStar)
@@ -195,11 +192,13 @@ TEST(Lexer, StopsAnIdentifierBeforeTheStar)
 }
 ```
 
-**Red:** The star-only scanner reports EOF at byte zero. **Green:** Insert this branch immediately after `size_t start = lex->pos;`. The loop is now needed because a word can contain more than one byte. Classify it after scanning the full word so `integer` is not mistaken for `int`.
+> [!failure] Red
+> The star-only scanner reports EOF at byte zero.
 
-`lexer-lab/lexer.c`
+> [!success] Green
+> Insert this branch immediately after `size_t start = lex->pos;`. The loop is now needed because a word can contain more than one byte. Classify it after scanning the full word so `integer` is not mistaken for `int`.
 
-```c
+```c file:lexer-lab/lexer.c
 Token lexer_next(Lexer *lex)
 {
     // ... (keep size_t start = lex->pos;)
@@ -222,9 +221,7 @@ Token lexer_next(Lexer *lex)
 
 Run both cases; expect two passes. Add this regression for an unrecognized byte and a spaced numeric token:
 
-`memorymigration/memory_test/lexer_test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/lexer_test.cpp
 // ... (your existing Lexer.StopsAnIdentifierBeforeTheStar test)
 
 TEST(Lexer, AdvancesPastAnUnknownByte)
@@ -241,11 +238,13 @@ TEST(Lexer, AdvancesPastAnUnknownByte)
 }
 ```
 
-**Red:** The scanner can't consume `@` yet. **Green, one change at a time:** First consume the unknown byte and return `TOK_ERROR` (keep the EOF guard so a read at the end doesn't advance). Then skip whitespace when starting the next token, read the digit run, and recognize `;`. Rerun after each change to watch the next assertion fail. The complete replacement for `lexer_next` is below. Other punctuation in the switch follows the same one-byte rule; add cases for each spelling before relying on them in a parser.
+> [!failure] Red
+> The scanner can't consume `@` yet.
 
-`lexer-lab/lexer.c`
+> [!success] Green, one change at a time
+> First consume the unknown byte and return `TOK_ERROR` (keep the EOF guard so a read at the end doesn't advance). Then skip whitespace when starting the next token, read the digit run, and recognize `;`. Rerun after each change to watch the next assertion fail. The complete replacement for `lexer_next` is below. Other punctuation in the switch follows the same one-byte rule; add cases for each spelling before relying on them in a parser.
 
-```c
+```c file:lexer-lab/lexer.c
 // ... (keep peek, token, and name_kind; replace lexer_next below)
 
 Token lexer_next(Lexer *lex)
@@ -301,9 +300,7 @@ Run the `Lexer` group in Test Explorer. Expect three passes. A successful non-EO
 
 Append this case to `lexer_test.cpp` before adding comment support:
 
-`memorymigration/memory_test/lexer_test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/lexer_test.cpp
 // ... (your existing Lexer.AdvancesPastAnUnknownByte test)
 
 TEST(Lexer, KeepsWordsSeparateAcrossAComment)
@@ -318,13 +315,15 @@ TEST(Lexer, KeepsWordsSeparateAcrossAComment)
 }
 ```
 
-**Red:** After `int`, `/` is an error. **Green:** Skip the comment in place, without removing bytes from the source or changing downstream offsets. Add the helper and call below, then rerun all four tests.
+> [!failure] Red
+> After `int`, `/` is an error.
+
+> [!success] Green
+> Skip the comment in place, without removing bytes from the source or changing downstream offsets. Add the helper and call below, then rerun all four tests.
 
 Only try this after the starter lexer works. Add this helper **above** `lexer_next` in `lexer.c`:
 
-`lexer-lab/lexer.c`
-
-```c
+```c file:lexer-lab/lexer.c
 // ... (keep name_kind above this helper)
 
 /* 1 means ready to scan the next token; 0 means an unterminated comment. */
@@ -369,9 +368,7 @@ static int skip_trivia(Lexer *lex, Token *error)
 
 Replace the initial whitespace loop in `lexer_next` with:
 
-`lexer-lab/lexer.c`
-
-```c
+```c file:lexer-lab/lexer.c
 Token lexer_next(Lexer *lex)
 {
     Token error;
@@ -395,9 +392,7 @@ int_declaration = KW_INT IDENTIFIER SEMICOLON EOF
 
 This is a **pattern over token kinds**, not characters. Here's a small example to try separately after the lexer tests pass. Put it in a new scratch file beside `lexer.c`:
 
-`lexer-lab/parse_int_example.c`
-
-```c
+```c file:lexer-lab/parse_int_example.c
 #include "lexer.h"
 
 /* On success, store the identifier token in *name. On failure, stop. */

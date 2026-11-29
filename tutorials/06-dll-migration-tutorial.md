@@ -1,5 +1,10 @@
 # 06 · Migrate opaque engine memory between two DLL builds
 
+> [!info] What you'll accomplish
+> 🔗 **Load** an engine DLL and verify its exported API and layout.
+>
+> ➡️ **Migrate** one matching field and prove that rejecting a candidate leaves the source intact.
+
 Complete [the copy planner](01a-copy-plan-tutorial.md), [live region placement](02a-live-layout-tutorial.md), and [generated tables](05-c-codegen-tutorial.md). This is a Windows x64 **Google Test integration** exercise: load one DLL first, then migrate between two. The test project is the host; there is no new console app or reload loop.
 
 ## 1. Give the host and DLL a small, stable API
@@ -16,9 +21,7 @@ Use the Step 05 fixture files, commands, and generator in `codegen-lab`. `build/
 
 This is the complete example of `build/v2/memory_layout.inc` referenced by [Step 05](05-c-codegen-tutorial.md#5-emit-the-tables-and-shared-api). The generator owns the two tables between the macros and exports. `COUNT` divides the byte size of the whole array by the byte size of one row: if a table occupies `48` bytes and one row occupies `24`, it has `2` rows. Use it only with actual arrays, not pointers. Keep this calculation in the macro because it must be a compile-time constant for the static table initializer. [`offsetof`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.17) measures a member relative to its enclosing type. `_Alignof` is C11; these Windows fixture builds use `/std:c11`.
 
-`codegen-lab/build/v2/memory_layout.inc`
-
-```c
+```c file:codegen-lab/build/v2/memory_layout.inc
 #include "engine_api.h"
 #include "memory.h"
 #include <stddef.h>
@@ -82,9 +85,7 @@ cl /nologo /W4 /TC /std:c11 /LD /Ibuild\v1 engine.c /Fobuild\v1\engine.obj /Febu
 
 For local tests, set the fixture directory in a `.runsettings` file next to your test solution. Use the **absolute** path of your `codegen-lab/build` directory, then select the file under **Test → Configure Run Settings**. [Visual Studio run settings](https://learn.microsoft.com/en-us/visualstudio/test/configure-unit-tests-by-using-a-dot-runsettings-file) documents test environment variables. Alternatively, set the same variable in the shell before running the Google Test executable with `--gtest_filter=DllMigration.*`.
 
-`memorymigration/engine-fixtures.runsettings`
-
-```xml
+```xml file:memorymigration/engine-fixtures.runsettings
 <RunSettings>
   <RunConfiguration>
     <EnvironmentVariables>
@@ -96,9 +97,7 @@ For local tests, set the fixture directory in a `.runsettings` file next to your
 
 Create `memorymigration/memory_test/dll_test.cpp` in `memory_tests`. Keep `pch.h` first. [`LoadLibraryW`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryw) takes the full fixture path; [`GetProcAddress`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) resolves an exported name. Run assertions inside a helper so the test always reaches `FreeLibrary` for a module it loaded.
 
-`memorymigration/memory_test/dll_test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/dll_test.cpp
 #include "pch.h"
 #include "memory.h"
 #include <windows.h>
@@ -145,15 +144,17 @@ TEST(DllMigration, LoadsOneLayout)
 }
 ```
 
-**Red:** For the first run, keep the `LoadFixture` signature but replace its body with `(void)relative; return NULL;`. Run `DllMigration.LoadsOneLayout`: it fails at the module assertion, before any export is called. **Green:** Restore the real `LoadFixture` body above and rerun. If you want to separate the next two checks, first run with only the version lookup and version assertion in `CheckOneDll`; then add the layout lookup and descriptor assertions. Expect one pass. If loading fails, first check the absolute fixture directory, the DLL's location, and x64 on both sides. If an export fails, inspect `dumpbin /exports build\v1\engine_v1.dll`. Don't use a layout table after unloading: the output struct belongs to the test, but its table and string pointers point into the DLL.
+> [!failure] Red
+> For the first run, keep the `LoadFixture` signature but replace its body with `(void)relative; return NULL;`. Run `DllMigration.LoadsOneLayout`: it fails at the module assertion, before any export is called.
+
+> [!success] Green
+> Restore the real `LoadFixture` body above and rerun. If you want to separate the next two checks, first run with only the version lookup and version assertion in `CheckOneDll`; then add the layout lookup and descriptor assertions. Expect one pass. If loading fails, first check the absolute fixture directory, the DLL's location, and x64 on both sides. If an export fails, inspect `dumpbin /exports build\v1\engine_v1.dll`. Don't use a layout table after unloading: the output struct belongs to the test, but its table and string pointers point into the DLL.
 
 ## 5. Give each DLL its own live block
 
 Append the following to `codegen-lab/engine.c` below the generated include. This is the Step 02a pattern with a one-region private index at byte zero. A larger `engine` array in v2 moves the region; the generated `fields_Player` table still measures fields relative to `Player`. The host will ask for the required size, not cast the block. `engine_init` creates ordinary defaults for this fixture; the source build uses a known HP value so the test can observe migration.
 
-`codegen-lab/engine.c`
-
-```c
+```c file:codegen-lab/engine.c
 #include "memory_layout.inc"  // Keep the existing include.
 
 #ifdef PLAYER_HAS_AMMO
@@ -236,13 +237,14 @@ cl /nologo /W4 /TC /std:c11 /LD /DPLAYER_HAS_AMMO /Ibuild\bad engine.c /Fobuild\
 
 ## 6. Diff the descriptions into a copy plan
 
-First append just `DllMigration.MigratesMatchingHp` from the bottom of the snippet to `dll_test.cpp`. Give it a compiling stub, `static void RunMigration(const wchar_t *path, bool should_copy) { (void)path; (void)should_copy; ADD_FAILURE() << "migration not wired"; }`, above that case. **Red:** The integration test reports that message; the one-DLL test still passes.
+First append just `DllMigration.MigratesMatchingHp` from the bottom of the snippet to `dll_test.cpp`. Give it a compiling stub, `static void RunMigration(const wchar_t *path, bool should_copy) { (void)path; (void)should_copy; ADD_FAILURE() << "migration not wired"; }`, above that case.
+
+> [!failure] Red
+> The integration test reports that message; the one-DLL test still passes.
 
 **First green:** Replace the stub with the helpers below, but don't add the rejection test yet. In `CheckMigration`, initially require `ASSERT_TRUE(planned)`, `ASSERT_EQ(1u, count)`, and `ASSERT_TRUE(copy_field(&source->block, &destination->block, op))` instead of the `should_copy` assertion and its `if/else`. This build only handles the compatible migration. Run `MigratesMatchingHp` before adding failure handling. The host supplies separate committed pages using [`VirtualAlloc`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc); this fixture uses only ordinary x64 struct alignment. The test never includes `FixtureState` or `FixtureIndex`. On a failed plan it performs no copy, and the source engine's read export still works. Validate sizes against the actual allocations before applying even a successful plan.
 
-`memorymigration/memory_test/dll_test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/dll_test.cpp
 // ... (your existing DllMigration.LoadsOneLayout test; replace the RunMigration stub and keep only one copy of each test)
 
 typedef uint64_t (__cdecl *SizeFn)(void);
@@ -349,7 +351,11 @@ TEST(DllMigration, RejectsCandidateAndKeepsOldState)
 }
 ```
 
-**Next red:** Append `RejectsCandidateAndKeepsOldState` from the snippet and run it. The compatible-only path fails at `ASSERT_TRUE(planned)`: the planner correctly rejected the mismatch, but the integration code doesn't handle rejection yet. **Green:** Restore the shown `ASSERT_EQ(should_copy, planned)` and `if/else`. The failure path executes no copy and still reads the source engine. Build `memory_tests` and run `DllMigration` in Test Explorer. Expect three passes. If offsets don't differ, check `/DPLAYER_HAS_AMMO` and the live export: it must replace the generated aggregate offset. If the bad candidate is accepted, compare the two `hp` kinds and check that you loaded `engine_bad.dll`.
+> [!failure] Next red
+> Append `RejectsCandidateAndKeepsOldState` from the snippet and run it. The compatible-only path fails at `ASSERT_TRUE(planned)`: the planner correctly rejected the mismatch, but the integration code doesn't handle rejection yet.
+
+> [!success] Green
+> Restore the shown `ASSERT_EQ(should_copy, planned)` and `if/else`. The failure path executes no copy and still reads the source engine. Build `memory_tests` and run `DllMigration` in Test Explorer. Expect three passes. If offsets don't differ, check `/DPLAYER_HAS_AMMO` and the live export: it must replace the generated aggregate offset. If the bad candidate is accepted, compare the two `hp` kinds and check that you loaded `engine_bad.dll`.
 
 This proves an attempt can be rejected without losing the source state. A real host would discard only the candidate on failure, or replace its active `(DLL, block)` pair together on success. This test releases both instances at the end; it doesn't implement dispatch or a reload loop.
 

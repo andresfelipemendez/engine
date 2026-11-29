@@ -1,14 +1,17 @@
 # 00b · Run the memory unit tests in Test Explorer
 
+> [!info] What you'll accomplish
+> 🧪 **Run** your first `memory_init` test.
+>
+> 🛡️ **Reject** null and undersized blocks without writing a header.
+
 Complete [the static library and Google Test setup](00a-memory-library-tutorial.md) first. These cases check the existing C API; Google Test provides the runner, so don't add a `main`.
 
 ## 1. Initialize one valid block
 
 Replace the template in `memorymigration/memory_test/test.cpp` with the following. A fatal assertion returns from `CheckCursors`, so the calling test still frees its allocation ([Google Test assertion behavior](https://google.github.io/googletest/reference/assertions.html)).
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 #include "pch.h"
 #include "memory.h"
 #include <stdlib.h>
@@ -35,13 +38,13 @@ TEST(MemoryInit, SetsCursors)
 }
 ```
 
-**Red:** Build `memory_tests` and run `MemoryInit.SetsCursors` in Test Explorer. The stub returns `false`, so `ASSERT_TRUE(memory_init(block))` fails. No header is read on failure.
+> [!failure] Red
+> Build `memory_tests` and run `MemoryInit.SetsCursors` in Test Explorer. The stub returns `false`, so `ASSERT_TRUE(memory_init(block))` fails. No header is read on failure.
 
-**Green:** In `memorymigration/memory/memory.c`, replace the stub body with these lines. At this checkpoint the caller supplies valid storage. The header is the only occupied part of the block.
+> [!success] Green
+> In `memorymigration/memory/memory.c`, replace the stub body with these lines. At this checkpoint the caller supplies valid storage. The header is the only occupied part of the block.
 
-`memorymigration/memory/memory.c`
-
-```c
+```c file:memorymigration/memory/memory.c
 bool memory_init(MemoryBlock block)
 {
     Memory *index = (Memory *)block.base;
@@ -56,9 +59,7 @@ Run the test again: `front` points just past the header and `back` is the full c
 
 Append this case to `test.cpp`. The real stack allocation can hold a full header; only the advertised capacity is smaller. That keeps the first failing run safe while still testing the contract.
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing MemoryInit.SetsCursors test)
 
 TEST(MemoryInit, RejectsUndersizedBlock)
@@ -73,11 +74,13 @@ TEST(MemoryInit, RejectsUndersizedBlock)
 }
 ```
 
-**Red:** The function returns `true`. **Green:** Insert this guard before the write to `index` and rerun both cases.
+> [!failure] Red
+> The function returns `true`.
 
-`memorymigration/memory/memory.c`
+> [!success] Green
+> Insert this guard before the write to `index` and rerun both cases.
 
-```c
+```c file:memorymigration/memory/memory.c
 bool memory_init(MemoryBlock block)
 {
     if (block.capacity < sizeof(Memory)) {
@@ -92,9 +95,7 @@ bool memory_init(MemoryBlock block)
 
 The current implementation would dereference a null pointer. Don't deliberately execute that undefined behavior. Add a temporary `if (!block.base) { return true; }` branch before the cast so the next test can **fail safely**. Append this case:
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing MemoryInit.RejectsUndersizedBlock test)
 
 TEST(MemoryInit, RejectsNullBlock)
@@ -104,7 +105,11 @@ TEST(MemoryInit, RejectsNullBlock)
 }
 ```
 
-**Red:** `RejectsNullBlock` reports `true`. **Green:** Return `false` instead, then combine the two guards as `if (!block.base || block.capacity < sizeof(Memory)) { return false; }`. Rebuild and run `MemoryInit`: expect three passes.
+> [!failure] Red
+> `RejectsNullBlock` reports `true`.
+
+> [!success] Green
+> Return `false` instead, then combine the two guards as `if (!block.base || block.capacity < sizeof(Memory)) { return false; }`. Rebuild and run `MemoryInit`: expect three passes.
 
 | If you see… | Check… |
 | --- | --- |

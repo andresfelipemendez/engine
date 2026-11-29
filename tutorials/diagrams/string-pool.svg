@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="268" viewBox="0 0 760 268" role="img" aria-labelledby="title desc">
+  <title id="title">Two strings grow the pool toward lower offsets</title>
+  <desc id="desc">The last ten bytes of a 256-byte block are shown, one cell per byte. The first append stores door at 251 through 255. The second stores open at 246 through 250. The last byte of each string is a terminator. Back moves from 256 to 251 to 246.</desc>
+  <rect width="760" height="268" rx="12" fill="#F5F9FF"/>
+  <path d="M24 42H736" stroke="#CDDAEA"/><path d="M24 42h34" stroke="#365CC7" stroke-width="2"/>
+  <g fill="#15283F" font-family="Inter, Segoe UI, system-ui, sans-serif">
+    <text x="24" y="30" font-size="20" font-weight="750">Append from the back</text>
+    <text x="736" y="30" text-anchor="end" font-size="14">Hex offsets from block base · one cell = one byte</text>
+    <g font-size="16" font-weight="700">
+      <text x="30" y="70">2. open offset: 246 (0xF6)</text><text x="380" y="70">1. door offset: 251 (0xFB)</text>
+    </g>
+    <g fill="none" stroke="#15283F" stroke-width="2">
+      <path d="M30 78v44m-5-5 5 5 5-5 M380 78v44m-5-5 5 5 5-5"/>
+      <path d="M30 115v-10h350v10 M380 115v-10h350v10" stroke="#536B82"/>
+    </g>
+    <g font-size="14" text-anchor="middle">
+      <text x="205" y="98">open size: 4 text bytes + 1 terminator</text><text x="555" y="98">door size: 4 text bytes + 1 terminator</text>
+    </g>
+    <g stroke="#536B82">
+      <rect x="30" y="122" width="280" height="42" fill="#B9EBDD"/><rect x="310" y="122" width="70" height="42" fill="#FCE0A4"/>
+      <rect x="380" y="122" width="280" height="42" fill="#C9DEFF"/><rect x="660" y="122" width="70" height="42" fill="#FCE0A4"/>
+      <path d="M100 122v42m70-42v42m70-42v42 M450 122v42m70-42v42m70-42v42"/>
+    </g>
+    <g font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="14" text-anchor="middle">
+      <text x="65" y="148">0xF6</text><text x="135" y="148">0xF7</text><text x="205" y="148">0xF8</text><text x="275" y="148">0xF9</text><text x="345" y="148">0xFA</text>
+      <text x="415" y="148">0xFB</text><text x="485" y="148">0xFC</text><text x="555" y="148">0xFD</text><text x="625" y="148">0xFE</text><text x="695" y="148">0xFF</text>
+    </g>
+    <g text-anchor="middle" font-size="14">
+      <text x="345" y="185">terminator</text><text x="695" y="185">terminator</text>
+    </g>
+    <text x="30" y="210" font-size="14">Earlier offsets 0x00–0xF5 omitted. Initial back is 256 (0x100), just past the grid.</text>
+    <text x="30" y="233" font-size="16">256 (initial back) − 5 (door bytes) = 251 (back after door)</text>
+    <text x="30" y="255" font-size="16">251 (back after door) − 5 (open bytes) = 246 (back after open)</text>
+  </g>
+</svg>

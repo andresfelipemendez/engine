@@ -1,14 +1,17 @@
 # 01a · Build a copy plan from two layout tables
 
+> [!info] What you'll accomplish
+> 📋 **Describe** source and destination fields with layout tables.
+>
+> 🔍 **Match** compatible fields and reject invalid layouts before copying.
+
 After [Step 01](01-first-memory-migration-test.md), keep `copy_field` as the executor. Now write the part that decides **which bytes are allowed to move**. The fixture knows both `Player` types; the planner never includes either declaration. No DLLs, generated files, or Windows pages yet.
 
 ## 1. Describe the layouts
 
 Add `memorymigration/memory/engine_api.h` to the `memory` project. These types describe the shape of a block from the outside. A field offset is relative to its region; a region offset is relative to the block. A kind is not a size: `i32` and `u32` are both four bytes but have different meanings in this exercise.
 
-`memorymigration/memory/engine_api.h`
-
-```c
+```c file:memorymigration/memory/engine_api.h
 #ifndef ENGINE_API_H
 #define ENGINE_API_H
 #include <stdint.h>
@@ -38,9 +41,7 @@ typedef struct {
 
 In `memorymigration/memory/memory.h`, include `engine_api.h` and add this declaration inside the existing C linkage guards. The caller provides room for `limit` operations. On failure `*count` is zero; don't execute any entries, even if the planner wrote a partial list.
 
-`memorymigration/memory/memory.h`
-
-```c
+```c file:memorymigration/memory/memory.h
 // ... (inside the C linkage guards, after copy_field)
 
 bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
@@ -53,9 +54,7 @@ bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination
 
 Append the fixture and test below to `memorymigration/memory_test/test.cpp`. The source has one `hp` field; the destination lists `ammo` before `hp`. [`offsetof`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.17) measures each offset. Inspect the operation before executing it so you can tell a planning bug from a copy bug.
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing ScalarMigration tests)
 
 typedef struct { int32_t hp; } PlanPlayerV1;
@@ -145,11 +144,10 @@ TEST(CopyPlan, MovesOnlyHp)
 }
 ```
 
-**Red:** Append this compiling stub to `memorymigration/memory/memory.c`. Build `memory_tests`, then run `CopyPlan.MovesOnlyHp` in Test Explorer. Expect `ASSERT_TRUE(PlanPlayer(...))` to fail. No bytes have been copied yet.
+> [!failure] Red
+> Append this compiling stub to `memorymigration/memory/memory.c`. Build `memory_tests`, then run `CopyPlan.MovesOnlyHp` in Test Explorer. Expect `ASSERT_TRUE(PlanPlayer(...))` to fail. No bytes have been copied yet.
 
-`memorymigration/memory/memory.c`
-
-```c
+```c file:memorymigration/memory/memory.c
 // ... (your existing copy_field)
 
 bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
@@ -164,11 +162,10 @@ bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination
 }
 ```
 
-**Green:** Replace only the stub body with the following. For this fixture, you know where `Player.hp` is in each table. Read the offsets from those slots rather than hard-coding the byte counts or including the `Player` types in the planner. These guards are for the fixture's shape, not general metadata validation.
+> [!success] Green
+> Replace only the stub body with the following. For this fixture, you know where `Player.hp` is in each table. Read the offsets from those slots rather than hard-coding the byte counts or including the `Player` types in the planner. These guards are for the fixture's shape, not general metadata validation.
 
-`memorymigration/memory/memory.c`
-
-```c
+```c file:memorymigration/memory/memory.c
 bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
                      CopyOp *ops, size_t limit, size_t *count)
 {
@@ -203,9 +200,7 @@ Rebuild and rerun `CopyPlan`. Expect one pass. You can now plan and apply one `P
 
 Append this case to `test.cpp`. Swap the **metadata rows**, not the struct members. `hp` still occupies the same bytes, but it is no longer at slot 1 in the destination table.
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing CopyPlan.MovesOnlyHp test)
 
 TEST(CopyPlan, FindsHpWhenDescriptorOrderChanges)
@@ -219,13 +214,13 @@ TEST(CopyPlan, FindsHpWhenDescriptorOrderChanges)
 }
 ```
 
-**Red:** Run the new case. Expect the destination-offset assertion to fail: the planner picked slot 1, which now describes `ammo`. Both fields fit, so a bounds check alone cannot catch this mistake.
+> [!failure] Red
+> Run the new case. Expect the destination-offset assertion to fail: the planner picked slot 1, which now describes `ammo`. Both fields fit, so a bounds check alone cannot catch this mistake.
 
-**Green:** In `memory.c`, include `<string.h>` if needed. In `build_copy_plan`, replace the temporary slot comment and both field declarations with this lookup. Leave the shape checks and `ops[0]` assignment alone. You need just one search because the source still has one field and there's still one region on each side.
+> [!success] Green
+> In `memory.c`, include `<string.h>` if needed. In `build_copy_plan`, replace the temporary slot comment and both field declarations with this lookup. Leave the shape checks and `ops[0]` assignment alone. You need just one search because the source still has one field and there's still one region on each side.
 
-`memorymigration/memory/memory.c`
-
-```c
+```c file:memorymigration/memory/memory.c
 bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
                      CopyOp *ops, size_t limit, size_t *count)
 {
@@ -254,9 +249,7 @@ Rebuild and run `CopyPlan`. Expect two passes. [`strcmp`](https://www.open-std.o
 
 Append this test to `test.cpp`. Keep both destination rows so the temporary shape check cannot reject the fixture before the planner sees the mismatch.
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing CopyPlan.FindsHpWhenDescriptorOrderChanges test)
 
 TEST(CopyPlan, RejectsSameSizeKindMismatch)
@@ -270,11 +263,13 @@ TEST(CopyPlan, RejectsSameSizeKindMismatch)
 }
 ```
 
-**Red:** The planner returns `true` and reports one operation. A matching name and byte width don't make `i32` and `u32` interchangeable. **Green:** Replace the `if (!destination_field)` guard with this one, then rerun `CopyPlan`. Expect three passes.
+> [!failure] Red
+> The planner returns `true` and reports one operation. A matching name and byte width don't make `i32` and `u32` interchangeable.
 
-`memorymigration/memory/memory.c`
+> [!success] Green
+> Replace the `if (!destination_field)` guard with this one, then rerun `CopyPlan`. Expect three passes.
 
-```c
+```c file:memorymigration/memory/memory.c
 bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
                      CopyOp *ops, size_t limit, size_t *count)
 {
@@ -291,9 +286,7 @@ bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination
 
 Now append this case to `test.cpp`. It checks that the planner rejects the descriptor, without asking `copy_field` to execute the invalid operation.
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing CopyPlan.RejectsSameSizeKindMismatch test)
 
 TEST(CopyPlan, RejectsFieldOutsideItsRegion)
@@ -307,11 +300,13 @@ TEST(CopyPlan, RejectsFieldOutsideItsRegion)
 }
 ```
 
-**Red:** The planner again returns `true`. It found the name, but didn't check that the complete field fits. **Green:** Add this helper immediately above `build_copy_plan` in `memory.c`. It checks the start before subtracting, just as `copy_field` does.
+> [!failure] Red
+> The planner again returns `true`. It found the name, but didn't check that the complete field fits.
 
-`memorymigration/memory/memory.c`
+> [!success] Green
+> Add this helper immediately above `build_copy_plan` in `memory.c`. It checks the start before subtracting, just as `copy_field` does.
 
-```c
+```c file:memorymigration/memory/memory.c
 // ... (your existing copy_field)
 
 static bool fits(uint64_t offset, uint64_t size, uint64_t limit)
@@ -329,9 +324,7 @@ static bool fits(uint64_t offset, uint64_t size, uint64_t limit)
 
 Then insert these checks before calculating `source_block_offset` and `destination_block_offset`. Verify each region against its block **and** each field against its region. Together these checks prove that the sum of the offsets fits in the block and that the cast to `size_t` is safe. For example, if `Player` starts at block byte `64` and `hp` starts four bytes into `Player`, the copy starts at block byte `68`. First prove that the complete `Player` region fits in the block; then prove that all bytes of `hp` fit within `Player`. A field that crosses the end of its region is invalid even if its bytes would still land somewhere in the block.
 
-`memorymigration/memory/memory.c`
-
-```c
+```c file:memorymigration/memory/memory.c
 bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
                      CopyOp *ops, size_t limit, size_t *count)
 {
@@ -366,9 +359,7 @@ Rebuild and run `CopyPlan`: expect four passes. In the last case, the field star
 
 Append this case to `test.cpp`. The source has two regions and the destination lists them in reverse order. Both regions contain a field called `hp`; the **region name** tells the planner which pair belongs together. You should get two operations, in source traversal order, not a copy to the corresponding table slot.
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing CopyPlan.RejectsFieldOutsideItsRegion test)
 
 TEST(CopyPlan, MatchesTwoRegionsByName)
@@ -400,15 +391,15 @@ TEST(CopyPlan, MatchesTwoRegionsByName)
 }
 ```
 
-**Red:** `MatchesTwoRegionsByName` fails at `ASSERT_TRUE`: the planner still rejects anything but one region. Read the loops below as two separate searches: first match a region by name, then repeat the same field-name search you built in §3 for each field of that region. Each match appends one operation instead of writing to slot zero.
+> [!failure] Red
+> `MatchesTwoRegionsByName` fails at `ASSERT_TRUE`: the planner still rejects anything but one region. Read the loops below as two separate searches: first match a region by name, then repeat the same field-name search you built in §3 for each field of that region. Each match appends one operation instead of writing to slot zero.
 
-**Green:** In `memory.c`, keep `fits`. Replace `build_copy_plan` with the two functions below. `valid_layout` brings the range checks together so matching doesn't have to repeat them. It also rejects duplicate names **within one layout**: if two destination regions are called `Player`, `Player.hp` no longer selects a single destination. Having one `Player` in each layout is the match you want. The exercise assumes trusted, readable descriptor arrays and non-overlapping ranges. Before executing a plan, compare the reported block sizes to the actual allocations.
+> [!success] Green
+> In `memory.c`, keep `fits`. Replace `build_copy_plan` with the two functions below. `valid_layout` brings the range checks together so matching doesn't have to repeat them. It also rejects duplicate names **within one layout**: if two destination regions are called `Player`, `Player.hp` no longer selects a single destination. Having one `Player` in each layout is the match you want. The exercise assumes trusted, readable descriptor arrays and non-overlapping ranges. Before executing a plan, compare the reported block sizes to the actual allocations.
 
 Keep `*count` at zero until matching finishes. If the planner rejects a later descriptor or runs out of operation slots, the caller must not execute the partially written list.
 
-`memorymigration/memory/memory.c`
-
-```c
+```c file:memorymigration/memory/memory.c
 // ... (keep fits above this replacement; remove the previous build_copy_plan)
 
 static bool valid_layout(const EngineLayout *layout)

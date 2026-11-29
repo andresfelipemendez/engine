@@ -1,5 +1,10 @@
 # 00a · Create `memory.lib` and its Google Test project
 
+> [!info] What you'll accomplish
+> 🛠️ **Build** a C static library named `memory`.
+>
+> 🔗 **Link** it into the Google Test project.
+
 Start here before Step 01. You'll build a C static library, link it into a Google Test project, and run a smoke test in Visual Studio Test Explorer. Do not create a Console App project or write a `main` function.
 
 ## 1. Create the two projects
@@ -15,9 +20,7 @@ Open Visual Studio on Windows with **Desktop development with C++** and **Test A
 
 Open `memorymigration/memory/memory.h` in the `memory` project. If you're starting from scratch, use the following header. If your implementation is already ahead of this checkpoint, read the snippet without replacing your existing code. `MemoryBlock` groups the base pointer and capacity without owning or copying the bytes. `Memory` is the header stored at byte zero. The C compiler skips the `extern "C"` guards; Google Test's C++ compiler sees them and links to the C symbol in `memory.lib` (see [MSVC: `extern "C"` linkage](https://learn.microsoft.com/en-us/cpp/cpp/extern-cpp)).
 
-`memorymigration/memory/memory.h`
-
-```c
+```c file:memorymigration/memory/memory.h
 #ifndef MEMORY_H
 #define MEMORY_H
 
@@ -51,9 +54,7 @@ bool memory_init(MemoryBlock block);
 
 If `memory_init` isn't implemented yet, add this compiling stub to `memorymigration/memory/memory.c`. It lets Step 00b fail at an assertion rather than at link time. If your existing initialization tests pass, keep your implementation and move on to Step 01.
 
-`memorymigration/memory/memory.c`
-
-```c
+```c file:memorymigration/memory/memory.c
 #include "memory.h"
 
 bool memory_init(MemoryBlock block)

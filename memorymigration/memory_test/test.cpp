@@ -204,3 +204,88 @@ TEST(MemoryIndex, FindsGameInFixedSlot)
 	CheckGameSlot(block);
 	free(block.base);
 }
+
+typedef struct { 
+	int32_t hp;  
+} LiveGame;
+
+typedef struct {
+	Memory index;
+	int32_t engine[1];
+	LiveGame game;
+} LiveV1;
+
+TEST(LiveLayout, DescribesOneGame)
+{
+	LiveV1 fixture = { 0 };
+	fixture.index.regions[REGION_GAME].offset = offsetof(LiveV1, game);
+	fixture.index.regions[REGION_GAME].size = sizeof(LiveGame);
+	MemoryBlock block = {
+		.base = (unsigned char*)&fixture,
+		.capacity = sizeof(fixture)
+	};
+	const FieldLayout hp = {
+		.name = "hp",
+		.kind = STORAGE_I32,
+		.offset = offsetof(LiveGame, hp),
+		.size = sizeof(int32_t),
+		.alignment = alignof(int32_t),
+	};
+	RegionLayout region = { 0 };
+	EngineLayout layout = { 0 };
+	ASSERT_TRUE(describe_game(block, &hp, 1, &region, &layout));
+	ASSERT_EQ(1u, layout.region_count);
+	ASSERT_EQ(&region, layout.regions);
+	EXPECT_EQ(offsetof(LiveV1, game), region.offset);
+	EXPECT_EQ(&hp, region.fields);
+}
+
+typedef struct {
+	Memory index;
+	int32_t engine[2];
+	LiveGame game;
+} LiveV2;
+
+TEST(LiveLayout, FindsHpAfterGameMoves)
+{
+	LiveV1 source_block = { 0 };
+	LiveV2 destination_block = { 0 };
+	source_block.game.hp = 37;
+	destination_block.engine[1] = 99;
+	source_block.index.regions[REGION_GAME].offset = offsetof(LiveV1, game);
+	source_block.index.regions[REGION_GAME].size = sizeof(LiveGame);
+	destination_block.index.regions[REGION_GAME].offset= offsetof(LiveV2, game);
+	destination_block.index.regions[REGION_GAME].size = sizeof(LiveGame);
+	const MemoryBlock source = {
+		.base=(unsigned char*)&source_block,
+		.capacity=sizeof(source_block),
+	};
+	const MemoryBlock destination = {
+		.base = (unsigned char*)&destination_block,
+		.capacity = sizeof(destination_block),
+	};
+	const FieldLayout hp = {
+		.name = "hp",
+		.kind = STORAGE_I32,
+		.offset = offsetof(LiveGame,hp),
+		.size = sizeof(int32_t),
+		.alignment = alignof(int32_t),
+	};
+	RegionLayout source_region = { 0 }, destination_region = { 0 };
+	EngineLayout source_layout = { 0 }, destination_layout = { 0 };
+	ASSERT_TRUE(describe_game(source, &hp, 1, &source_region, &source_layout));
+	ASSERT_TRUE(describe_game(destination, &hp, 1, &destination_region, &destination_layout));
+	ASSERT_NE(source_region.offset, destination_region.offset);
+
+	CopyOp op = { 0 };
+	size_t count = 0;
+	ASSERT_TRUE(build_copy_plan(&source_layout, &destination_layout, &op, 1, &count));
+	ASSERT_EQ(1u, count);
+	const uint64_t expected_source_offset = source_region.offset + hp.offset;
+	const uint64_t expected_destination_offset = destination_region.offset + hp.offset;
+	ASSERT_EQ(expected_source_offset, op.src_offset);
+	ASSERT_EQ(expected_destination_offset, op.dest_offset);
+	ASSERT_TRUE(copy_field(&source,&destination,op));
+	ASSERT_EQ(37, destination_block.game.hp);
+	ASSERT_EQ(99, destination_block.engine[1]);
+}

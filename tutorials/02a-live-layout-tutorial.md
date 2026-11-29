@@ -1,14 +1,25 @@
 # 02a · Describe a live block without exposing its index
 
-Finish [the planner](01a-copy-plan-tutorial.md) and [the byte-zero index](02-memory-index-tutorial.md). This test changes where `Game` starts without changing where `hp` sits inside `Game`. The engine will supply both pieces of information. The planner will still use only `EngineLayout`.
+> [!info] What you'll accomplish
+> 📦 **Build** two test memory blocks where `Game` starts at different byte offsets.
+>
+> 📏 **Describe** where `Game` starts in the block and where `hp` starts inside `Game`.
+>
+> ➡️ **Move** `hp` with the existing copy planner without letting the planner read the `Memory` index.
+
+Finish [the planner](01a-copy-plan-tutorial.md) and [the byte-zero index](02-memory-index-tutorial.md) first.
+
+Suppose you add one four-byte slot to `Engine`. `Game` sits right after it, so `Game` moves four bytes later in the block. You haven't edited `LiveGame` at all. **Which offset changes: the offset of `Game` from the block base, or the offset of `hp` from the start of `Game`?** Make a prediction before looking at the grid.
+
+![The source Game starts at 0x44. The destination Game starts at 0x48 because Engine grew by four bytes. In both, hp starts at offset zero within Game.](diagrams/live-game-offset.svg)
+
+In the source, block byte `0x44` starts `hp`. In the destination, that same offset lands on the extra `Engine` slot. The test will put `99` there. If the copy uses the source offset for both blocks, it overwrites `99` and never reaches the destination `hp`. That is why the test checks **both** values. To make the copy work, the engine reports the live `Game` offset for each block. The planner adds the same field-relative `hp` offset to each, without reading either block's index.
 
 ## 1. Combine live placement with a field table
 
 In `memorymigration/memory/memory.h`, declare this function inside the C linkage guards. Its caller owns `region`, so the returned `EngineLayout.regions` can point to it without referring to a local variable that disappears on return. Keep `region` and the field table alive until planning finishes.
 
-`memorymigration/memory/memory.h`
-
-```c
+```c file:memorymigration/memory/memory.h
 // ... (inside the C linkage guards, after build_copy_plan)
 
 bool describe_game(MemoryBlock block, const FieldLayout *fields,
@@ -19,15 +30,27 @@ bool describe_game(MemoryBlock block, const FieldLayout *fields,
 
 ## 2. Describe one initialized fixture
 
-In `memorymigration/memory/memory.c`, add `describe_game` with the declared signature. Cast the five parameters to `void` and return `false` for now. Append these fixture declarations and first test to `memorymigration/memory_test/test.cpp`:
+In `memorymigration/memory/memory.c`, add `describe_game` with the declared signature. Cast the five parameters to `void` and return `false` for now.
 
-`memorymigration/memory_test/test.cpp`
+`LiveV1` is a **test fixture, not the real engine state**. It gives the test a single C-style struct to view as a `MemoryBlock`, without changing `memory_init` or manually placing bytes. The fixture lives in `test.cpp` because Google Test uses C++; its layout and use here are the same plain structs and offsets we use in the C library:
 
-```cpp
+- `index` is the same `Memory` header from Step 02. It sits at byte zero so `describe_game` can read the `REGION_GAME` slot.
+- `engine[1]` is a placeholder for the bytes before `Game`. This test never reads its value. In `LiveV2`, you'll make the placeholder bigger to push `Game` later in the block.
+- `game` is the payload you care about. Its `hp` field stays at the same offset **inside `LiveGame`** in both versions.
+
+On the x64 fixture, the 64-byte index plus the four-byte placeholder puts `Game` at byte `68` (`0x44`). `hp` is at offset `0` within `Game`. The test uses `offsetof(LiveV1, game)` to record the actual compiler-measured placement; `describe_game` will eventually read that placement from the index, not know about `LiveV1`.
+
+Append the fixture declarations and first test to `memorymigration/memory_test/test.cpp`:
+
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing MemoryIndex tests)
 
 typedef struct { int32_t hp; } LiveGame;
-typedef struct { Memory index; int32_t engine[1]; LiveGame game; } LiveV1;
+typedef struct {
+    Memory index;
+    int32_t engine[1]; // Placeholder to make Game's starting offset move in V2.
+    LiveGame game;
+} LiveV1;
 
 TEST(LiveLayout, DescribesOneGame)
 {
@@ -51,15 +74,15 @@ TEST(LiveLayout, DescribesOneGame)
 }
 ```
 
-**Red:** Build and run `LiveLayout.DescribesOneGame`. It stops at `ASSERT_TRUE` because the stub returns `false`.
+> [!failure] Red
+> Build and run `LiveLayout.DescribesOneGame`. It stops at `ASSERT_TRUE` because the stub returns `false`.
 
-**Green:** Replace the stub with the implementation below. For this first run, change only the `.offset = game->offset` initializer to `.offset = sizeof(Memory) + sizeof(int32_t)`: that's where this specific x64 fixture places `Game`. You are deliberately assuming one placement until the next test proves that assumption wrong.
+> [!success] Green
+> Replace the stub with the implementation below. For this first run, change only the `.offset = game->offset` initializer to `.offset = sizeof(Memory) + sizeof(int32_t)`: that's where this specific x64 fixture places `Game`. You are deliberately assuming one placement until the next test proves that assumption wrong.
 
-This is an **engine-side** helper for already initialized blocks, not a new operation the host performs on arbitrary bytes.
+Replace the stub in `memorymigration/memory/memory.c`. This is an **engine-side** helper for already initialized blocks, not a new operation the host performs on arbitrary bytes.
 
-`memorymigration/memory/memory.c`
-
-```c
+```c file:memorymigration/memory/memory.c
 // ... (keep the planner and fits; replace the describe_game stub)
 
 bool describe_game(MemoryBlock block, const FieldLayout *fields,
@@ -102,9 +125,7 @@ Run `DescribesOneGame` again. Expect one pass.
 
 Append to `memorymigration/memory_test/test.cpp`. These fixture structs stand in for two engine builds. The setup writes the index directly so the test isolates placement from the allocator. The descriptor passed to the planner is identical in shape for both builds, but its region offset differs.
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing LiveV1 fixture and LiveLayout.DescribesOneGame test)
 
 typedef struct { Memory index; int32_t engine[2]; LiveGame game; } LiveV2;
@@ -155,6 +176,10 @@ TEST(LiveLayout, FindsHpAfterGameMoves)
 }
 ```
 
-**Red:** Run `LiveLayout.FindsHpAfterGameMoves`. The region offsets compare equal because the engine reported the same fixed offset for both blocks. **Green:** Restore `.offset = game->offset` in `describe_game`. Rebuild and run `LiveLayout`: both tests pass. The host did not change at all; it already uses the offsets supplied by the engine.
+> [!failure] Red
+> Run `LiveLayout.FindsHpAfterGameMoves`. The region offsets compare equal because the engine reported the same fixed offset for both blocks.
+
+> [!success] Green
+> Restore `.offset = game->offset` in `describe_game`. Rebuild and run `LiveLayout`: both tests pass. The host did not change at all; it already uses the offsets supplied by the engine.
 
 Next: [03 · Arena allocation](03-arena-tutorial.md). In [05 · Code generation](05-c-codegen-tutorial.md), the generator supplies the field table; live region placement still comes from this build's index.

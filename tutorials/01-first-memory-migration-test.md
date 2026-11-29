@@ -1,5 +1,10 @@
 # 01 · First memory migration test: add `ammo` to `Player`
 
+> [!info] What you'll accomplish
+> 📦 **Build** two differently ordered player fixtures.
+>
+> ➡️ **Copy** only `hp` and reject a copy that crosses a block boundary.
+
 Start with one Google Test case: the source player has **37 HP**, and the destination player has a default of **12 ammo**. After copying `hp`, expect the destination to keep its default ammo and the source to remain unchanged.
 
 Start here once the [00b · Initialization tests](00b-google-test-tutorial.md) pass. No DLLs, generated headers, or console app are needed.
@@ -8,9 +13,7 @@ Start here once the [00b · Initialization tests](00b-google-test-tutorial.md) p
 
 In `memorymigration/memory/memory.h`, add this type and declaration inside the existing C linkage guards:
 
-`memorymigration/memory/memory.h`
-
-```c
+```c file:memorymigration/memory/memory.h
 // ... (inside the C linkage guards, after memory_init)
 
 typedef struct {
@@ -28,9 +31,7 @@ bool copy_field(const MemoryBlock *source, const MemoryBlock *destination, CopyO
 
 Append this test to the `memory_tests` project's `test.cpp` (`memorymigration/memory_test/test.cpp` in the checkout). The test fixture knows both layouts; the C function only sees byte ranges. `offsetof` measures each layout independently.
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing MemoryInit tests)
 
 typedef struct { int hp; } PlayerV1;
@@ -63,17 +64,17 @@ TEST(ScalarMigration, CopiesHpAndKeepsAmmoDefault)
 }
 ```
 
-**Red:** Add a stub definition beside `memory_init` in `memorymigration/memory/memory.c`. Use the declared signature, put `(void)source; (void)destination; (void)op;` in the body, and return `false`. Build `memory_tests` and run the new case: `ASSERT_TRUE(copy_field(...))` fails. If it does not link, check the C linkage guards and the project reference first.
+> [!failure] Red
+> Add a stub definition beside `memory_init` in `memorymigration/memory/memory.c`. Use the declared signature, put `(void)source; (void)destination; (void)op;` in the body, and return `false`. Build `memory_tests` and run the new case: `ASSERT_TRUE(copy_field(...))` fails. If it does not link, check the C linkage guards and the project reference first.
 
-**Green:** Replace that stub with the following. This version is only for the known-good fixture; the next test adds range checking.
+> [!success] Green
+> Replace that stub with the following. This version is only for the known-good fixture; the next test adds range checking.
 
 In `memorymigration/memory/memory.c`, add `#include <string.h>` beside the existing include and replace the `copy_field` stub below `memory_init`. The caller supplies valid descriptors for distinct, non-overlapping buffers. `const MemoryBlock *` prevents changing either descriptor, but `destination->base` still points to writable bytes.
 
 [`memcpy`](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/memcpy-wmemcpy) copies a specified number of bytes from a source address to a destination address. It doesn't know what `Player` is or how large either buffer is. Here, we want to copy only the bytes of `hp`, from its offset in the source layout to its independently measured offset in the destination layout. Copying the whole struct could overwrite `ammo` or put `hp` in the wrong slot. This exercise uses the same `int` representation on both sides; `memcpy` does not convert types.
 
-`memorymigration/memory/memory.c`
-
-```c
+```c file:memorymigration/memory/memory.c
 // ... (your existing memory_init; replace the copy_field stub below)
 
 bool copy_field(const MemoryBlock *source, const MemoryBlock *destination, CopyOp op)
@@ -92,9 +93,7 @@ Change only `PlayerV2` to `typedef struct { int ammo; int hp; } PlayerV2;`, rebu
 
 Append a separate case to the same `test.cpp`. Start the write at the end of the destination: the offset itself isn't past the limit, but no bytes remain. This exercises the fourth check independently.
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing ScalarMigration.CopiesHpAndKeepsAmmoDefault test)
 
 TEST(ScalarMigration, RejectsCopyPastDestination)
@@ -125,13 +124,13 @@ TEST(ScalarMigration, RejectsCopyPastDestination)
 }
 ```
 
-**Red:** Run the rejection case. The advertised block ends before the sentinel, but the underlying allocation includes it, so the unchecked version writes into that second object without writing past the actual allocation. The result and the sentinel checks fail.
+> [!failure] Red
+> Run the rejection case. The advertised block ends before the sentinel, but the underlying allocation includes it, so the unchecked version writes into that second object without writing past the actual allocation. The result and the sentinel checks fail.
 
-**Green:** Insert this guard immediately before `memcpy` in `copy_field`:
+> [!success] Green
+> Insert this guard immediately before `memcpy` in `copy_field`:
 
-`memorymigration/memory/memory.c`
-
-```c
+```c file:memorymigration/memory/memory.c
 bool copy_field(const MemoryBlock *source, const MemoryBlock *destination, CopyOp op)
 {
     /* First prove that both starts are at or before the end of their blocks. */

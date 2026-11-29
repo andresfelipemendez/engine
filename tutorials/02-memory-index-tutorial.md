@@ -1,5 +1,10 @@
 # 02 · Put the engine's memory index at byte zero
 
+> [!info] What you'll accomplish
+> 📍 **Place** the memory index at byte zero and locate `Game` by its fixed slot.
+>
+> 📏 **Check** that all three regions fit before placing them.
+
 Extend the existing C `memory.lib` and add Google Test cases in `memory_tests`.
 
 ## Before you start
@@ -14,9 +19,7 @@ The block starts with `Memory`. Each slot contains a byte offset **from the bloc
 
 In `memorymigration/memory/memory.h`, replace the `Memory` definition with the following types, keeping them inside the existing header guard. Use the enum constants as direct indexes into `regions`; no lookup function is needed.
 
-`memorymigration/memory/memory.h`
-
-```c
+```c file:memorymigration/memory/memory.h
 // ... (keep MemoryBlock and the header includes above these types)
 
 typedef enum {
@@ -48,9 +51,7 @@ typedef struct { int value; } Marker;
 
 Add the helper and test after the existing `CopyPlan` tests. Keep those tests; the `// ...` comment shows where the new code goes. Fatal assertions stop the helper before it reads an invalid offset, while the calling test still frees the block.
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 // ... (your existing tests, including CopyPlan.MatchesTwoRegionsByName)
 
 // Add this helper above the new MemoryIndex test.
@@ -88,9 +89,11 @@ TEST(MemoryIndex, FindsGameInFixedSlot)
 }
 ```
 
-**Red:** Leave the header-only initializer in place and run `MemoryIndex.FindsGameInFixedSlot`. The `Game` entry is zero-initialized, so its offset is `0`, inside the header. The test stops at `ASSERT_GE(game->offset, sizeof(Memory))`, before reading any marker.
+> [!failure] Red
+> Leave the header-only initializer in place and run `MemoryIndex.FindsGameInFixedSlot`. The `Game` entry is zero-initialized, so its offset is `0`, inside the header. The test stops at `ASSERT_GE(game->offset, sizeof(Memory))`, before reading any marker.
 
-**Green:** Place one `Marker` in the known `Game` slot. `cursor` is the next free byte after the header. `stride` is `sizeof(Marker)`, the distance between consecutive markers. The block starts at an address aligned for `Marker`, so offsets that are multiples of the stride work for this fixture.
+> [!success] Green
+> Place one `Marker` in the known `Game` slot. `cursor` is the next free byte after the header. `stride` is `sizeof(Marker)`, the distance between consecutive markers. The block starts at an address aligned for `Marker`, so offsets that are multiples of the stride work for this fixture.
 
 Work through the math before changing the code. Suppose, just for this example, that the next free byte is `10` and the stride is `4`. Marker boundaries are `0, 4, 8, 12, 16, …`. The remainder `10 % 4` is `2`: you're two bytes past the previous boundary at `8`. You need to skip `4 - 2 = 2` more bytes to reach `12`. If the cursor is already at `12`, the remainder is zero and you skip nothing.
 
@@ -98,9 +101,7 @@ Work through the math before changing the code. Suppose, just for this example, 
 
 Now check the space in two steps. With capacity `15`, there are `15 - 10 = 5` bytes left. Padding takes `2`, leaving `3` for a four-byte marker, so reject the block. Capacity `16` leaves exactly `4` after padding, so the marker fits. Check that the padding fits **before** subtracting it: `size_t` is unsigned, so subtracting too much would wrap instead of producing a negative number. These checks happen before any write.
 
-`memorymigration/memory/memory.c`
-
-```c
+```c file:memorymigration/memory/memory.c
 // ... (keep the includes; replace memory_init below)
 
 bool memory_init(MemoryBlock block)
@@ -150,9 +151,7 @@ Rerun `FindsGameInFixedSlot`: expect one pass. The earlier header-only `front` e
 
 In `test.cpp`, replace the old `front` assertion in `CheckCursors` with these checks. Distinct markers aren't needed here: the sizes prove the slots are populated, and the offsets prove placement order. In `MemoryInit.RejectsUndersizedBlock`, pass `sizeof(storage)` as the capacity: a header alone no longer fits the layout.
 
-`memorymigration/memory_test/test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/test.cpp
 static void CheckCursors(MemoryBlock block)
 {
     ASSERT_TRUE(memory_init(block));
@@ -183,11 +182,13 @@ Read each assertion as **the first byte after this region is exactly where the n
 
 The hex numbers inside the grid are **byte offsets from the block’s base**, not stored values. For example, `0x40` is byte `64` in decimal. Each arrow shows **where its region starts** (`offset`), and each brace spans **the bytes that region occupies** (`size`). The sums label both inputs so you can trace each number back to the grid. Start at `engine->offset = 64` and count four occupied bytes: `64`, `65`, `66`, and `67`. Adding the size gives `68`, the **first byte not occupied by Engine**, not its last byte. That is exactly where `Game` should start. The same calculation gives `72` for `Editor` and `76` for `front`. If `Game` started at `69`, there would be a gap at byte `68`; if it started at `67`, it would overlap `Engine`. Neither is expected in this fixture because every region contains the same `Marker` type. Later, with real state types, a region may need alignment padding before it starts.
 
-**Red:** Run `MemoryInit.SetsCursors`. `Engine` has size zero. **Green:** Keep the padding check. For one marker we asked whether `usable` held at least `stride` bytes. Now divide `usable` by `stride` to count **whole markers**: with `11` usable bytes and a stride of `4`, two markers fit and three bytes are left over. Comparing the count also avoids multiplying sizes before checking that they fit. In `memory_init`, replace only the `if (usable < stride)` check with the `markers_that_fit` calculation and guard below. Then replace the direct `Game` placement block, from its comment through `cursor += stride`, with the loop shown here.
+> [!failure] Red
+> Run `MemoryInit.SetsCursors`. `Engine` has size zero.
 
-`memorymigration/memory/memory.c`
+> [!success] Green
+> Keep the padding check. For one marker we asked whether `usable` held at least `stride` bytes. Now divide `usable` by `stride` to count **whole markers**: with `11` usable bytes and a stride of `4`, two markers fit and three bytes are left over. Comparing the count also avoids multiplying sizes before checking that they fit. In `memory_init`, replace only the `if (usable < stride)` check with the `markers_that_fit` calculation and guard below. Then replace the direct `Game` placement block, from its comment through `cursor += stride`, with the loop shown here.
 
-```c
+```c file:memorymigration/memory/memory.c
 bool memory_init(MemoryBlock block)
 {
     // ... (keep the header and padding checks and the usable calculation)
@@ -224,9 +225,9 @@ Byte zero is a location contract, not a layout contract. The old DLL describes i
 
 ## Optional follow-up: strings and sub-arenas
 
-Keep these exercises in the same two projects. Put the C helpers in `memory.c`, their declarations inside the C linkage guards in `memory.h`, and each behavior check in a separate `TEST` in `test.cpp`.
+Both lessons reuse the same C library and Google Test project. You can work through either one after this step.
 
-- **Strings:** Store references as `{offset, length}`, not pointers. For a downward-growing pool, first check that `back` is at most `capacity` and `front` is at most `back`. Then subtract `front` from `back` to get the free gap in bytes. For example, `front = 240` and `back = 256` leave a 16-byte gap. A 15-byte string fits with its terminator; a 16-byte string does not. Reject `length >= gap` before adding one for the terminator. With capacity 256, appending `door` then `open` should produce offsets 251 and 246. Add a separate case where the text would exactly fill the gap without its terminator; expect rejection and unchanged cursors. Resolve references only within the occupied pool and check that the terminator is inside the block. Migration must copy the string bytes and install a new reference, not copy the old offset.
-- **Sub-arenas:** Reserve non-overlapping, suitably aligned ranges by advancing the root `front`. Store each range's block-relative start, capacity, and local cursor. Test that allocations in one range don't move another's cursor or the root cursor. Persistent references must not point into scratch space that can be reset.
+- [02b · Store and migrate strings by offset](02b-string-pool-tutorial.md): grow a string pool down from `back`, test the terminator boundary, and install a new reference after copying into another block.
+- [02c · Reserve and use independent sub-arenas](02c-sub-arena-tutorial.md): reserve aligned ranges from `front`, allocate with local cursors, and prove why scratch references must not outlive a reset.
 
 Next: [02a · Describe a live block without exposing its index](02a-live-layout-tutorial.md). Revisit sub-arenas before [07 · Array migration](07-array-migration-tutorial.md).

@@ -1,14 +1,17 @@
 # 03 · Build an arena one allocation rule at a time
 
+> [!info] What you'll accomplish
+> 📦 **Allocate** bytes from a caller-owned arena.
+>
+> 📏 **Align** allocations and keep the cursor unchanged when a request does not fit.
+
 After [the memory index](02-memory-index-tutorial.md), build an allocator that lends slices of one caller-owned block. Start with one byte. Add alignment only after an odd-size request demonstrates that the next address can be wrong. No Windows pages or console demo are needed.
 
 ## 1. Return one byte and advance the cursor
 
 Create `arena-lab` outside the repository. Add `arena-lab/arena.c` to `memory_tests` as an Existing Item, using C (`/TC`) and no precompiled header. Add the scratch directory to the project's include paths. In `arena-lab/arena.h` write:
 
-`arena-lab/arena.h`
-
-```c
+```c file:arena-lab/arena.h
 #ifndef ARENA_H
 #define ARENA_H
 #include <stddef.h>
@@ -33,9 +36,7 @@ void *arena_alloc(Arena *arena, size_t size, size_t alignment);
 
 In `arena-lab/arena.c`, build a stub that does not lend any memory yet:
 
-`arena-lab/arena.c`
-
-```c
+```c file:arena-lab/arena.c
 #include "arena.h"
 #include <stdint.h>
 
@@ -55,9 +56,7 @@ void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 
 Create `memorymigration/memory_test/arena_test.cpp` in `memory_tests`:
 
-`memorymigration/memory_test/arena_test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/arena_test.cpp
 #include "pch.h"
 #include "arena.h"
 #include <stdint.h>
@@ -72,11 +71,13 @@ TEST(Arena, LendsOneByte)
 }
 ```
 
-**Red:** Build and run `Arena.LendsOneByte` in Test Explorer. The returned pointer is null. **Green:** Replace the body of `arena_alloc` with these lines. The fixture guarantees that the request fits; the next case will challenge that assumption. Pass `Arena *` because advancing `used` must update the caller's cursor.
+> [!failure] Red
+> Build and run `Arena.LendsOneByte` in Test Explorer. The returned pointer is null.
 
-`arena-lab/arena.c`
+> [!success] Green
+> Replace the body of `arena_alloc` with these lines. The fixture guarantees that the request fits; the next case will challenge that assumption. Pass `Arena *` because advancing `used` must update the caller's cursor.
 
-```c
+```c file:arena-lab/arena.c
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 {
     (void)alignment;
@@ -92,9 +93,7 @@ Rerun the case; expect one pass.
 
 Append to `arena_test.cpp`:
 
-`memorymigration/memory_test/arena_test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/arena_test.cpp
 // ... (your existing Arena.LendsOneByte test)
 
 TEST(Arena, OversizedRequestDoesNotConsumeSpace)
@@ -109,11 +108,13 @@ TEST(Arena, OversizedRequestDoesNotConsumeSpace)
 }
 ```
 
-**Red:** The allocator returns a non-null pointer and advances past capacity. The test never dereferences it. **Green:** Insert the following guard before calculating `result`. Using subtraction avoids forming an overflowing end offset. Rerun `Arena`; expect two passes.
+> [!failure] Red
+> The allocator returns a non-null pointer and advances past capacity. The test never dereferences it.
 
-`arena-lab/arena.c`
+> [!success] Green
+> Insert the following guard before calculating `result`. Using subtraction avoids forming an overflowing end offset. Rerun `Arena`; expect two passes.
 
-```c
+```c file:arena-lab/arena.c
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 {
     // ... (keep (void)alignment here for now)
@@ -131,9 +132,7 @@ void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 
 Append to `arena_test.cpp`. Force a known 8-byte-aligned starting address with C++'s `alignas` **only in the test fixture**. The allocator remains C. After three bytes the next aligned position is byte eight.
 
-`memorymigration/memory_test/arena_test.cpp`
-
-```cpp
+```c file:memorymigration/memory_test/arena_test.cpp
 // ... (your existing Arena.OversizedRequestDoesNotConsumeSpace test)
 
 TEST(Arena, PadsTheNextSlice)
@@ -157,11 +156,13 @@ TEST(Arena, RejectsWhenOnlyPaddingMakesItTooLarge)
 }
 ```
 
-**Red:** Run the alignment case first: the allocator returns byte three. The padding case also fails because the allocator checks only the payload size. **Green:** Replace `arena_alloc` with the implementation below. Compute padding from the actual address, not just `used`, because the caller may supply a base that is not aligned for the requested type. On this target `uintptr_t` supports the pointer round trip ([C99 §7.18.1.4](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). The allocator accepts powers of two as alignments. In binary a power of two has one set bit: `8` is `1000`. Subtracting one gives `0111`, so the two values share no set bits. A number such as `6` (`0110`) shares a set bit with `5` (`0101`), so reject it. Reject zero before subtracting one. For the address check, imagine the aligned base is at address `32` and three bytes are used: address `35` has remainder `3` when divided by `8`. Skip `8 - 3 = 5` bytes to reach address `40`. If the remainder is zero, skip nothing.
+> [!failure] Red
+> Run the alignment case first: the allocator returns byte three. The padding case also fails because the allocator checks only the payload size.
 
-`arena-lab/arena.c`
+> [!success] Green
+> Replace `arena_alloc` with the implementation below. Compute padding from the actual address, not just `used`, because the caller may supply a base that is not aligned for the requested type. On this target `uintptr_t` supports the pointer round trip ([C99 §7.18.1.4](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). The allocator accepts powers of two as alignments. In binary a power of two has one set bit: `8` is `1000`. Subtracting one gives `0111`, so the two values share no set bits. A number such as `6` (`0110`) shares a set bit with `5` (`0101`), so reject it. Reject zero before subtracting one. For the address check, imagine the aligned base is at address `32` and three bytes are used: address `35` has remainder `3` when divided by `8`. Skip `8 - 3 = 5` bytes to reach address `40`. If the remainder is zero, skip nothing.
 
-```c
+```c file:arena-lab/arena.c
 // ... (keep the includes and arena_init; replace arena_alloc below)
 
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)

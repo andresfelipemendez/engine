@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300" role="img" aria-labelledby="title desc">
+  <title id="title">Game moves but hp stays at offset zero within Game</title>
+  <desc id="desc">One cell per byte. In the source, Game begins at 0x44. In the destination an extra four-byte Engine slot occupies that range and Game begins at 0x48. In both blocks hp is at offset zero within Game.</desc>
+  <defs>
+    <g id="offsets" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="14" fill="#15283F">
+      <text x="49">0x40</text><text x="107">0x41</text><text x="165">0x42</text><text x="223">0x43</text>
+      <text x="281">0x44</text><text x="339">0x45</text><text x="397">0x46</text><text x="455">0x47</text>
+    </g>
+    <path id="dividers" d="M78 0v34m58-34v34m58-34v34m116-34v34m58-34v34m58-34v34" fill="none" stroke="#536B82"/>
+  </defs>
+  <rect width="760" height="300" rx="12" fill="#F5F9FF"/>
+  <path d="M20 42H740" stroke="#CDDAEA"/><path d="M20 42h34" stroke="#365CC7" stroke-width="2"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="20" y="30" font-size="20" font-weight="750">Move Game, not the field</text>
+    <text x="740" y="30" text-anchor="end" font-size="14">Hex offsets from block base · one cell = one byte</text>
+    <g font-size="16" font-weight="700">
+      <text x="20" y="64">Source · Engine size: 4 bytes</text><text x="252" y="64">Game offset: 0x44</text>
+      <text x="20" y="153">Destination · Engine size: 8 bytes</text><text x="484" y="153">Game offset: 0x48</text>
+    </g>
+    <g fill="none" stroke="#15283F" stroke-width="2">
+      <path d="M20 69v14m-4-4 4 4 4-4 M252 69v14m-4-4 4 4 4-4 M20 158v14m-4-4 4 4 4-4 M484 158v14m-4-4 4 4 4-4"/>
+    </g>
+    <g stroke="#536B82">
+      <rect x="20" y="83" width="232" height="34" fill="#C9DEFF"/><rect x="252" y="83" width="232" height="34" fill="#B9EBDD"/>
+      <rect x="20" y="172" width="464" height="34" fill="#C9DEFF"/><rect x="252" y="172" width="232" height="34" fill="#FCE0A4"/>
+      <rect x="484" y="172" width="232" height="34" fill="#B9EBDD"/>
+      <path d="M542 172v34m58-34v34m58-34v34"/>
+    </g>
+    <use href="#dividers" y="83"/><use href="#dividers" y="172"/>
+    <use href="#offsets" y="105"/><use href="#offsets" y="194"/>
+    <g text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="14">
+      <text x="513" y="194">0x48</text><text x="571" y="194">0x49</text><text x="629" y="194">0x4A</text><text x="687" y="194">0x4B</text>
+    </g>
+    <g fill="none" stroke="#536B82"><path d="M20 118v5h232v-5 M252 118v5h232v-5 M20 207v5h464v-5 M484 207v5h232v-5"/></g>
+    <g font-size="14">
+      <text x="252" y="138">Game: 4 bytes · hp starts at its first byte</text>
+      <text x="252" y="228">Extra Engine slot: holds 99</text><text x="484" y="228">Game: 4 bytes · hp starts here</text>
+      <text x="20" y="290">Header offsets 0x00–0x3F omitted. Cells label offsets, not payload values.</text>
+    </g>
+    <g font-size="16"><text x="20" y="252">Source: 68 (Game offset) + 0 (hp offset in Game) = 68 (hp offset in block)</text>
+    <text x="20" y="274">Destination: 72 (Game offset) + 0 (hp offset in Game) = 72 (hp offset in block)</text></g>
+  </g>
+</svg>
