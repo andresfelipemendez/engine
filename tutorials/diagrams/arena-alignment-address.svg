@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="426" viewBox="0 0 800 426" role="img" aria-labelledby="title desc">
+  <title id="title">Compute padding from the cursor address, not from used</title>
+  <desc id="desc">Each cell shows an absolute byte address. With base at 0x20 and three bytes used, the cursor is 0x23 and needs five padding bytes. With base at 0x21 and the same used count, the cursor is 0x24 and needs four padding bytes. The next aligned byte is at 0x28 in both cases.</desc>
+  <defs>
+    <g id="cells" fill="#15283F" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="14" text-anchor="middle">
+      <path d="M120 0v34m80-34v34m80-34v34m80-34v34m80-34v34m80-34v34m80-34v34m80-34v34" stroke="#536B82"/>
+      <text y="22"><tspan x="80">0x20</tspan><tspan x="160">0x21</tspan><tspan x="240">0x22</tspan><tspan x="320">0x23</tspan><tspan x="400">0x24</tspan><tspan x="480">0x25</tspan><tspan x="560">0x26</tspan><tspan x="640">0x27</tspan><tspan x="720">0x28</tspan></text>
+    </g>
+    <path id="arrow" d="M0 0v12m-4-4 4 4 4-4" fill="none" stroke="#15283F" stroke-width="2"/>
+    <pattern id="outside" width="8" height="8" patternUnits="userSpaceOnUse">
+      <rect width="8" height="8" fill="#EEF1F5"/>
+      <path d="M-2 2l4-4m-4 12L10-2m-4 12l4-4" stroke="#B9C5D2"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="426" rx="12" fill="#F5F9FF"/>
+  <path d="M26 44H774" stroke="#CDDAEA"/><path d="M26 44h34" stroke="#365CC7" stroke-width="2"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="26" y="31" font-size="20" font-weight="700">Same used count, different padding</text>
+    <text x="774" y="31" text-anchor="end" font-size="14">Hex addresses · one cell = one byte</text>
+    <text x="40" y="72" font-size="16" font-weight="700">1 · Base already aligned to 8</text>
+    <g font-size="14">
+      <text x="40" y="98">base = 0x20</text><text x="280" y="98">cursor = 0x23</text><text x="680" y="98" text-anchor="middle">aligned start = 0x28</text>
+    </g>
+    <use href="#arrow" x="40" y="104"/><use href="#arrow" x="280" y="104"/><use href="#arrow" x="680" y="104"/>
+    <g stroke="#536B82">
+      <rect x="40" y="116" width="240" height="34" fill="#C9DEFF"/><rect x="280" y="116" width="400" height="34" fill="#FCE0A4"/><rect x="680" y="116" width="80" height="34" fill="#B9EBDD"/>
+      <path d="M40 153v7h240v-7 M280 153v7h400v-7 M680 153v7h80v-7" fill="none"/>
+    </g>
+    <use href="#cells" y="116"/>
+    <g font-size="14" text-anchor="middle">
+      <text x="160" y="180">Used: 3 bytes</text><text x="480" y="180">Padding: 5 bytes</text><text x="720" y="180">1 byte shown</text>
+    </g>
+    <text x="40" y="206" font-size="16">32 (0x20) + 3 used = 35 (0x23); 35 mod 8 = 3; 8 − 3 = 5 bytes of padding.</text>
+
+    <text x="40" y="241" font-size="16" font-weight="700">2 · Base not aligned to 8</text>
+    <g font-size="14">
+      <text x="120" y="267">base = 0x21</text><text x="360" y="267">cursor = 0x24</text><text x="680" y="267" text-anchor="middle">aligned start = 0x28</text>
+    </g>
+    <use href="#arrow" x="120" y="273"/><use href="#arrow" x="360" y="273"/><use href="#arrow" x="680" y="273"/>
+    <g stroke="#536B82">
+      <rect x="40" y="285" width="80" height="34" fill="url(#outside)"/><rect x="120" y="285" width="240" height="34" fill="#C9DEFF"/><rect x="360" y="285" width="320" height="34" fill="#FCE0A4"/><rect x="680" y="285" width="80" height="34" fill="#B9EBDD"/>
+      <path d="M40 322v7h80v-7 M120 322v7h240v-7 M360 322v7h320v-7 M680 322v7h80v-7" fill="none"/>
+    </g>
+    <use href="#cells" y="285"/>
+    <g font-size="14" text-anchor="middle">
+      <text x="80" y="349">1 byte</text><text x="80" y="367">before base</text><text x="240" y="349">Used: 3 bytes</text><text x="520" y="349">Padding: 4 bytes</text><text x="720" y="349">1 byte shown</text>
+    </g>
+    <text x="40" y="392" font-size="16">33 (0x21) + 3 used = 36 (0x24); 36 mod 8 = 4; 8 − 4 = 4 bytes of padding.</text>
+    <text x="40" y="414" font-size="14">Both reach address 40 (0x28). This window ends at the first aligned byte.</text>
+  </g>
+</svg>

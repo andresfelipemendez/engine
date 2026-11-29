@@ -11,7 +11,7 @@ Instead of TOML or parsing full C headers, give the generator one job: read a sm
 
 ## Prerequisites
 
-Finish [04 · Lexer](04-lexer-tutorial.md). Create `codegen-lab` outside the repository and copy your working `lexer.h` and `lexer.c` into it. Build this scratch version independently of any legacy generator project.
+Finish [03 · Arena allocation](03-arena-tutorial.md) and [04 · Lexer](04-lexer-tutorial.md). Create `codegen-lab` outside the repository and copy your working `lexer.h` and `lexer.c` into it. Build this scratch version independently of any legacy generator project.
 
 ## 1. Create two input fixtures
 
@@ -94,7 +94,7 @@ EOF
 
 Test `struct Player { i23 hp }` too. That is valid **tokenization**; `i23` is just a word. It's the **parser** that reports an unknown type.
 
-## 3. Parse one struct in `generate_memory.c`
+## 3. Parse one struct in generate_memory.c
 
 Create `codegen-lab/generate_memory.c` beside `lexer.c`. Copy the includes, types, `take`, `spelling_is`, and `parse_field` below. For now, give `parse_struct` the shown signature but a stub body: `(void)p; (void)out; return 0;`. Save the full loop for the second test.
 
@@ -264,7 +264,7 @@ TEST(SchemaParser, ParsesTwoFields)
 > [!success] Green
 > Replace `parse_struct` with the full version above. Its loop runs the same field rule until `}`. Check for EOF before trying another field so a missing brace doesn't look like a valid end. Add regression cases for an unknown type (`i23 hp`) and a missing closing brace: both should return `-1`. Rerun `SchemaParser` and the earlier `Lexer` cases. If valid input is rejected at byte zero, inspect the first token: it should be `TOK_KW_STRUCT`, not `TOK_IDENTIFIER`. Keep this narrow parser until the one-struct file fixture works. Before accepting general schemas, add validation for duplicate names, reserved identifiers, generated-symbol collisions, and names beyond your chosen limit.
 
-## 4. Emit `memory.h` one line at a time
+## 4. Emit memory.h one line at a time
 
 Generate v1 first: one struct and one member. Add v2 only after the one-field output compiles. For the v2 fixture, aim for this output (add an include guard in the generated file):
 
@@ -457,13 +457,37 @@ static const RegionLayout regions[] = {
 
 ### Task 2: Assemble a complete `memory_layout.inc`
 
-From `codegen-lab`, create `templates/`. Use the complete `memory_layout.inc` example in [Tutorial 06, §3](06-dll-migration-tutorial.md#3-return-a-layout-from-inside-the-dll) to make these three plain-text files:
+From `codegen-lab`, create `templates/`. Use the complete `memory_layout.inc` example in [Tutorial 06, §3](06-dll-migration-tutorial.md#3.%20Return%20a%20layout%20from%20inside%20the%20DLL) to make these three plain-text files:
 
 | Template file | Exact contents to copy |
 | --- | --- |
-| `templates/memory_layout_prefix.inc` | The three `#include` lines and the three macros, from `#include "engine_api.h"` through the closing line of `#define REGION`. |
-| `templates/memory_layout_suffix.inc` | Everything from `#ifndef ENGINE_LAYOUT_EXPORT` through `#undef COUNT`. |
-| `templates/engine_api.h` | Copy the planner's `memorymigration/memory/engine_api.h` from [Step 01a](01a-copy-plan-tutorial.md). Add `#define ENGINE_API_VERSION 1u` after `<stdint.h>` in the template and in the planner header, so both use the same version. |
+| `templates/memory_layout_prefix.inc` | From `#include "engine_api.h"` through the closing line of `#define REGION`. |
+| `templates/memory_layout_suffix.inc` | From `#include "layout_snapshot.inc"` through `#undef COUNT`. |
+| `templates/engine_api.h` | Copy the planner's `memorymigration/memory/engine_api.h` from [Step 01a](01a-copy-plan-tutorial.md), then make the additions below. |
+
+Keep `arena-lab` and `codegen-lab` as sibling directories. Copy the repository's [`error.h`](../error.h) into `arena-lab` beside `arena.h`. It already defines `Error` with inline message bytes. Reuse that type; don't give the host and DLL different message capacities. Add `arena-lab` to the include paths of both `memory` and `memory_tests` in the x64 configuration you're testing. Only the `Arena` **type** from [Step 03](03-arena-tutorial.md) crosses this ABI. The snapshot code doesn't link to `arena.c`.
+
+In `templates/engine_api.h`, add `#include <stdbool.h>`, `#include "arena.h"`, `#include "error.h"`, and `#define ENGINE_API_VERSION 2u` after `<stdint.h>`. After `EngineLayout`, before the closing guard, add the following ABI declarations. Copy the updated template back to `memorymigration/memory/engine_api.h` so the host and the generated builds use the same contract. Rebuild both sides after changing the ABI.
+
+```c file:codegen-lab/templates/engine_api.h
+// ... (keep EngineLayout and the preceding declarations)
+
+#ifdef _WIN32
+#define ENGINE_CALL __cdecl
+#else
+#define ENGINE_CALL
+#endif
+
+typedef size_t (ENGINE_CALL *LayoutSizeFn)(void);
+typedef bool (ENGINE_CALL *LayoutFn)(const void *block, uint64_t block_size,
+                                    Arena *arena, EngineLayout *out, Error *err);
+
+// ... (keep the closing header guard)
+```
+
+`engine_get_layout_size()` returns the bytes required in a fresh, suitably aligned metadata arena; zero means no valid size could be computed. `engine_get_layout(...)` takes a caller-owned `Arena *` and separate `EngineLayout *` and `Error *` outputs; pass non-null pointers for all three. The leading `(block, block_size)` inputs select the live instance; pass `(NULL, 0)` for this fixed aggregate checkpoint. This fixture's live offsets can change, but the number of rows and names cannot, so sizing doesn't need the block. Check `err.message` only on `false`. The arena cursor and layout output are unchanged on failure, and no returned table or string borrows DLL storage.
+
+Create `codegen-lab/layout_snapshot.inc` from the helper in [Step 06, §3](06-dll-migration-tutorial.md#3.%20Return%20a%20layout%20from%20inside%20the%20DLL). The generated suffix includes it after the private tables. Keep `codegen-lab` on the include search path when compiling generated output, and `arena-lab` on the search path for the shared header.
 
 End each template with a newline. **Do not copy either sample table** into the templates: `emit_layout_tables` writes those. The ABI header is a fixed template because the host-side types must not change when you add an engine field.
 
@@ -520,7 +544,7 @@ static int write_layout_file(const char *path, const char *source,
 }
 ```
 
-The next checkpoint calls this writer from the generator build tool. When inspecting its output, expect the macros first, then the two tables, then `engine_describe_layout`. If a template cannot open, check that the generator ran from `codegen-lab`.
+The next checkpoint calls this writer from the generator build tool. When inspecting its output, expect the macros first, then the two tables, then `engine_get_layout_size` and `engine_get_layout`. If a template cannot open, check that the generator ran from `codegen-lab`.
 
 ## 6. Wire the steps together
 
@@ -629,29 +653,72 @@ If a command can't open an input, template, or output, check that you're in `cod
 
 ## 7. Compile the generated tables and read them back
 
-In `codegen-lab/generated_v1.c`, include the generated table under fixture-specific function names. In `generated_v2.c`, use `generated_version_v2`, `generated_layout_v2`, and `build/v2/memory_layout.inc` instead. Compile both as C (`/TC /std:c11`), with precompiled headers disabled for these two files, by adding them as **Existing Items** to `memory_tests`. Keep them in `codegen-lab` so the relative includes find their outputs. Two translation units keep incompatible `Player` definitions out of the same C file.
+In `codegen-lab/generated_v1.c`, include the generated table under fixture-specific function names. In `generated_v2.c`, change the three function aliases from `_v1` to `_v2` and include `build/v2/memory_layout.inc` instead. Compile both as C (`/TC /std:c11`), with precompiled headers disabled for these two files, by adding them as **Existing Items** to `memory_tests`. Keep them in `codegen-lab` so the relative includes find their outputs. Two translation units keep incompatible `Player` definitions out of the same C file.
 
 ```c file:codegen-lab/generated_v1.c
 /* Link these as ordinary test functions, not DLL exports. */
 #define ENGINE_LAYOUT_EXPORT
 #define engine_api_version generated_version_v1
-#define engine_describe_layout generated_layout_v1
+#define engine_get_layout_size generated_layout_size_v1
+#define engine_get_layout generated_layout_v1
 #include "build/v1/memory_layout.inc"
 ```
 
-Append this test and the two declarations to `memorymigration/memory_test/test.cpp`. It asserts what the disk fixtures generated, then substitutes those descriptions for the hand-written ones from Step 01a. The test uses integer arrays as backing fixtures for this fixed MSVC x64 case; the offsets are asserted before copying.
+First create `codegen-lab/layout_capture.h` for the two host-side tests in Steps 05 and 06. It owns no storage itself: `CaptureLayout` allocates the scratch buffer, passes an empty `Arena` to the producer, and transfers ownership to the caller on success. Pass a fresh output arena and a non-null `Error *`. A failed call frees the temporary buffer and leaves the caller's arena untouched.
+
+```c file:codegen-lab/layout_capture.h
+#ifndef LAYOUT_CAPTURE_H
+#define LAYOUT_CAPTURE_H
+#include "engine_api.h"
+#include <stdio.h>
+#include <stdlib.h>
+
+static bool CaptureLayout(LayoutSizeFn measure, LayoutFn fill,
+                          const void *block, uint64_t block_size,
+                          Arena *arena, EngineLayout *out, Error *err)
+{
+    const size_t bytes = measure();
+    if (!bytes) {
+        SET_ERROR(err, "%s", "invalid layout arena size");
+        return false;
+    }
+    Arena scratch = {0};
+    scratch.base = (unsigned char *)malloc(bytes);
+    scratch.capacity = bytes;
+    if (!scratch.base) {
+        SET_ERROR(err, "%s", "could not allocate layout arena");
+        return false;
+    }
+    if (!fill(block, block_size, &scratch, out, err)) {
+        free(scratch.base);
+        return false;
+    }
+    *arena = scratch;
+    return true;
+}
+#endif
+```
+
+Add `#include "layout_capture.h"` near the top of `memorymigration/memory_test/test.cpp`, after `pch.h` and the existing `memory.h` include. Append the declarations, helper, and test below. The helper can stop at a fatal assertion; the test still frees both buffers. The test uses integer arrays as backing fixtures for this fixed MSVC x64 case; the offsets are asserted before copying.
 
 ```c file:memorymigration/memory_test/test.cpp
 // ... (your existing SchemaEmitter tests)
 
-extern "C" int __cdecl generated_layout_v1(const void *, EngineLayout *);
-extern "C" int __cdecl generated_layout_v2(const void *, EngineLayout *);
+extern "C" size_t ENGINE_CALL generated_layout_size_v1(void);
+extern "C" size_t ENGINE_CALL generated_layout_size_v2(void);
+extern "C" bool ENGINE_CALL generated_layout_v1(const void *, uint64_t,
+                                                Arena *, EngineLayout *, Error *);
+extern "C" bool ENGINE_CALL generated_layout_v2(const void *, uint64_t,
+                                                Arena *, EngineLayout *, Error *);
 
-TEST(GeneratedLayout, FileFixturesDriveTheSamePlanner)
+static void CheckGeneratedLayouts(Arena *source_arena, Arena *destination_arena)
 {
     EngineLayout source_layout = {0}, destination_layout = {0};
-    ASSERT_TRUE(generated_layout_v1(NULL, &source_layout));
-    ASSERT_TRUE(generated_layout_v2(NULL, &destination_layout));
+    Error err = {0};
+    ASSERT_TRUE(CaptureLayout(generated_layout_size_v1, generated_layout_v1,
+                              NULL, 0, source_arena, &source_layout, &err)) << err.message;
+    ASSERT_TRUE(CaptureLayout(generated_layout_size_v2, generated_layout_v2,
+                              NULL, 0, destination_arena, &destination_layout, &err)) << err.message;
     ASSERT_EQ(1u, source_layout.region_count);
     ASSERT_EQ(1u, destination_layout.region_count);
     ASSERT_EQ(1u, source_layout.regions[0].field_count);
@@ -686,6 +753,14 @@ TEST(GeneratedLayout, FileFixturesDriveTheSamePlanner)
     EXPECT_EQ(37, destination_values[1]);
     EXPECT_EQ(12, destination_values[0]);
 }
+
+TEST(GeneratedLayout, FileFixturesDriveTheSamePlanner)
+{
+    Arena source_arena = {0}, destination_arena = {0};
+    CheckGeneratedLayouts(&source_arena, &destination_arena);
+    free(destination_arena.base);
+    free(source_arena.base);
+}
 ```
 
 Build `memory_tests` and run `GeneratedLayout.FileFixturesDriveTheSamePlanner` in Test Explorer. Expect one pass. As a file-input failure check, create a third fixture by replacing `i32` with `i23`, and run the generator on it into an empty output directory. Expect a nonzero exit status and no generated files; don't compile stale outputs after a failed invocation.
@@ -694,4 +769,4 @@ Build `memory_tests` and run `GeneratedLayout.FileFixturesDriveTheSamePlanner` i
 
 If both builds report the same `hp` offset, check the wrapper include paths and regenerate both schema outputs. If the compiler reports an unknown `region_Player` or `fields_Player`, check that the region member and table prefixes agree between both emission loops.
 
-Next: [06 · One-shot DLL migration](06-dll-migration-tutorial.md). First resolve the fixed-layout export in one DLL. Then use the live-layout exports in two DLLs and reuse the planner.
+Next: [06 · One-shot DLL migration](06-dll-migration-tutorial.md). First copy a fixed layout out of one DLL and verify it after unload. Then pass each DLL its initialized block to get live placement through the same size-and-fill ABI.

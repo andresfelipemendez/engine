@@ -483,4 +483,6 @@ Rebuild and run the `CopyPlan` group. Expect five passes. If the last test produ
 
 **Next test to drive:** Add a fixture with two destination regions both named `Player`, at different valid offsets. Pass room for **two** operations so the limit cannot reject it first. Expect `false` and zero published operations. Temporarily disable the region-name uniqueness check and rerun just that case: it should fail because `Player.hp` can now match both regions. Restore the check and rerun the group.
 
+The planner borrows both descriptions only for the duration of the call; `CopyOp` stores byte offsets and sizes, not pointers to rows or strings. These test fixtures stay alive on their own. In [Steps 05–06](05-c-codegen-tutorial.md#5.%20Emit%20the%20tables%20and%20shared%20API), each DLL fills a host-owned arena instead. Check the fill's `Error.message` if it returns `false`; don't call the planner with an unpublished layout.
+
 Next: [02 · Memory index](02-memory-index-tutorial.md), then [02a · Describe a live block](02a-live-layout-tutorial.md).

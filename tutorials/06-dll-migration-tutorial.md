@@ -1,32 +1,34 @@
 # 06 · Migrate opaque engine memory between two DLL builds
 
 > [!info] What you'll accomplish
-> 🔗 **Load** an engine DLL and verify its exported API and layout.
+> 🔗 **Capture** a DLL's layout into a host arena and read it after unloading the DLL.
 >
-> ➡️ **Migrate** one matching field and prove that rejecting a candidate leaves the source intact.
+> ➡️ **Migrate** `hp` using two snapshots, and reject an incompatible candidate without losing the source.
 
-Complete [the copy planner](01a-copy-plan-tutorial.md), [live region placement](02a-live-layout-tutorial.md), and [generated tables](05-c-codegen-tutorial.md). This is a Windows x64 **Google Test integration** exercise: load one DLL first, then migrate between two. The test project is the host; there is no new console app or reload loop.
+Finish [the copy planner](01a-copy-plan-tutorial.md), [live region placement](02a-live-layout-tutorial.md), [arena allocation](03-arena-tutorial.md), and [generated tables](05-c-codegen-tutorial.md). Use the x64 Native Tools Command Prompt and the `memory_tests` Google Test project as the Windows host. Work in `codegen-lab` for fixture builds. No reload loop yet.
 
 ## 1. Give the host and DLL a small, stable API
 
-Use the `engine_api.h` types from Step 01a with `ENGINE_API_VERSION` set to `1u` as in Step 05. The host and DLL must agree on the shared types and calling convention. Neither the host nor the planner includes a generated `memory.h`. That name belongs to a specific build's private declarations in its output folder.
+Use `engine_api.h` from Step 05 (`ENGINE_API_VERSION 2u`). The generated `memory.h` stays private to each build. The checked-in [`error.h`](../error.h) already has inline message storage; use the same `Error` on both sides.
 
-The planned-layout export is the fixed aggregate checkpoint from Step 05. A separate live-layout export will combine the same generated field table with the instance's region placement. Keeping those two contracts distinct avoids treating an aggregate offset as the live location of a region.
+If the DLL only copies `EngineLayout`, `regions` still points into the DLL. If it also copies the rows but not their names, `strcmp` still follows pointers into the DLL. [`FreeLibrary`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-freelibrary) unloads the module when its reference count reaches zero. A DLL address is not usable after that, even if the host still holds the pointer.
+
+Call `engine_get_layout_size()` to get the bytes for a fresh metadata arena, then `engine_get_layout(block, block_size, &arena, &layout, &err)` to copy the rows and names. On `false`, read `err.message`, not `layout`. Keep the source and destination arenas alive and unmoved until planning is done. Pass `(NULL, 0)` for the fixed aggregate checkpoint and an initialized block for live placement. **State size and snapshot size are separate byte counts.**
 
 ## 2. Generate `memory.h` and let the compiler measure it
 
-Use the Step 05 fixture files, commands, and generator in `codegen-lab`. `build/v1` and `build/v2` each contain the ABI header, private `memory.h`, and the generated `.inc`. The v1 schema contains `i32 hp`; v2 contains `i32 ammo` followed by `i32 hp`. Build x64 modules to match the x64 test runner.
+Use the [Step 05 commands](05-c-codegen-tutorial.md#6.%20Wire%20the%20steps%20together) to build `generate_memory.exe` and generate into `build/v1` and `build/v2`. V1 has `i32 hp`; V2 has `i32 ammo` followed by `i32 hp`. If you're assembling the Step 05 templates, copy the prefix and suffix from §3 first, then return to those commands.
 
 ## 3. Return a layout from inside the DLL
 
-This is the complete example of `build/v2/memory_layout.inc` referenced by [Step 05](05-c-codegen-tutorial.md#5-emit-the-tables-and-shared-api). The generator owns the two tables between the macros and exports. `COUNT` divides the byte size of the whole array by the byte size of one row: if a table occupies `48` bytes and one row occupies `24`, it has `2` rows. Use it only with actual arrays, not pointers. Keep this calculation in the macro because it must be a compile-time constant for the static table initializer. [`offsetof`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.17) measures a member relative to its enclosing type. `_Alignof` is C11; these Windows fixture builds use `/std:c11`.
+Here is the full expected `build/v2/memory_layout.inc` from the generator. The templates supply the prefix and suffix; the generator inserts the two tables. `COUNT` divides the array's byte size by one row's byte size, so use it only on arrays, not pointers. [`offsetof`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.17) measures a member relative to its enclosing type. `_Alignof` is C11, so these fixtures use `/std:c11`; a C99-only port can supply type alignment through its platform boundary (for example, `__alignof` on MSVC).
 
 ```c file:codegen-lab/build/v2/memory_layout.inc
 #include "engine_api.h"
 #include "memory.h"
 #include <stddef.h>
 
-#define COUNT(source_layout) ((uint32_t)(sizeof(source_layout) / sizeof((source_layout)[0])))
+#define COUNT(array) ((uint32_t)(sizeof(array) / sizeof((array)[0])))
 /* Parameter names differ from member names so .name and .kind stay intact. */
 #define FIELD(storage_kind, T, member, C) \
     {.name = #member, .kind = storage_kind, .offset = offsetof(T, member), \
@@ -44,29 +46,71 @@ static const RegionLayout regions[] = {
     REGION("Player", region_Player, Player, fields_Player),
 };
 
+#include "layout_snapshot.inc"
+
 #ifndef ENGINE_LAYOUT_EXPORT
 #define ENGINE_LAYOUT_EXPORT __declspec(dllexport)
 #endif
 
-ENGINE_LAYOUT_EXPORT uint32_t __cdecl engine_api_version(void)
+#ifdef ENGINE_LIVE_LAYOUT
+static bool describe_live(const void *block, uint64_t size,
+                          RegionLayout *region, EngineLayout *layout, Error *err);
+#endif
+
+ENGINE_LAYOUT_EXPORT uint32_t ENGINE_CALL engine_api_version(void)
 {
     return ENGINE_API_VERSION;
 }
 
-ENGINE_LAYOUT_EXPORT int __cdecl engine_describe_layout(
-    const void *block, EngineLayout *out)
+ENGINE_LAYOUT_EXPORT size_t ENGINE_CALL engine_get_layout_size(void)
 {
-    (void)block; /* This export describes only the fixed standalone fixture. */
-    if (!out) {
+    size_t bytes = 0;
+    if (!pack_layout(regions, COUNT(regions), NULL, NULL, &bytes)) {
         return 0;
     }
-    *out = (EngineLayout){
+    return bytes;
+}
+
+ENGINE_LAYOUT_EXPORT bool ENGINE_CALL engine_get_layout(
+    const void *block, uint64_t block_size, Arena *arena, EngineLayout *out, Error *err)
+{
+    if (!err) {
+        return false;
+    }
+    if (!arena || !out || !arena->base || arena->used != 0) {
+        return layout_error(err, "expected a fresh layout arena and output");
+    }
+    const uintptr_t base = (uintptr_t)arena->base;
+    if (base % _Alignof(RegionLayout) || base % _Alignof(FieldLayout)) {
+        return layout_error(err, "misaligned layout arena base");
+    }
+    EngineLayout layout = {
         .block_size = sizeof(EngineMemory),
         .block_alignment = _Alignof(EngineMemory),
         .region_count = COUNT(regions),
         .regions = regions,
     };
-    return 1;
+#ifdef ENGINE_LIVE_LAYOUT
+    RegionLayout live_region = {0};
+#endif
+    if (block || block_size) {
+#ifdef ENGINE_LIVE_LAYOUT
+        if (!describe_live(block, block_size, &live_region, &layout, err)) {
+            return false;
+        }
+        layout.regions = &live_region;
+#else
+        return layout_error(err, "this fixture only describes a fixed layout");
+#endif
+    }
+    size_t bytes = 0;
+    if (!pack_layout(layout.regions, layout.region_count, arena, &layout.regions, &bytes)) {
+        return layout_error(err, "layout arena too small");
+    }
+    /* Publish only after every row and name has been copied. */
+    arena->used = bytes;
+    *out = layout;
+    return true;
 }
 
 #undef ENGINE_LAYOUT_EXPORT
@@ -75,87 +119,334 @@ ENGINE_LAYOUT_EXPORT int __cdecl engine_describe_layout(
 #undef COUNT
 ```
 
-## 4. Load just one DLL
+Create `codegen-lab/layout_snapshot.inc` beside `generate_memory.c`. A single packer measures and writes in the same order, so the two passes agree on padding. Both start at offset zero; the fill requires a base aligned for both row types. `malloc` supplies suitable alignment for these ordinary C struct types ([C99 §7.20.3](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)).
 
-In `codegen-lab/engine.c`, start with `#include "memory_layout.inc"`. Build v1 from the **x64 Native Tools Command Prompt**, working in `codegen-lab`. [`/LD`](https://learn.microsoft.com/en-us/cpp/build/reference/md-mt-ld-use-run-time-library) builds a DLL; the `memory_layout.inc` include resolves through `/Ibuild\v1`. Don't place a generated copy next to `engine.c` where it would shadow this version.
+Count row bytes, padding, and names **including their terminators**. V1 stores `Player` and `hp`: `7 + 3 = 10` name bytes, on top of the rows and any padding. V2 adds a field row and five name bytes for `ammo`. `sizeof(EngineLayout)` counts none of those pointees. The root layout and `Error` are caller outputs, not part of the arena. The live fixture changes only numeric placement, not the names or row counts, so the size query doesn't need the state block.
 
-```cmd
-cl /nologo /W4 /TC /std:c11 /LD /Ibuild\v1 engine.c /Fobuild\v1\engine.obj /Febuild\v1\engine_v1.dll
+```c file:codegen-lab/layout_snapshot.inc
+#include <stdio.h>
+#include <string.h>
+
+static bool layout_error(Error *err, const char *message)
+{
+    SET_ERROR(err, "%s", message);
+    return false;
+}
+
+/* A null arena measures offsets without forming backing-store pointers. */
+static bool snapshot_slice(Arena *arena, size_t *used, size_t count,
+                           size_t stride, size_t alignment, void **slice)
+{
+    if (count > SIZE_MAX / stride) {
+        return false;
+    }
+    const size_t bytes = count * stride;
+    const size_t remainder = *used % alignment;
+    const size_t padding = remainder ? alignment - remainder : 0;
+    const size_t limit = arena ? arena->capacity : SIZE_MAX;
+    const size_t remaining = limit - *used; /* Prior slices fit the same limit. */
+    if (padding > remaining || bytes > remaining - padding) {
+        return false;
+    }
+    const size_t start = *used + padding;
+    *slice = arena ? arena->base + start : NULL;
+    *used = start + bytes;
+    return true;
+}
+
+static bool snapshot_name(Arena *arena, size_t *used, const char *name,
+                          const char **copy)
+{
+    const size_t bytes = strlen(name) + 1;
+    void *slice = NULL;
+    if (!snapshot_slice(arena, used, bytes, 1, 1, &slice)) {
+        return false;
+    }
+    if (arena) {
+        *copy = (const char *)memcpy(slice, name, bytes);
+    }
+    return true;
+}
+
+static bool pack_layout(const RegionLayout *source, uint32_t count,
+                        Arena *arena, const RegionLayout **rows, size_t *bytes)
+{
+    size_t used = 0;
+    void *slice = NULL;
+    if (!snapshot_slice(arena, &used, count, sizeof(RegionLayout),
+                        _Alignof(RegionLayout), &slice)) {
+        return false;
+    }
+    RegionLayout *regions_copy = slice;
+    for (uint32_t i = 0; i < count; ++i) {
+        const RegionLayout *region = &source[i];
+        if (!snapshot_slice(arena, &used, region->field_count, sizeof(FieldLayout),
+                            _Alignof(FieldLayout), &slice)) {
+            return false;
+        }
+        FieldLayout *fields_copy = slice;
+        const char *region_name = NULL;
+        if (!snapshot_name(arena, &used, region->name, &region_name)) {
+            return false;
+        }
+        if (arena) {
+            regions_copy[i] = *region;
+            regions_copy[i].name = region_name;
+            regions_copy[i].fields = region->field_count ? fields_copy : NULL;
+        }
+        for (uint32_t j = 0; j < region->field_count; ++j) {
+            const FieldLayout *field = &region->fields[j];
+            const char *field_name = NULL;
+            if (!snapshot_name(arena, &used, field->name, &field_name)) {
+                return false;
+            }
+            if (arena) {
+                fields_copy[j] = *field;
+                fields_copy[j].name = field_name;
+            }
+        }
+    }
+    if (arena) {
+        *rows = regions_copy;
+    }
+    *bytes = used;
+    return true;
+}
 ```
 
-For local tests, set the fixture directory in a `.runsettings` file next to your test solution. Use the **absolute** path of your `codegen-lab/build` directory, then select the file under **Test → Configure Run Settings**. [Visual Studio run settings](https://learn.microsoft.com/en-us/visualstudio/test/configure-unit-tests-by-using-a-dot-runsettings-file) documents test environment variables. Alternatively, set the same variable in the shell before running the Google Test executable with `--gtest_filter=DllMigration.*`.
+The packer reads trusted private tables. It uses a temporary cursor so `arena->used` and `*out` don't change on failure, though unused scratch bytes may be overwritten. Don't overlap the arena buffer with the state block or the output structs. Compile and run [the Step 05 generated-table test](05-c-codegen-tutorial.md#7.%20Compile%20the%20generated%20tables%20and%20read%20them%20back) before introducing the loader.
+
+## 4. Load just one DLL
+
+Create `codegen-lab/engine.c` containing `#include "memory_layout.inc"`. Generate `build/v1` as in §2, but **don't prebuild the snapshot DLL**. The test starts `cl /LD` itself, waits for exit code zero, then loads the resulting DLL. `/Ibuild\v1` selects the generated fixture; don't put a stale copy of `memory_layout.inc` next to `engine.c`. The DLL and object land in the scratch lab, not the checkout.
+
+From the **x64 Native Tools Command Prompt**, set the absolute lab path and run the test executable (replace both paths):
+
+```cmd
+set "ENGINE_CODEGEN_DIR=C:\labs\codegen-lab"
+"C:\path\to\memory_test.exe" --gtest_filter=DllMigration.LoadsOneLayout
+```
+
+That shell supplies `cl`, `INCLUDE`, and `LIB` to the child process. If you prefer Test Explorer, launch Visual Studio from the same developer environment and select this file under **Test → Configure Run Settings** ([Microsoft run settings](https://learn.microsoft.com/en-us/visualstudio/test/configure-unit-tests-by-using-a-dot-runsettings-file)). The runsettings file supplies the lab path, not the compiler environment.
 
 ```xml file:memorymigration/engine-fixtures.runsettings
 <RunSettings>
   <RunConfiguration>
     <EnvironmentVariables>
-      <ENGINE_FIXTURE_DIR>C:\labs\codegen-lab\build</ENGINE_FIXTURE_DIR>
+      <ENGINE_CODEGEN_DIR>C:\labs\codegen-lab</ENGINE_CODEGEN_DIR>
     </EnvironmentVariables>
   </RunConfiguration>
 </RunSettings>
 ```
 
-Create `memorymigration/memory_test/dll_test.cpp` in `memory_tests`. Keep `pch.h` first. [`LoadLibraryW`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryw) takes the full fixture path; [`GetProcAddress`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) resolves an exported name. Run assertions inside a helper so the test always reaches `FreeLibrary` for a module it loaded.
+Create `memorymigration/memory_test/dll_test.cpp` in `memory_tests`. Keep `pch.h` first. Reuse Step 05's `layout_capture.h`. [`LoadLibraryW`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryw) loads the fixture and [`GetProcAddress`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-getprocaddress) resolves its exports. Check ABI version before using the new signatures. The compile helper uses [`CreateProcessW`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessw) to run [`cl /LD`](https://learn.microsoft.com/en-us/cpp/build/reference/md-mt-ld-use-run-time-library) with the scratch lab as the working directory and the developer environment inherited from the test runner.
 
 ```c file:memorymigration/memory_test/dll_test.cpp
 #include "pch.h"
 #include "memory.h"
+#include "layout_capture.h"
 #include <windows.h>
 #include <wchar.h>
+
+typedef uint32_t (ENGINE_CALL *VersionFn)(void);
+
+static bool GetLabDirectory(wchar_t *dir, DWORD capacity)
+{
+    const DWORD n = GetEnvironmentVariableW(L"ENGINE_CODEGEN_DIR", dir, capacity);
+    return n != 0 && n < capacity;
+}
+
+/* stem is a test-owned literal, not an arbitrary command-line argument. */
+static bool BuildSnapshotDll(const wchar_t *stem, Error *err)
+{
+    wchar_t dir[1024], command[512];
+    if (!GetLabDirectory(dir, 1024)) {
+        SET_ERROR(err, "%s", "set ENGINE_CODEGEN_DIR to the absolute lab path");
+        return false;
+    }
+    int written = swprintf(command, 512,
+        L"cl.exe /nologo /W4 /TC /std:c11 /LD /I. /I..\\arena-lab /Ibuild\\v1 "
+        L"engine.c /Fobuild\\v1\\%ls.obj /Febuild\\v1\\%ls.dll", stem, stem);
+    if (written < 0 || written >= 512) {
+        SET_ERROR(err, "%s", "fixture build command too long");
+        return false;
+    }
+    STARTUPINFOW startup = {0};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process = {0};
+    if (!CreateProcessW(NULL, command, NULL, NULL, FALSE, 0, NULL, dir,
+                        &startup, &process)) {
+        SET_ERROR(err, "could not start cl.exe (Win32 %lu)", GetLastError());
+        return false;
+    }
+    const DWORD wait = WaitForSingleObject(process.hProcess, INFINITE);
+    DWORD exit_code = 0;
+    const BOOL got_status = GetExitCodeProcess(process.hProcess, &exit_code);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    if (wait != WAIT_OBJECT_0 || !got_status) {
+        SET_ERROR(err, "%s", "could not collect cl.exe exit status");
+        return false;
+    }
+    if (exit_code != 0) {
+        SET_ERROR(err, "cl.exe failed with exit code %lu", exit_code);
+        return false;
+    }
+    return true; /* Never load a leftover DLL after a failed build. */
+}
 
 static HMODULE LoadFixture(const wchar_t *relative)
 {
     wchar_t dir[1024], path[1200];
-    DWORD n = GetEnvironmentVariableW(L"ENGINE_FIXTURE_DIR", dir, 1024);
-    if (!n || n >= 1024) {
+    if (!GetLabDirectory(dir, 1024)) {
         return NULL;
     }
-    int written = swprintf(path, 1200, L"%ls\\%ls", dir, relative);
+    int written = swprintf(path, 1200, L"%ls\\build\\%ls", dir, relative);
     if (written < 0 || written >= 1200) {
         return NULL;
     }
     return LoadLibraryW(path);
 }
 
-typedef uint32_t (__cdecl *VersionFn)(void);
-typedef int (__cdecl *LayoutFn)(const void *, EngineLayout *);
-
-static void CheckOneDll(HMODULE dll)
+static bool CheckAbi(HMODULE dll, Error *err)
 {
     VersionFn version = (VersionFn)GetProcAddress(dll, "engine_api_version");
-    LayoutFn describe = (LayoutFn)GetProcAddress(dll, "engine_describe_layout");
-    ASSERT_TRUE(version != NULL && describe != NULL);
-    ASSERT_EQ(ENGINE_API_VERSION, version());
-    EngineLayout layout = {0};
-    ASSERT_TRUE(describe(NULL, &layout));
-    ASSERT_EQ(1u, layout.region_count);
-    ASSERT_EQ(1u, layout.regions[0].field_count);
-    EXPECT_STREQ("Player", layout.regions[0].name);
-    EXPECT_STREQ("hp", layout.regions[0].fields[0].name);
-    EXPECT_EQ(STORAGE_I32, layout.regions[0].fields[0].kind);
+    if (!version || version() != ENGINE_API_VERSION) {
+        SET_ERROR(err, "%s", "missing or incompatible engine ABI");
+        return false;
+    }
+    return true;
+}
+
+static bool CaptureFromDll(HMODULE dll, const void *block, uint64_t block_size,
+                           Arena *arena, EngineLayout *layout, Error *err)
+{
+    if (!CheckAbi(dll, err)) {
+        return false;
+    }
+    LayoutSizeFn measure = (LayoutSizeFn)GetProcAddress(dll, "engine_get_layout_size");
+    LayoutFn fill = (LayoutFn)GetProcAddress(dll, "engine_get_layout");
+    if (!measure || !fill) {
+        SET_ERROR(err, "%s", "missing layout export");
+        return false;
+    }
+    return CaptureLayout(measure, fill, block, block_size, arena, layout, err);
+}
+
+static bool InSnapshot(const Arena *arena, const void *ptr, size_t bytes)
+{
+    const uintptr_t base = (uintptr_t)arena->base;
+    const uintptr_t addr = (uintptr_t)ptr;
+    if (arena->used > arena->capacity || addr < base || addr - base > arena->used) {
+        return false;
+    }
+    return bytes <= arena->used - (size_t)(addr - base);
+}
+
+static bool OwnsV1Layout(const Arena *arena, const EngineLayout *layout)
+{
+    if (layout->region_count != 1 || !InSnapshot(arena, layout->regions, sizeof(RegionLayout))) {
+        return false;
+    }
+    const RegionLayout *region = layout->regions;
+    return region->field_count == 1 &&
+           InSnapshot(arena, region->name, sizeof("Player")) &&
+           InSnapshot(arena, region->fields, sizeof(FieldLayout)) &&
+           InSnapshot(arena, region->fields[0].name, sizeof("hp")) &&
+           region->name[sizeof("Player") - 1] == '\0' &&
+           region->fields[0].name[sizeof("hp") - 1] == '\0';
+}
+
+static void CheckOneLayout(const EngineLayout *layout)
+{
+    ASSERT_EQ(1u, layout->region_count);
+    ASSERT_EQ(1u, layout->regions[0].field_count);
+    EXPECT_STREQ("Player", layout->regions[0].name);
+    EXPECT_STREQ("hp", layout->regions[0].fields[0].name);
+    EXPECT_EQ(STORAGE_I32, layout->regions[0].fields[0].kind);
 }
 
 TEST(DllMigration, LoadsOneLayout)
 {
-    HMODULE dll = LoadFixture(L"v1\\engine_v1.dll");
-    ASSERT_TRUE(dll != NULL);
-    CheckOneDll(dll);
-    FreeLibrary(dll);
+    Error err = {0};
+    ASSERT_TRUE(BuildSnapshotDll(L"engine_snapshot", &err)) << err.message;
+    HMODULE dll = LoadFixture(L"v1\\engine_snapshot.dll");
+    ASSERT_TRUE(dll != NULL) << "LoadLibraryW failed: " << GetLastError();
+    Arena arena = {0};
+    EngineLayout layout = {0};
+    const bool captured = CaptureFromDll(dll, NULL, 0, &arena, &layout, &err);
+    /* Reject shallow copies before testing anything after unload. */
+    const bool owned = captured && OwnsV1Layout(&arena, &layout);
+    const BOOL unloaded = FreeLibrary(dll);
+    EXPECT_TRUE(unloaded);
+    if (captured) {
+        EXPECT_TRUE(owned);
+        EXPECT_EQ(arena.capacity, arena.used);
+    } else {
+        ADD_FAILURE() << err.message;
+    }
+    if (owned && unloaded) {
+        CheckOneLayout(&layout); /* Both names must survive FreeLibrary. */
+    }
+    free(arena.base);
 }
 ```
 
 > [!failure] Red
-> For the first run, keep the `LoadFixture` signature but replace its body with `(void)relative; return NULL;`. Run `DllMigration.LoadsOneLayout`: it fails at the module assertion, before any export is called.
+> For the first run, replace the body of `CaptureFromDll` with a stub that casts its inputs except `err` to `void`, sets `SET_ERROR(err, "%s", "capture not wired")`, and returns `false`. `DllMigration.LoadsOneLayout` reports that message. It does not read an invalid descriptor.
 
 > [!success] Green
-> Restore the real `LoadFixture` body above and rerun. If you want to separate the next two checks, first run with only the version lookup and version assertion in `CheckOneDll`; then add the layout lookup and descriptor assertions. Expect one pass. If loading fails, first check the absolute fixture directory, the DLL's location, and x64 on both sides. If an export fails, inspect `dumpbin /exports build\v1\engine_v1.dll`. Don't use a layout table after unloading: the output struct belongs to the test, but its table and string pointers point into the DLL.
+> Restore `CaptureFromDll` and rerun. Expect `cl` to create `build\v1\engine_snapshot.dll`, then one Google Test pass, including both name comparisons after `FreeLibrary`. Delete that DLL and rerun: the test should recreate it. If `cl.exe` can't start, run from the x64 Native Tools Command Prompt. If an export is missing, run `dumpbin /exports build\v1\engine_snapshot.dll` from the lab and regenerate from the updated template.
+
+**Try a shallow copy.** Temporarily replace the packing and publish tail of `engine_get_layout` in `templates/memory_layout_suffix.inc` with `*out = layout; return true;`. Regenerate V1 and rerun `LoadsOneLayout`. Expect the ownership check to fail instead of reading stale pointers after unload. Restore the template and regenerate V1 before continuing.
+
+Append this test to `dll_test.cpp`. Pass one byte less than the queried size, then check that the error is still readable after the DLL is unloaded. Use a helper so a fatal assertion during the setup still returns control to the caller that unloads the DLL.
+
+```c file:memorymigration/memory_test/dll_test.cpp
+// ... (keep DllMigration.LoadsOneLayout above this test)
+
+static void CheckShortArena(HMODULE dll, Error *err)
+{
+    ASSERT_TRUE(CheckAbi(dll, err)) << err->message;
+    LayoutSizeFn measure = (LayoutSizeFn)GetProcAddress(dll, "engine_get_layout_size");
+    LayoutFn fill = (LayoutFn)GetProcAddress(dll, "engine_get_layout");
+    ASSERT_TRUE(measure && fill);
+    const size_t bytes = measure();
+    ASSERT_GT(bytes, 1u);
+    Arena arena = {0};
+    arena.base = (unsigned char *)malloc(bytes);
+    ASSERT_TRUE(arena.base != NULL);
+    arena.capacity = bytes - 1;
+    EngineLayout layout = {0};
+    layout.block_size = 123; /* Sentinel: failure must not publish a layout. */
+    EXPECT_FALSE(fill(NULL, 0, &arena, &layout, err));
+    EXPECT_EQ(0u, arena.used);
+    EXPECT_EQ(123u, layout.block_size);
+    EXPECT_EQ(nullptr, layout.regions);
+    free(arena.base);
+}
+
+TEST(DllMigration, RejectsShortLayoutArena)
+{
+    Error err = {0};
+    ASSERT_TRUE(BuildSnapshotDll(L"engine_short", &err)) << err.message;
+    HMODULE dll = LoadFixture(L"v1\\engine_short.dll");
+    ASSERT_TRUE(dll != NULL);
+    CheckShortArena(dll, &err);
+    EXPECT_TRUE(FreeLibrary(dll));
+    EXPECT_STREQ("layout arena too small", err.message);
+}
+```
+
+Run `DllMigration.RejectsShortLayoutArena`; expect one pass. If the short fill succeeds, check that you counted the final name's NUL byte and used the same packer for both calls.
 
 ## 5. Give each DLL its own live block
 
-Append the following to `codegen-lab/engine.c` below the generated include. This is the Step 02a pattern with a one-region private index at byte zero. A larger `engine` array in v2 moves the region; the generated `fields_Player` table still measures fields relative to `Player`. The host will ask for the required size, not cast the block. `engine_init` creates ordinary defaults for this fixture; the source build uses a known HP value so the test can observe migration.
+In `codegen-lab/engine.c`, replace the one-line fixture with this file. `ENGINE_LIVE_LAYOUT` enables the private live-placement hook. V2's larger `engine` array moves `Player` in the block. The table still measures each field relative to `Player`. The host asks for state size separately and never casts the block to `FixtureState`.
 
 ```c file:codegen-lab/engine.c
-#include "memory_layout.inc"  // Keep the existing include.
+#define ENGINE_LIVE_LAYOUT
+#include "memory_layout.inc"
 
 #ifdef PLAYER_HAS_AMMO
 #define ENGINE_WORDS 2
@@ -170,15 +461,18 @@ typedef struct {
     Player player;
 } FixtureState;
 
-__declspec(dllexport) uint64_t __cdecl engine_state_size(void)
+__declspec(dllexport) uint64_t ENGINE_CALL engine_state_size(void)
 {
     return sizeof(FixtureState);
 }
 
-__declspec(dllexport) int __cdecl engine_init(void *block, uint64_t size)
+__declspec(dllexport) bool ENGINE_CALL engine_init(void *block, uint64_t size, Error *err)
 {
+    if (!err) {
+        return false;
+    }
     if (!block || size < sizeof(FixtureState)) {
-        return 0;
+        return layout_error(err, "state block too small");
     }
     FixtureState *state = block;
     *state = (FixtureState){0};
@@ -188,34 +482,34 @@ __declspec(dllexport) int __cdecl engine_init(void *block, uint64_t size)
 #else
     state->player.hp = 37;
 #endif
-    return 1;
+    return true;
 }
 
-__declspec(dllexport) int __cdecl engine_describe_live(
-    const void *block, uint64_t size, RegionLayout *region, EngineLayout *out)
+static bool describe_live(const void *block, uint64_t size, RegionLayout *region,
+                          EngineLayout *layout, Error *err)
 {
     if (!block || size < sizeof(FixtureState)) {
-        return 0;
+        return layout_error(err, "invalid live state block");
     }
     const FixtureState *state = block;
+    const size_t offset = state->index.player_offset;
+    if (offset < sizeof(FixtureIndex) || offset > sizeof(FixtureState) - sizeof(Player)) {
+        return layout_error(err, "Player offset outside live state");
+    }
     *region = regions[0];
-    /* The generated field table stays; replace the aggregate's placement. */
-    region->offset = state->index.player_offset;
-    *out = (EngineLayout){
-        .block_size = sizeof(FixtureState),
-        .block_alignment = _Alignof(FixtureState),
-        .region_count = 1,
-        .regions = region,
-    };
-    return 1;
+    /* Keep the generated fields; get the region placement from the instance. */
+    region->offset = offset;
+    layout->block_size = sizeof(FixtureState);
+    layout->block_alignment = _Alignof(FixtureState);
+    return true;
 }
 
-__declspec(dllexport) void __cdecl engine_read_values(
+__declspec(dllexport) void ENGINE_CALL engine_read_values(
     const void *block, int32_t *hp, int32_t *ammo)
 {
+    const FixtureState *state = block;
     const unsigned char *bytes = block;
-    const FixtureIndex *index = block;
-    const Player *player = (const Player *)(bytes + index->player_offset);
+    const Player *player = (const Player *)(bytes + state->index.player_offset);
     *hp = (int32_t)player->hp;
 #ifdef PLAYER_HAS_AMMO
     *ammo = player->ammo;
@@ -225,91 +519,111 @@ __declspec(dllexport) void __cdecl engine_read_values(
 }
 ```
 
-Create `schemas/player-bad.mem` in `codegen-lab`: use v2's schema with `u32 hp` instead of `i32 hp`. In the same prompt, regenerate that fixture and build all three DLLs. Stop on the first failed command; don't run against stale artifacts. Close active fixture users before rebuilding DLLs.
+Create `codegen-lab/schemas/player-bad.mem` by copying V2's schema and changing `i32 hp` to `u32 hp`. In `codegen-lab`, generate that fixture and build all three DLLs. Stop on the first failed command so you don't test a stale module.
 
 ```cmd
 mkdir build\bad
 build\generate_memory.exe schemas\player-bad.mem build\bad
-cl /nologo /W4 /TC /std:c11 /LD /Ibuild\v1 engine.c /Fobuild\v1\engine.obj /Febuild\v1\engine_v1.dll
-cl /nologo /W4 /TC /std:c11 /LD /DPLAYER_HAS_AMMO /Ibuild\v2 engine.c /Fobuild\v2\engine.obj /Febuild\v2\engine_v2.dll
-cl /nologo /W4 /TC /std:c11 /LD /DPLAYER_HAS_AMMO /Ibuild\bad engine.c /Fobuild\bad\engine.obj /Febuild\bad\engine_bad.dll
+cl /nologo /W4 /TC /std:c11 /LD /I. /I..\arena-lab /Ibuild\v1 engine.c /Fobuild\v1\engine.obj /Febuild\v1\engine_v1.dll
+cl /nologo /W4 /TC /std:c11 /LD /DPLAYER_HAS_AMMO /I. /I..\arena-lab /Ibuild\v2 engine.c /Fobuild\v2\engine.obj /Febuild\v2\engine_v2.dll
+cl /nologo /W4 /TC /std:c11 /LD /DPLAYER_HAS_AMMO /I. /I..\arena-lab /Ibuild\bad engine.c /Fobuild\bad\engine.obj /Febuild\bad\engine_bad.dll
 ```
 
 ## 6. Diff the descriptions into a copy plan
 
-First append just `DllMigration.MigratesMatchingHp` from the bottom of the snippet to `dll_test.cpp`. Give it a compiling stub, `static void RunMigration(const wchar_t *path, bool should_copy) { (void)path; (void)should_copy; ADD_FAILURE() << "migration not wired"; }`, above that case.
+Append `DllMigration.MigratesMatchingHp` from the bottom of the next snippet to `dll_test.cpp`. Above it add a compiling stub: `static void RunMigration(const wchar_t *path, bool should_copy, bool unload_first) { (void)path; (void)should_copy; (void)unload_first; ADD_FAILURE() << "migration not wired"; }`.
 
 > [!failure] Red
-> The integration test reports that message; the one-DLL test still passes.
+> `MigratesMatchingHp` reports `migration not wired`; the fixed snapshot and short-arena tests still pass.
 
-**First green:** Replace the stub with the helpers below, but don't add the rejection test yet. In `CheckMigration`, initially require `ASSERT_TRUE(planned)`, `ASSERT_EQ(1u, count)`, and `ASSERT_TRUE(copy_field(&source->block, &destination->block, op))` instead of the `should_copy` assertion and its `if/else`. This build only handles the compatible migration. Run `MigratesMatchingHp` before adding failure handling. The host supplies separate committed pages using [`VirtualAlloc`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc); this fixture uses only ordinary x64 struct alignment. The test never includes `FixtureState` or `FixtureIndex`. On a failed plan it performs no copy, and the source engine's read export still works. Validate sizes against the actual allocations before applying even a successful plan.
+Replace the stub with the helpers below. Add the other two cases after `MigratesMatchingHp` passes. [`VirtualAlloc`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc) backs the state blocks; `CaptureLayout` allocates separate metadata arenas. Unloading code does **not** free the host's state block or either arena.
 
 ```c file:memorymigration/memory_test/dll_test.cpp
-// ... (your existing DllMigration.LoadsOneLayout test; replace the RunMigration stub and keep only one copy of each test)
+// ... (keep the fixed-layout and short-arena tests; replace the RunMigration stub)
 
-typedef uint64_t (__cdecl *SizeFn)(void);
-typedef int (__cdecl *InitFn)(void *, uint64_t);
-typedef int (__cdecl *LiveFn)(const void *, uint64_t, RegionLayout *, EngineLayout *);
-typedef void (__cdecl *ReadFn)(const void *, int32_t *, int32_t *);
+typedef uint64_t (ENGINE_CALL *StateSizeFn)(void);
+typedef bool (ENGINE_CALL *InitFn)(void *, uint64_t, Error *);
+typedef void (ENGINE_CALL *ReadFn)(const void *, int32_t *, int32_t *);
 
 typedef struct {
     HMODULE dll;
     MemoryBlock block;
-    LiveFn describe;
+    Arena layout_arena;
+    EngineLayout layout;
     ReadFn read;
 } Instance;
 
-static bool OpenInstance(const wchar_t *path, Instance *out)
+static bool OpenInstance(const wchar_t *path, Instance *out, Error *err)
 {
     out->dll = LoadFixture(path);
     if (!out->dll) {
+        SET_ERROR(err, "could not load fixture (Win32 %lu)", GetLastError());
         return false;
     }
-    VersionFn version = (VersionFn)GetProcAddress(out->dll, "engine_api_version");
-    if (!version || version() != ENGINE_API_VERSION) {
+    if (!CheckAbi(out->dll, err)) {
         return false;
     }
-    SizeFn size = (SizeFn)GetProcAddress(out->dll, "engine_state_size");
+    StateSizeFn size = (StateSizeFn)GetProcAddress(out->dll, "engine_state_size");
     InitFn init = (InitFn)GetProcAddress(out->dll, "engine_init");
-    out->describe = (LiveFn)GetProcAddress(out->dll, "engine_describe_live");
     out->read = (ReadFn)GetProcAddress(out->dll, "engine_read_values");
-    if (!size || !init || !out->describe || !out->read) {
+    if (!size || !init || !out->read) {
+        SET_ERROR(err, "%s", "missing state export");
         return false;
     }
-    uint64_t bytes = size();
+    const uint64_t bytes = size();
     if (!bytes || bytes > SIZE_MAX) {
+        SET_ERROR(err, "%s", "invalid state size");
         return false;
     }
     out->block.capacity = (size_t)bytes;
     out->block.base = (unsigned char *)VirtualAlloc(NULL, out->block.capacity,
                                       MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
-    return out->block.base && init(out->block.base, out->block.capacity);
+    if (!out->block.base) {
+        SET_ERROR(err, "%s", "could not allocate state block");
+        return false;
+    }
+    if (!init(out->block.base, out->block.capacity, err)) {
+        return false;
+    }
+    return CaptureFromDll(out->dll, out->block.base, out->block.capacity,
+                          &out->layout_arena, &out->layout, err);
+}
+
+static bool UnloadCode(Instance *instance)
+{
+    if (instance->dll && !FreeLibrary(instance->dll)) {
+        return false;
+    }
+    instance->dll = NULL;
+    instance->read = NULL; /* Never dispatch through an unloaded export. */
+    return true;
 }
 
 static void CloseInstance(Instance *instance)
 {
+    EXPECT_TRUE(UnloadCode(instance));
+    free(instance->layout_arena.base);
     if (instance->block.base) {
         VirtualFree(instance->block.base, 0, MEM_RELEASE);
     }
-    if (instance->dll) {
-        FreeLibrary(instance->dll);
-    }
 }
 
-static void CheckMigration(const Instance *source, const Instance *destination,
-                           bool should_copy)
+static void CheckMigration(Instance *source, const Instance *destination,
+                           bool should_copy, bool unload_first)
 {
-    RegionLayout source_region = {0}, destination_region = {0};
-    EngineLayout source_layout = {0}, destination_layout = {0};
-    ASSERT_TRUE(source->describe(source->block.base, source->block.capacity, &source_region, &source_layout));
-    ASSERT_TRUE(destination->describe(destination->block.base, destination->block.capacity,
-                                    &destination_region, &destination_layout));
-    ASSERT_LE(source_layout.block_size, source->block.capacity);
-    ASSERT_LE(destination_layout.block_size, destination->block.capacity);
-    ASSERT_NE(source_region.offset, destination_region.offset);
+    if (unload_first) {
+        ASSERT_TRUE(OwnsV1Layout(&source->layout_arena, &source->layout));
+        ASSERT_TRUE(UnloadCode(source));
+    }
+    /* No DLL calls are needed to diff or copy; both inputs belong to the host. */
+    ASSERT_LE(source->layout.block_size, source->block.capacity);
+    ASSERT_LE(destination->layout.block_size, destination->block.capacity);
+    ASSERT_EQ(1u, source->layout.region_count);
+    ASSERT_EQ(1u, destination->layout.region_count);
+    ASSERT_NE(source->layout.regions[0].offset, destination->layout.regions[0].offset);
     CopyOp op = {0};
     size_t count = 0;
-    bool planned = build_copy_plan(&source_layout, &destination_layout, &op, 1, &count);
+    const bool planned = build_copy_plan(&source->layout, &destination->layout, &op, 1, &count);
     ASSERT_EQ(should_copy, planned);
     if (planned) {
         ASSERT_EQ(1u, count);
@@ -321,42 +635,52 @@ static void CheckMigration(const Instance *source, const Instance *destination,
     destination->read(destination->block.base, &hp, &ammo);
     EXPECT_EQ(should_copy ? 37 : 0, hp);
     EXPECT_EQ(12, ammo);
-    source->read(source->block.base, &hp, &ammo);
-    EXPECT_EQ(37, hp);
+    if (source->read) {
+        source->read(source->block.base, &hp, &ammo);
+        EXPECT_EQ(37, hp);
+    }
 }
 
-static void RunMigration(const wchar_t *path, bool should_copy)
+static void RunMigration(const wchar_t *path, bool should_copy, bool unload_first)
 {
     Instance source = {0}, destination = {0};
-    bool opened_source = OpenInstance(L"v1\\engine_v1.dll", &source);
-    bool opened_destination = OpenInstance(path, &destination);
-    EXPECT_TRUE(opened_source);
-    EXPECT_TRUE(opened_destination);
-    if (opened_source && opened_destination) {
-        CheckMigration(&source, &destination, should_copy);
+    Error source_err = {0}, destination_err = {0};
+    const bool opened_source = OpenInstance(L"v1\\engine_v1.dll", &source, &source_err);
+    const bool opened_destination = OpenInstance(path, &destination, &destination_err);
+    if (!opened_source) {
+        ADD_FAILURE() << source_err.message;
     }
-    /* CheckMigration has returned, so none of its borrowed tables are in use. */
+    if (!opened_destination) {
+        ADD_FAILURE() << destination_err.message;
+    }
+    if (opened_source && opened_destination) {
+        CheckMigration(&source, &destination, should_copy, unload_first);
+    }
     CloseInstance(&destination);
     CloseInstance(&source);
 }
 
 TEST(DllMigration, MigratesMatchingHp)
 {
-    RunMigration(L"v2\\engine_v2.dll", true);
+    RunMigration(L"v2\\engine_v2.dll", true, false);
+}
+
+TEST(DllMigration, PlansAfterSourceUnload)
+{
+    RunMigration(L"v2\\engine_v2.dll", true, true);
 }
 
 TEST(DllMigration, RejectsCandidateAndKeepsOldState)
 {
-    RunMigration(L"bad\\engine_bad.dll", false);
+    RunMigration(L"bad\\engine_bad.dll", false, false);
 }
 ```
 
-> [!failure] Next red
-> Append `RejectsCandidateAndKeepsOldState` from the snippet and run it. The compatible-only path fails at `ASSERT_TRUE(planned)`: the planner correctly rejected the mismatch, but the integration code doesn't handle rejection yet.
-
 > [!success] Green
-> Restore the shown `ASSERT_EQ(should_copy, planned)` and `if/else`. The failure path executes no copy and still reads the source engine. Build `memory_tests` and run `DllMigration` in Test Explorer. Expect three passes. If offsets don't differ, check `/DPLAYER_HAS_AMMO` and the live export: it must replace the generated aggregate offset. If the bad candidate is accepted, compare the two `hp` kinds and check that you loaded `engine_bad.dll`.
+> Build `memory_tests` and run `DllMigration.MigratesMatchingHp`. Expect `hp = 37` and `ammo = 12` through V2's read export. If the region offsets are equal, check `/DPLAYER_HAS_AMMO` and that the live hook replaces the aggregate offset.
 
-This proves an attempt can be rejected without losing the source state. A real host would discard only the candidate on failure, or replace its active `(DLL, block)` pair together on success. This test releases both instances at the end; it doesn't implement dispatch or a reload loop.
+Now run `PlansAfterSourceUnload`. It checks that planning and copying still work once the outgoing DLL is gone. Run `RejectsCandidateAndKeepsOldState` too. The incompatible `hp` kind must prevent the copy, and V1 must still report `hp = 37`. From the same developer shell as §4, run the test executable with `--gtest_filter=DllMigration.*`. Expect five passes, including the two cases that compile their own DLLs.
 
-Next: [07 · Array migration](07-array-migration-tutorial.md).
+**Keep rollback separate from snapshot lifetime.** The early-unload test proves that metadata and state bytes survive unloading. It can't keep dispatching to V1 if migration fails. For a transactional reload, keep V1 loaded while preparing and testing V2. On failure discard only V2; on success switch the active `(DLL, block)` pair, then unload V1. Release both metadata arenas when nothing uses their snapshots anymore.
+
+Next: [07 · Array migration](07-array-migration-tutorial.md). That extension may still need engine calls to resolve or allocate live array storage, even when metadata is already independent of the module. For a cross-platform comparison, read Microsoft’s [Using Run-Time Dynamic Linking](https://learn.microsoft.com/en-us/windows/win32/dlls/using-run-time-dynamic-linking) alongside POSIX [`dlopen`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/dlopen.html).

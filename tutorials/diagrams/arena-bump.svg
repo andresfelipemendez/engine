@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="386" viewBox="0 0 800 386" role="img" aria-labelledby="title desc">
+  <title id="title">An arena advances its cursor only when padding and payload fit</title>
+  <desc id="desc">Each cell is a byte labeled with its hex offset from base. The first three bytes are occupied. A request aligned to eight skips five bytes and uses offsets eight through fifteen. Capacity sixteen fits exactly and advances used to sixteen. Capacity fifteen lacks the last payload byte, so the allocator returns NULL and used remains three.</desc>
+  <defs>
+    <g id="grid" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="14" text-anchor="middle" fill="#15283F">
+      <path d="M72 0v36m46-36v36m46-36v36m46-36v36m46-36v36m46-36v36m46-36v36m46-36v36m46-36v36m46-36v36m46-36v36m46-36v36m46-36v36m46-36v36m46-36v36" stroke="#536B82"/>
+      <text y="23"><tspan x="49">0x00</tspan><tspan x="95">0x01</tspan><tspan x="141">0x02</tspan><tspan x="187">0x03</tspan><tspan x="233">0x04</tspan><tspan x="279">0x05</tspan><tspan x="325">0x06</tspan><tspan x="371">0x07</tspan><tspan x="417">0x08</tspan><tspan x="463">0x09</tspan><tspan x="509">0x0A</tspan><tspan x="555">0x0B</tspan><tspan x="601">0x0C</tspan><tspan x="647">0x0D</tspan><tspan x="693">0x0E</tspan><tspan x="739">0x0F</tspan></text>
+    </g>
+  </defs>
+  <rect width="800" height="386" rx="12" fill="#F5F9FF"/>
+  <path d="M26 42H774" stroke="#CDDAEA"/><path d="M26 42h34" stroke="#365CC7" stroke-width="2"/>
+  <g fill="#15283F" font-family="Inter, Segoe UI, system-ui, sans-serif">
+    <text x="26" y="30" font-size="20" font-weight="750">How an arena allocates</text>
+    <text x="774" y="30" text-anchor="end" font-size="14">Hex offsets from base · one cell = one byte</text>
+    <text x="26" y="65" font-size="16" font-weight="700">1 · Before the request: capacity = 16 bytes</text>
+    <text x="26" y="90" font-size="14">base (0x00)</text><text x="168" y="90" font-size="14">used = 3 · next free offset</text>
+    <path d="M26 94v12m-4-4 4 4 4-4 M164 94v12m-4-4 4 4 4-4" fill="none" stroke="#15283F" stroke-width="2"/>
+    <g stroke="#536B82">
+      <rect x="26" y="106" width="138" height="36" fill="#C9DEFF"/><rect x="164" y="106" width="598" height="36" fill="#FFFFFF"/>
+    </g>
+    <use href="#grid" y="106"/>
+    <text x="26" y="163" font-size="14">First allocation: 3 bytes</text><text x="180" y="163" font-size="14">Free: 13 bytes</text>
+
+    <text x="26" y="193" font-size="16" font-weight="700">2 · Request 8 bytes aligned to 8: fits exactly</text>
+    <text x="394" y="216" font-size="14">return base + 0x08</text><text x="766" y="216" text-anchor="end" font-size="14">used = 16 (0x10)</text>
+    <path d="M394 219v12m-4-4 4 4 4-4 M762 219v12m-4-4 4 4 4-4" fill="none" stroke="#15283F" stroke-width="2"/>
+    <g stroke="#536B82">
+      <rect x="26" y="231" width="138" height="36" fill="#C9DEFF"/><rect x="164" y="231" width="230" height="36" fill="#FCE0A4"/><rect x="394" y="231" width="368" height="36" fill="#B9EBDD"/>
+      <path d="M164 270v6h230v-6 M394 270v6h368v-6" fill="none"/>
+    </g>
+    <use href="#grid" y="231"/>
+    <text x="279" y="294" text-anchor="middle" font-size="14">Padding: 5 bytes</text><text x="578" y="294" text-anchor="middle" font-size="14">New allocation: 8 bytes</text>
+    <text x="26" y="319" font-size="16">3 (previous used) + 5 (padding) + 8 (requested bytes) = 16 (new used)</text>
+
+    <rect x="26" y="335" width="736" height="36" rx="6" fill="#FBDDE8"/>
+    <text x="40" y="358" font-size="16">With capacity 15, offset 0x0F is outside the arena: return NULL and leave used at 3.</text>
+  </g>
+</svg>

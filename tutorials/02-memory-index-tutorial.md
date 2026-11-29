@@ -219,7 +219,7 @@ Build and run `MemoryInit` and `MemoryIndex`: expect four passes. If the layout 
 
 ## Review: the index is not migration metadata
 
-The index says **where a region begins**. A separate generated field table says **where a field begins within that region**. If `Game` starts at byte 128 and its `hp` is at byte 4, the field is at byte 132 after validating both ranges. See [Step 05](05-c-codegen-tutorial.md#5-emit-the-tables-and-shared-api) for the field table.
+The index says **where a region begins**. A separate generated field table says **where a field begins within that region**. If `Game` starts at byte 128 and its `hp` is at byte 4, the field is at byte 132 after validating both ranges. See [Step 05](05-c-codegen-tutorial.md#5.%20Emit%20the%20tables%20and%20shared%20API) for the field table.
 
 Byte zero is a location contract, not a layout contract. The old DLL describes its own block and the new DLL describes its own block. The host matches regions by stable names, not by enum ordinal, and copies payload fields only. Copying the old index would overwrite the offsets computed by the new DLL.
 

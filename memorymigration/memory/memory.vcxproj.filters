@@ -21,9 +21,15 @@
     <ClInclude Include="engine_api.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="arena.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="memory.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="arena.c">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>

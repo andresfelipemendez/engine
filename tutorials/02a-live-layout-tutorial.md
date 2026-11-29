@@ -17,7 +17,7 @@ In the source, block byte `0x44` starts `hp`. In the destination, that same offs
 
 ## 1. Combine live placement with a field table
 
-In `memorymigration/memory/memory.h`, declare this function inside the C linkage guards. Its caller owns `region`, so the returned `EngineLayout.regions` can point to it without referring to a local variable that disappears on return. Keep `region` and the field table alive until planning finishes.
+In `memorymigration/memory/memory.h`, declare this function inside the C linkage guards. This is an **in-process fixture**, not the DLL ABI. Its caller owns `region` and the field rows in these tests, and their name literals stay loaded. Keep all of that storage alive until planning finishes. The goal here is to separate live placement from field offsets before adding the ownership contract.
 
 ```c file:memorymigration/memory/memory.h
 // ... (inside the C linkage guards, after build_copy_plan)
@@ -182,4 +182,4 @@ TEST(LiveLayout, FindsHpAfterGameMoves)
 > [!success] Green
 > Restore `.offset = game->offset` in `describe_game`. Rebuild and run `LiveLayout`: both tests pass. The host did not change at all; it already uses the offsets supplied by the engine.
 
-Next: [03 · Arena allocation](03-arena-tutorial.md). In [05 · Code generation](05-c-codegen-tutorial.md), the generator supplies the field table; live region placement still comes from this build's index.
+Next: [03 · Arena allocation](03-arena-tutorial.md). In [05 · Code generation](05-c-codegen-tutorial.md), the generator supplies the field table; live placement still comes from the index. At the [DLL boundary](06-dll-migration-tutorial.md), don't export this borrowing helper. Use its offset calculation internally, then use the size query and copy the complete description into the host's arena. If the fill returns `false`, read the caller's inline `Error.message` and don't use the layout.
