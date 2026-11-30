@@ -5,11 +5,13 @@
 >
 > 📏 **Align** allocations and keep the cursor unchanged when a request does not fit.
 
-After [the memory index](02-memory-index-tutorial.md), build an allocator that lends slices of one caller-owned block. Start with one byte. Add alignment only after an odd-size request demonstrates that the next address can be wrong. No Windows pages or console demo are needed.
+After [the memory index](02-memory-index-tutorial.md), use the same Google Test solution (`memorymigration/memorymigration.slnx`, **Debug | x64**). No Windows pages or console demo are needed.
+
+**Where this fits in migration.** The live-layout helper in Step 02a can borrow a table while its producer stays loaded. A DLL snapshot in Step 06 can't: the host must keep the copied tables and names after unload. An arena lets the host lend aligned slices of one buffer and reclaim them together. This lesson tests the slice-allocation rules; the DLL snapshot will use the same `Arena` descriptor, not the engine's state index.
 
 ## 1. Return one byte and advance the cursor
 
-Create `arena-lab` outside the repository. Add `arena-lab/arena.c` to `memory_tests` as an Existing Item, using C (`/TC`) and no precompiled header. Add the scratch directory to the project's include paths. In `arena-lab/arena.h` write:
+Use the checked-in `memorymigration/memory/arena.c` and `arena.h` if they're already part of `memory.lib`. The fences use scratch paths for a fresh exercise: in that case, create `arena-lab` outside the repository, add `arena-lab/arena.c` to `memory_tests` as an Existing Item (`/TC`, no precompiled header), and add the lab to its include paths. Don't compile a second copy alongside the library's arena. Later, Step 05 uses the header from `arena-lab`; if you're using the library implementation, copy just its header there when you reach that step. The header should have this shape:
 
 ```c file:arena-lab/arena.h
 #ifndef ARENA_H
@@ -227,6 +229,8 @@ Run the `Arena` group: expect four passes. If the last fit check fails, trace th
 ## Review
 
 The caller owns the backing allocation. Don't free individual slices or keep pointers after their backing block is released. A Windows host can later supply committed pages from [`VirtualAlloc`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc); none of the allocator logic needs to change. For C11 typed allocations use `_Alignof(Type)`; use `__alignof(Type)` for the MSVC-specific alternative.
+
+**Predict, then verify.** Make a temporary variation of `Arena.PadsTheNextSlice`: use `alignas(8) unsigned char bytes[17]`, start the arena at `bytes + 1` with capacity `16`, and expect the first three-byte allocation at `bytes + 1`. Before rerunning, predict the next pointer and `used`. The eight-byte request still returns `bytes + 8`, but now it takes only four padding bytes, so `used` is `15`, not `16`. Restore the original test and rerun the group.
 
 Next: [04 · Lexer](04-lexer-tutorial.md). Keep `arena.h` available for [Step 05](05-c-codegen-tutorial.md#5.%20Emit%20the%20tables%20and%20shared%20API). The DLL snapshot uses the same `base`, `capacity`, and `used` descriptor with an aligned, empty buffer owned by the host. The size query counts every row, alignment gap, and copied name. The fill works with a local cursor and publishes `used` only on success; on `false`, its separate `Error *` output explains the failure without borrowing any memory from the DLL.
 

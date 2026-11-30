@@ -7,6 +7,8 @@
 
 Finish [the copy planner](01a-copy-plan-tutorial.md), [live region placement](02a-live-layout-tutorial.md), [arena allocation](03-arena-tutorial.md), and [generated tables](05-c-codegen-tutorial.md). Use the x64 Native Tools Command Prompt and the `memory_tests` Google Test project as the Windows host. Work in `codegen-lab` for fixture builds. No reload loop yet.
 
+**Where this fits in migration.** Step 05 proved that generated field rows drive the same planner as hand-written ones, but both fixtures were linked into the test executable. With a real DLL, a borrowed name can disappear when the module unloads. First prove ownership across one unload. Then connect the two live placements from Step 02a to the planner, and verify the candidate's normal read path reports `hp = 37` and `ammo = 12`.
+
 ## 1. Give the host and DLL a small, stable API
 
 Use `engine_api.h` from Step 05 (`ENGINE_API_VERSION 2u`). The generated `memory.h` stays private to each build. The checked-in [`error.h`](../error.h) already has inline message storage; use the same `Error` on both sides.
@@ -398,7 +400,7 @@ TEST(DllMigration, LoadsOneLayout)
 > [!success] Green
 > Restore `CaptureFromDll` and rerun. Expect `cl` to create `build\v1\engine_snapshot.dll`, then one Google Test pass, including both name comparisons after `FreeLibrary`. Delete that DLL and rerun: the test should recreate it. If `cl.exe` can't start, run from the x64 Native Tools Command Prompt. If an export is missing, run `dumpbin /exports build\v1\engine_snapshot.dll` from the lab and regenerate from the updated template.
 
-**Try a shallow copy.** Temporarily replace the packing and publish tail of `engine_get_layout` in `templates/memory_layout_suffix.inc` with `*out = layout; return true;`. Regenerate V1 and rerun `LoadsOneLayout`. Expect the ownership check to fail instead of reading stale pointers after unload. Restore the template and regenerate V1 before continuing.
+**Predict, then verify a shallow copy.** If the top-level `EngineLayout` is copied but none of the rows or names are copied, which storage still belongs to the DLL? Predict which ownership check catches it before unload. Temporarily replace the packing and publish tail of `engine_get_layout` in `templates/memory_layout_suffix.inc` with `*out = layout; return true;`. Regenerate V1 and rerun `LoadsOneLayout`. Expect the ownership check to fail instead of reading stale pointers after unload. Restore the template and regenerate V1 before continuing.
 
 Append this test to `dll_test.cpp`. Pass one byte less than the queried size, then check that the error is still readable after the DLL is unloaded. Use a helper so a fatal assertion during the setup still returns control to the caller that unloads the DLL.
 
@@ -683,4 +685,4 @@ Now run `PlansAfterSourceUnload`. It checks that planning and copying still work
 
 **Keep rollback separate from snapshot lifetime.** The early-unload test proves that metadata and state bytes survive unloading. It can't keep dispatching to V1 if migration fails. For a transactional reload, keep V1 loaded while preparing and testing V2. On failure discard only V2; on success switch the active `(DLL, block)` pair, then unload V1. Release both metadata arenas when nothing uses their snapshots anymore.
 
-Next: [07 · Array migration](07-array-migration-tutorial.md). That extension may still need engine calls to resolve or allocate live array storage, even when metadata is already independent of the module. For a cross-platform comparison, read Microsoft’s [Using Run-Time Dynamic Linking](https://learn.microsoft.com/en-us/windows/win32/dlls/using-run-time-dynamic-linking) alongside POSIX [`dlopen`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/dlopen.html).
+Move on when all five DLL cases pass. That proves a one-shot attempt can migrate or reject safely under these fixture rules; it does not prove a live reload loop or array ownership. Next: [07 · Array migration](07-array-migration-tutorial.md). That extension may still need engine calls to resolve or allocate live array storage, even when metadata is already independent of the module. For a cross-platform comparison, read Microsoft’s [Using Run-Time Dynamic Linking](https://learn.microsoft.com/en-us/windows/win32/dlls/using-run-time-dynamic-linking) alongside POSIX [`dlopen`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/dlopen.html).

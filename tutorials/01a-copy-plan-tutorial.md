@@ -5,7 +5,9 @@
 >
 > 🔍 **Match** compatible fields and reject invalid layouts before copying.
 
-After [Step 01](01-first-memory-migration-test.md), keep `copy_field` as the executor. Now write the part that decides **which bytes are allowed to move**. The fixture knows both `Player` types; the planner never includes either declaration. No DLLs, generated files, or Windows pages yet.
+Run the [Step 01 scalar tests](01-first-memory-migration-test.md) first. Use the same `memorymigration/memorymigration.slnx` and **Debug | x64**. No DLLs, generated files, or Windows pages yet.
+
+**Where this fits in migration.** In Step 01 the test picked the correct offsets by naming both private `Player` types. The runtime host can't do that: it has to accept descriptions from builds it wasn't compiled against. Keep `copy_field` as the executor and write the part that decides **which bytes are allowed to move**. Here the caller supplies hand-written rows. Step 06 will supply arena-owned snapshots to the same planner.
 
 ## 1. Describe the layouts
 
@@ -481,8 +483,8 @@ bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination
 
 Rebuild and run the `CopyPlan` group. Expect five passes. If the last test produces two operations with swapped destination offsets, check the region-name comparison before looking at the field loop. If `MovesOnlyHp` fails, check that a destination-only field still gets no operation.
 
-**Next test to drive:** Add a fixture with two destination regions both named `Player`, at different valid offsets. Pass room for **two** operations so the limit cannot reject it first. Expect `false` and zero published operations. Temporarily disable the region-name uniqueness check and rerun just that case: it should fail because `Player.hp` can now match both regions. Restore the check and rerun the group.
+**Predict, then verify (optional).** Two destination regions both named `Player` have valid, distinct offsets. Can the planner choose the right region from that name alone? Predict the result, then add that fixture. Pass room for **two** operations so the limit cannot reject it first. Expect `false` and zero published operations. Temporarily disable the region-name uniqueness check and rerun just that case: it should fail because `Player.hp` can now match both regions. Restore the check and rerun the group.
 
 The planner borrows both descriptions only for the duration of the call; `CopyOp` stores byte offsets and sizes, not pointers to rows or strings. These test fixtures stay alive on their own. In [Steps 05–06](05-c-codegen-tutorial.md#5.%20Emit%20the%20tables%20and%20shared%20API), each DLL fills a host-owned arena instead. Check the fill's `Error.message` if it returns `false`; don't call the planner with an unpublished layout.
 
-Next: [02 · Memory index](02-memory-index-tutorial.md), then [02a · Describe a live block](02a-live-layout-tutorial.md).
+Move on when the planner finds `hp` after a reorder and rejects a bad description without publishing operations. [02 · Memory index](02-memory-index-tutorial.md) and [02a · Describe a live block](02a-live-layout-tutorial.md) show where the engine gets the region offsets that these fixtures supplied by hand.

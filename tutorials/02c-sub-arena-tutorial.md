@@ -5,7 +5,11 @@
 >
 > 🧪 **Prove** that local cursors are independent and scratch bytes can be reused.
 
-Finish [Step 02](02-memory-index-tutorial.md). This exercise is independent of [the string pool](02b-string-pool-tutorial.md), but the two can coexist: reservations grow root `front` and must stop at `back`. Reserve one range for persistent bytes and one for temporary bytes, then prove that only the range you allocate from advances its cursor.
+Finish [Step 02](02-memory-index-tutorial.md).
+
+**Where this fits in migration.** The root index lays out the block but does not decide which bytes can be reused after a phase ends. Persistent state may need to survive a reload; scratch bytes do not. Reserve independent ranges so resetting scratch can't release live state. This optional lesson models the state ranges that an arena-backed array can occupy in [Step 07](07-array-migration-tutorial.md), not the host's separate arena for layout snapshots.
+
+This exercise is independent of [the string pool](02b-string-pool-tutorial.md), but the two can coexist: reservations grow root `front` and must stop at `back`.
 
 Work from the repository root in `memorymigration/memorymigration.slnx`, **Debug | x64**. Declarations go inside the existing C linkage guards in `memorymigration/memory/memory.h`, implementations go into the `memory` static library's `memory.c`, and the C++20 tests go into `memorymigration/memory_test/test.cpp`. Build both projects and run each named case in Test Explorer. None of these helpers is required by the DLL ABI.
 
@@ -278,4 +282,6 @@ TEST(SubArenas, ScratchReuseDoesNotOverwritePersistentBytes)
 }
 ```
 
-All four `SubArenas` tests should pass. Resetting scratch doesn't free any root bytes or clear the scratch range; it makes those bytes available for a new use. A saved scratch offset can still be in bounds and yet refer to a different object. Only publish offsets from the persistent range to long-lived state. This lesson proves the allocation boundaries and the reason for the lifetime rule; enforcing it with distinct reference types is a separate design step. Continue to [Step 03](03-arena-tutorial.md) for alignment of individual allocations.
+All four `SubArenas` tests should pass. Resetting scratch doesn't free any root bytes or clear the scratch range; it makes those bytes available for a new use. A saved scratch offset can still be in bounds and yet refer to a different object. Only publish offsets from the persistent range to long-lived state. This lesson proves the allocation boundaries and the reason for the lifetime rule; enforcing it with distinct reference types is a separate design step.
+
+**Predict, then verify.** In `SubArenas.ScratchReuseDoesNotOverwritePersistentBytes`, temporarily skip `scratch.cursor = 0`. Predict which assertion changes: the second scratch offset is now one byte later, but the persistent marker is still `42` and root `front` still doesn't move. Rerun, then restore the reset and check that all four cases pass. Continue to [Step 03](03-arena-tutorial.md) for alignment of individual allocations.

@@ -45,10 +45,49 @@ static TokenKind name_kind(const char* text, size_t length)
 	return TOK_IDENTIFIER;
 }
 
+static int skip_trivia(Lexer* lex, Token* error)
+{
+	for (;;) {
+		while (is_space(peek(lex, 0))) {
+			lex->pos++;
+		}
+
+		if (peek(lex, 0) != '/'){
+			return 1;
+		}
+
+		if (peek(lex, 1) == '/') {
+			lex->pos += 2;
+			int c;
+			while ((c = peek(lex, 0)) != -1 && c != '\r' && c != '\n') {
+				lex->pos++;
+			}
+		}
+		else if(peek(lex,1)=='*') {
+			size_t start = lex->pos;
+			lex->pos += 2;
+			while (peek(lex,0)!=-1&&
+				!(peek(lex,0)=='*'&&peek(lex,1)=='/')){
+				lex->pos++;
+			}
+
+			if (peek(lex, 0) == -1) {
+				*error = token(lex, TOK_ERROR, start);
+				return 0;
+			}
+			lex->pos += 2;
+		}
+		else {
+			return 1;
+		}
+	}
+}
+
 Token lexer_next(Lexer* lex)
 {
-	while (is_space(peek(lex,0))) {
-		lex->pos++;
+	Token error;
+	if (!skip_trivia(lex, &error)) {
+		return error;
 	}
 
 	size_t start = lex->pos;

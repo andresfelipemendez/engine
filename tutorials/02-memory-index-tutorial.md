@@ -5,11 +5,9 @@
 >
 > 📏 **Check** that all three regions fit before placing them.
 
-Extend the existing C `memory.lib` and add Google Test cases in `memory_tests`.
+Open `memorymigration/memorymigration.slnx` from the repository root, select **Debug | x64**, and confirm that the [initialization tests](00b-google-test-tutorial.md) pass before changing the layout. Extend the existing C `memory.lib` and add cases in the same Google Test project.
 
-## Before you start
-
-Open the test solution from [the library setup](00a-memory-library-tutorial.md) in Visual Studio. Select **Debug | x64** and confirm that the [initialization tests](00b-google-test-tutorial.md) pass before changing the layout.
+**Where this fits in migration.** Step 00b initialized a header but had no regions to look up. Step 01a accepted region offsets provided by a test. Now give the engine a place to record where it actually put its regions. The engine uses these slots for normal access; Step 02a reads them inside the engine to describe placement for the host.
 
 ## 1. Give each region a fixed slot
 
@@ -221,7 +219,9 @@ Build and run `MemoryInit` and `MemoryIndex`: expect four passes. If the layout 
 
 The index says **where a region begins**. A separate generated field table says **where a field begins within that region**. If `Game` starts at byte 128 and its `hp` is at byte 4, the field is at byte 132 after validating both ranges. See [Step 05](05-c-codegen-tutorial.md#5.%20Emit%20the%20tables%20and%20shared%20API) for the field table.
 
-Byte zero is a location contract, not a layout contract. The old DLL describes its own block and the new DLL describes its own block. The host matches regions by stable names, not by enum ordinal, and copies payload fields only. Copying the old index would overwrite the offsets computed by the new DLL.
+Byte zero is a location contract, not a layout contract. Each DLL describes its own block. The host matches regions by stable names, not by enum ordinal, and copies payload fields only. Copying the source index would overwrite the offsets computed by the destination DLL.
+
+**Predict, then verify.** In `MemoryInit.SetsCursors`, temporarily set the fixture's capacity to `76`, the exact end shown in the Debug x64 grid. Predict the relationship between `front` and `back` before running the case: both should be `76`, so nothing is free. Restore the original capacity. Use `FindsGameInFixedSlot` to verify that a caller follows the index rather than a hard-coded address.
 
 ## Optional follow-up: strings and sub-arenas
 

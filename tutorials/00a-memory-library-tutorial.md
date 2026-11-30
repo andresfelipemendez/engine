@@ -5,7 +5,9 @@
 >
 > 🔗 **Link** it into the Google Test project.
 
-Start here before Step 01. You'll build a C static library, link it into a Google Test project, and run a smoke test in Visual Studio Test Explorer. Do not create a Console App project or write a `main` function.
+Start here from the repository root on Windows. Open `memorymigration/memorymigration.slnx` in Visual Studio and select **Debug | x64**. The next lesson uses this same solution. Do not create a Console App project or write a `main` function.
+
+**Where this fits in migration.** Before the host can move state between DLLs, it needs ordinary C helpers it can test without loading either DLL. `memory.lib` will hold those helpers. The Google Test executable is their first caller; it lets you debug the byte-level rules separately from module loading. This step only proves the C library and C++ runner build and link.
 
 ## 1. Create the two projects
 
@@ -66,4 +68,6 @@ bool memory_init(MemoryBlock block)
 
 Build the `memory` project for **Debug | x64**. Expect `memory.lib` in the project's output directory. The static library has no entry point and isn't run on its own. If the linker asks for `main` when building `memory`, check **Configuration Type → Static Library (.lib)**.
 
-Next: [00b · Run the initialization unit tests](00b-google-test-tutorial.md).
+**Check your understanding.** Before building the whole solution, predict which project produces `memory.lib` and which produces the executable. Build the solution and look for both output paths. If the library builds but the test executable has an unresolved `memory_init` when a test calls it, check the project reference and C linkage rather than adding a `main` to the library.
+
+Move on when both projects build. That doesn't prove `memory_init` works; [00b · Run the initialization unit tests](00b-google-test-tutorial.md) is the first behavior check.

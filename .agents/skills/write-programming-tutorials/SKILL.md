@@ -1,11 +1,11 @@
 ---
 name: write-programming-tutorials
-description: Write or revise hands-on programming tutorials in the style of the official Dart tutorials. Use when a learner asks for a walkthrough, lesson, numbered tutorial, or clearer instructions about where code goes and how to test it.
+description: Write or revise hands-on programming tutorials and continue the engine learning roadmap across sessions. Use when a learner asks for a walkthrough, numbered lesson, practice exercise, or clearer instructions about where code goes, why it matters, and how to test it.
 ---
 
 # Write hands-on programming tutorials
 
-Use [Diátaxis: Tutorials](https://diataxis.fr/tutorials/) for lesson design and Dart's [Build your first app](https://dart.dev/learn/tutorial/first-app) and [Fetch data from the internet](https://dart.dev/learn/tutorial/fetch-data) for presentation. Borrow Dart's verb-led tasks, visible results, and comments that explain consequential lines, not Dart-specific markup.
+Use [Diátaxis: Tutorials](https://diataxis.fr/tutorials/) for lesson design and Dart's [Build your first app](https://dart.dev/learn/tutorial/first-app) and [Fetch data from the internet](https://dart.dev/learn/tutorial/fetch-data) for presentation. Borrow Dart's verb-led tasks, visible results, and comments that explain consequential lines, not Dart-specific markup. Adapt the mission, cross-session practice, and evidence-of-learning ideas from Matt Pocock's [teach skill](https://github.com/mattpocock/skills/blob/main/skills/productivity/teach/SKILL.md) ([AI Hero guide](https://www.aihero.dev/skills-teach)). Keep the engine's existing Markdown and Obsidian workflow rather than importing the HTML workspace.
 
 ## Keep the lesson learning-oriented
 
@@ -18,6 +18,13 @@ Show the end result up front. Start with a small success, repeat the core action
 1. Read the repository's `AGENTS.md`, tutorial roadmap, previous lesson, and relevant sources and project files. Check which files and functions really exist, what builds them, and what is only planned. Don't claim a fixture or API exists because an older lesson mentions it.
 2. Pick one concrete outcome and the smallest fixture that proves it. State the prerequisites, exact starting directory, shell/toolchain, and whether the learner is working in a scratch folder or integrating into the repo. Keep optional design extensions after the first working checkpoint.
 3. Honor the repository's learning contract. In this engine, write Markdown under `tutorials/`, not project implementation. Default to C99 examples, label Windows-specific instructions, and keep actual verification builds outside the checkout. Preserve numbered filenames and update cross-links if you rename a lesson.
+
+## Teach toward the project mission across sessions
+
+- **Show where the lesson fits.** Use `AGENTS.md` for the mission and `tutorials/README.md` for the sequence. Near the start of each lesson, explain what the learner already built, what limitation makes this step necessary, and who uses its output in a later step. Name the build-time or runtime boundary when it matters. For example, the lexer records the spelling of `hp` for the build-time generator; the runtime planner uses a field offset measured by the compiler, not a token offset. Don't ask the learner to restate a mission that's already clear. Confirm before changing it.
+- **Choose the next step from evidence.** Read the previous checkpoint, any learning records, and the latest implementation or test results the learner has shared. A successful build proves compilation, not behavior; a passing test proves the case it covers, not mastery of the general concept. If a missing prerequisite would change the lesson, ask one focused question or give a small diagnostic. Aim for one new skill the learner can demonstrate in a sitting, and state what result means they can move on. If that result is already established, offer review or application rather than automatically adding another lesson.
+- **Explain first, then ask for retrieval or transfer.** Introduce new terminology before the learner needs it and show one worked example. Once the basic checkpoint works, ask them to predict a result before looking at the answer, or make one safe variation and verify it with an exact test and expected outcome. This distinguishes recognizing an explanation from recalling and applying it later. Revisit an earlier skill in a later lesson when it naturally helps solve the new problem. For example, ask which offset changes when a region moves, then let the copy-plan test confirm the prediction. Prefer runnable checks to trivia. Give feedback immediately; don't gate a direct follow-up answer on completing a quiz.
+- **Keep reusable knowledge and progress separate from the lesson.** Reuse existing diagrams, fixtures, terminology, and roadmap references. When several lessons need the same rule or procedure, consider a short linked Markdown reference under `tutorials/` rather than repeating it. If the learner wants progress tracked across sessions, use `tutorials/learning-records/NNNN-topic.md` for concise entries: what they demonstrated, the test or example that showed it, and what to revisit next. Record only observed or learner-reported evidence, and distinguish the two. Don't create a second mission, resource list, or record for every lesson by default.
 
 ## Write each lesson as actions the learner can take
 
@@ -65,7 +72,7 @@ Show the end result up front. Start with a small success, repeat the core action
 
 - Cite externally checkable claims about language rules, toolchain settings, APIs, ABI, and platform behavior close to the first relevant claim. Use descriptive Markdown links to the exact section of a primary source: a language standard or committee draft, official compiler or platform docs, or upstream library documentation. For example, link an assertion's control-flow behavior to the [GoogleTest assertions reference](https://google.github.io/googletest/reference/assertions.html), not a generic search result.
 - For claims about this checkout, cite the relevant repository path or link to the actual declaration, project file, or fixture. Label proposed design choices as proposals; a source that documents the mechanism does not endorse the project's design. Attribute adapted snippets and check reuse terms when applicable.
-- Verify that each cited page supports the specific claim and applies to the version or platform taught. Never invent a citation or claim you verified an inaccessible source. Add a short **Sources and further reading** section when it offers a useful route to deeper material; it does not replace links alongside key claims.
+- Verify that each cited page supports the specific claim and applies to the version or platform taught. Ground new technical explanations in checked sources before writing. When one source is especially useful, point the learner to the specific section worth reading and say what to look for. Never invent a citation or claim you verified an inaccessible source. Add a short **Sources and further reading** section when it offers a useful route to deeper material; it does not replace links alongside key claims.
 
 ## Final pass
 

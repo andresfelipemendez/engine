@@ -5,7 +5,7 @@
 >
 > 🧪 **Check** end of input and progress after an invalid byte before using the scanner on schema files.
 
-Use the `memory_tests` project from [Step 00b](00b-google-test-tutorial.md). If you haven't seen why migration needs two descriptions, revisit [the copy-plan exercise](01a-copy-plan-tutorial.md) first. This checkpoint doesn't need the arena or the DLL loader.
+Open `memorymigration/memorymigration.slnx` from the repository root and use **Debug | x64** and the `memory_tests` project from [Step 00b](00b-google-test-tutorial.md). If you haven't seen why migration needs two descriptions, revisit [the copy-plan exercise](01a-copy-plan-tutorial.md) first. This checkpoint doesn't need the arena or the DLL loader.
 
 ## Where this fits in memory migration
 
@@ -23,7 +23,7 @@ Keep the two kinds of offsets separate: `hp` starts at **text byte 20** in `stru
 
 Start with `int *count;` rather than a whole `.mem` struct so you can test word boundaries and punctuation before adding schema rules. The **lexer** reads a keyword, a star, a name, and a semicolon. A **parser** would decide that these tokens declare a pointer named `count`. This is a scanner exercise, not a plan to parse full C headers on the migration path. Step 05 will keep the scanner and add `struct`, `{`, and `}`.
 
-From the repository root, create `memorymigration/lexer/` for the scanner that the migration tools will share. Put the token types and API in `lexer.h` and the scanner in `lexer.c`. In this lesson, `memory_tests` compiles that source and calls it with a string. In Step 05, the schema generator compiles the **same** source. The migration host and engine DLL don't need to link the lexer.
+Use `memorymigration/memory/lexer.h` and `lexer.c`, where the checkout already keeps the scanner. If starting with an earlier checkpoint, add the two files to the `memory` project. The Google Test executable calls the scanner through `memory.lib`; in Step 05 the schema generator compiles the **same** C source directly. The runtime migration path never calls it.
 
 ## 1. Decide what a token looks like (`lexer.h`)
 
@@ -40,11 +40,11 @@ For `extern int *count;`, the lexer should produce:
 
 `[12, 17)` means start at byte 12 and stop **before** byte 17. You can store this as `start = 12`, `length = 5`. The token doesn't need its own copy of `count`; the original bytes are still in the source buffer.
 
-Open `memorymigration/lexer/lexer.h`. If you created it with Visual Studio's C module template, keep its `C_MODULE_lexer_H` guard and add the declarations between `#define` and `#endif`. The complete header is below.
+Open `memorymigration/memory/lexer.h`. If the Visual Studio item template gave you a different include guard from the example, keep its spelling consistent and add the declarations inside it. If you're ahead of this checkpoint, keep any tokens your later tests use.
 
-```c file:memorymigration/lexer/lexer.h
-#ifndef C_MODULE_lexer_H
-#define C_MODULE_lexer_H
+```c file:memorymigration/memory/lexer.h
+#ifndef LEXER_H
+#define LEXER_H
 
 #include <stddef.h>
 
@@ -70,18 +70,18 @@ typedef struct {
 
 Token lexer_next(Lexer *lex);
 
-#endif /* C_MODULE_lexer_H */
+#endif /* LEXER_H */
 ```
 
 `Lexer` is the reading state. `Token` is a description of what was just read. Passing `Lexer *` means every call to `lexer_next` advances the same cursor.
 
 ## 2. Write the small helpers (`lexer.c`)
 
-Create `memorymigration/lexer/lexer.c` beside `lexer.h`. Append `lexer_next` to this file in section 3.
+Open `memorymigration/memory/lexer.c` beside `lexer.h`. If you're starting from a stub, add the helpers here and append `lexer_next` in section 3. If you're resuming, find the first failing `Lexer` case and keep any behavior that already passes.
 
 Start with **peek**: look at a byte without advancing. Use `int` as the return type so `-1` can mean end of input, while all actual bytes are in `0..255`. Check the boundary *before* looking into the buffer. If the input has eight bytes and `pos` is six, two bytes remain. `ahead = 0` asks for byte six and `ahead = 1` asks for byte seven. `ahead = 2` would ask for byte eight, which is already outside the buffer. That is why the comparison uses `>=`, not `>`.
 
-```c file:memorymigration/lexer/lexer.c
+```c file:memorymigration/memory/lexer.c
 #include "lexer.h"
 #include <string.h>
 
@@ -139,9 +139,9 @@ The name classifier checks the **length and contents**. The characters in a toke
 
 ## 3. Recognize one star before scanning words
 
-Add `memorymigration/lexer/lexer.c` to `memory_tests` as an Existing Item. Set that file to compile as C (`/TC`) without a precompiled header. In the test project's **Additional Include Directories**, add `$(ProjectDir)..\lexer` so `lexer_test.cpp` can include `lexer.h`. Append a compiling stub to `lexer.c`:
+Verify that `memory` compiles `memorymigration/memory/lexer.c` as C (`/TC`) without a precompiled header. Keep the test project's existing reference to `memory` and its `$(ProjectDir)..\memory` include directory. Do not add `lexer.c` to the test project too. If `lexer_next` is missing, append this compiling stub to `lexer.c`:
 
-```c file:memorymigration/lexer/lexer.c
+```c file:memorymigration/memory/lexer.c
 // ... (your existing name_kind helper)
 
 Token lexer_next(Lexer *lex)
@@ -150,7 +150,7 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-Create `memorymigration/memory_test/lexer_test.cpp` in `memory_tests`. The header declares a C function; wrap its include so Google Test can link it without C++ name mangling.
+Use the existing lexer test file (`memorymigration/memory_test/lexter_test.cpp` in the checkout), or create `memorymigration/memory_test/lexer_test.cpp` in the Google Test project if you don't have one yet. In both cases keep `pch.h` first. The checkout's header declares a C function without a C++ linkage guard, so wrap its include as shown.
 
 ```c file:memorymigration/memory_test/lexer_test.cpp
 #include "pch.h"
@@ -176,7 +176,7 @@ TEST(Lexer, ConsumesOneStarThenStops)
 > [!success] Green
 > Replace only the stub body:
 
-```c file:memorymigration/lexer/lexer.c
+```c file:memorymigration/memory/lexer.c
 Token lexer_next(Lexer *lex)
 {
     size_t start = lex->pos;
@@ -214,7 +214,7 @@ TEST(Lexer, StopsAnIdentifierBeforeTheStar)
 > [!success] Green
 > Insert this branch immediately after `size_t start = lex->pos;`. The loop is now needed because a word can contain more than one byte. Classify it after scanning the full word so `integer` is not mistaken for `int`.
 
-```c file:memorymigration/lexer/lexer.c
+```c file:memorymigration/memory/lexer.c
 Token lexer_next(Lexer *lex)
 {
     // ... (keep size_t start = lex->pos;)
@@ -260,7 +260,7 @@ TEST(Lexer, AdvancesPastAnUnknownByte)
 > [!success] Green, one change at a time
 > First consume the unknown byte and return `TOK_ERROR` (keep the EOF guard so a read at the end doesn't advance). Then skip whitespace when starting the next token, read the digit run, and recognize `;`. Rerun after each change to watch the next assertion fail. The complete replacement for `lexer_next` is below. Other punctuation in the switch follows the same one-byte rule; add cases for each spelling before relying on them in a parser.
 
-```c file:memorymigration/lexer/lexer.c
+```c file:memorymigration/memory/lexer.c
 // ... (keep peek, token, and name_kind; replace lexer_next below)
 
 Token lexer_next(Lexer *lex)
@@ -339,7 +339,7 @@ TEST(Lexer, KeepsWordsSeparateAcrossAComment)
 
 Only try this after the starter lexer works. Add this helper **above** `lexer_next` in `lexer.c`:
 
-```c file:memorymigration/lexer/lexer.c
+```c file:memorymigration/memory/lexer.c
 // ... (keep name_kind above this helper)
 
 /* 1 means ready to scan the next token; 0 means an unterminated comment. */
@@ -384,7 +384,7 @@ static int skip_trivia(Lexer *lex, Token *error)
 
 Replace the initial whitespace loop in `lexer_next` with:
 
-```c file:memorymigration/lexer/lexer.c
+```c file:memorymigration/memory/lexer.c
 Token lexer_next(Lexer *lex)
 {
     Token error;
@@ -396,7 +396,9 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-Now `int/**/count;` produces two separate words. `// comment` at EOF succeeds, but `/* comment` at EOF returns an error spanning from the opening slash to the end. Test `/` by itself too: it takes the ordinary error-token path, without reading past the buffer. For future line-number diagnostics, count `\r\n` as one logical newline while keeping both bytes in your offset calculations.
+Now `int/**/count;` produces two separate words. If the test still returns `TOK_ERROR` at the first slash, check that `lexer_next` actually calls `skip_trivia` instead of only skipping spaces. If the test stops making progress, trace where the helper consumes `*/` or returns on a slash that doesn't open a comment.
+
+`// comment` at EOF succeeds, but `/* comment` at EOF returns an error spanning from the opening slash to the end. Test `/` by itself too: it takes the ordinary error-token path, without reading past the buffer. For future line-number diagnostics, count `\r\n` as one logical newline while keeping both bytes in your offset calculations.
 
 ## 6. See the boundary between the lexer and the parser
 
@@ -406,7 +408,7 @@ This optional C example previews what the `.mem` parser will do with tokens. It 
 int_declaration = KW_INT IDENTIFIER SEMICOLON EOF
 ```
 
-This is a **pattern over token kinds**, not characters. Here's a small example to try separately after the lexer tests pass. Put it in `parse-int-lab/parse_int_example.c` outside the repository. If you compile the sketch, use `memorymigration/lexer/` as an include directory and link the same `lexer.c` from Step 04. Don't add this example to `memory_tests` or the generator.
+This is a **pattern over token kinds**, not characters. Here's a small example to try separately after the lexer tests pass. Put it in `parse-int-lab/parse_int_example.c` outside the repository. If you compile the sketch, use `memorymigration/memory/` as an include directory and link the same `lexer.c` from Step 04. Don't add this example to `memory_tests` or the generator.
 
 ```c file:parse-int-lab/parse_int_example.c
 #include "lexer.h"
@@ -439,4 +441,6 @@ Call it with a **fresh** lexer for `int count;`. It succeeds and tells you where
 
 Your next exercise: instead of returning only the name, define a declaration node that records the name token and the base type `int`. Then add one optional `*` before the name. At that point you'll want a parser that holds **one lookahead token** so it can check whether the star is present without losing the identifier when it isn't. Don't tackle nested C declarators, macros, or real system headers until this small example works. Raw `#include` and `#if` need preprocessing; skipping them isn't the same as knowing which declarations are active.
 
-Next on the main path: [05 · Build the `.mem` code generator](05-c-codegen-tutorial.md). Keep the scanner in `memorymigration/lexer/`. Step 05 extends it there and builds the generator against it. The optional `parse_int_example.c` stays separate: Step 05 adds its own `.mem` grammar. For an optional C-header exercise, see [08 · Build a struct AST and compute field layouts](08-ast-layout-tutorial.md).
+**Predict, then verify.** In the word-boundary test, temporarily replace `integer*` with `_x9*`. Before changing the assertions, predict the identifier's start and length and the star's start. Assert start `0` and length `3` for the word, and start `3` for the star. Run the `Lexer` group, then restore the original fixture. A green scanner group means you can tokenize the tested strings; it doesn't mean you can parse a struct yet.
+
+Next on the main path: [05 · Build the `.mem` code generator](05-c-codegen-tutorial.md). Keep the scanner in `memorymigration/memory/`. Step 05 extends it there and builds the generator against it. The optional `parse_int_example.c` stays separate: Step 05 adds its own `.mem` grammar. For an optional C-header exercise, see [08 · Build a struct AST and compute field layouts](08-ast-layout-tutorial.md).

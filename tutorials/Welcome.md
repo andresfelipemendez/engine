@@ -1,5 +1,3 @@
-This is your new *vault*.
+# Learn the engine by building it
 
-Start with the [tutorial roadmap](README.md), or try [the Importer](obsidian://show-plugin?id=obsidian-importer).
-
-When you're ready, delete this note and make the vault your own.
+The goal of these lessons is to migrate live engine state between builds without teaching the host either build's private C structs. Open the [tutorial roadmap](README.md) for the first lesson, or return to your last checkpoint and run its named test before starting the next one.

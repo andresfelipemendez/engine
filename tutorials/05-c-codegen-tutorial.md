@@ -5,13 +5,11 @@
 >
 > 🛠️ **Generate** C declarations and layout metadata the compiler can measure.
 
-Instead of TOML or parsing full C headers, give the generator one job: read a small declaration language and emit C. Start with `Player`, then feed its generated layout tables into the [DLL migration tutorial](06-dll-migration-tutorial.md).
+Finish [03 · Arena allocation](03-arena-tutorial.md) and [04 · Lexer](04-lexer-tutorial.md). Use the x64 Native Tools Command Prompt for MSVC builds and the same Google Test solution for checkpoints. Create `codegen-lab` outside the repository for the generator and its outputs. Reuse `memorymigration/memory/lexer.h` and `lexer.c` directly from the repository; don't copy them into the lab.
+
+**Where this fits in migration.** Step 04 can find `hp` in source text, and Step 01a can move `hp` using hand-written field rows. This build tool connects them: read a tiny `.mem` schema and emit both the declarations and the metadata expressions from it, so a reorder can't leave a separate table out of date. The C compiler measures the layout; the generator doesn't guess offsets, and the runtime host doesn't read `.mem`. Step 06 takes the generated field rows and combines them with each DLL's live placement.
 
 ![The lexer tokenizes Player.mem, the parser finds structs and fields, and the emitter writes C that MSVC compiles into a DLL.](diagrams/codegen-pipeline.svg)
-
-## Prerequisites
-
-Finish [03 · Arena allocation](03-arena-tutorial.md) and [04 · Lexer](04-lexer-tutorial.md). Create `codegen-lab` outside the repository for the generator exercise and its outputs. Reuse `memorymigration/lexer/lexer.h` and `lexer.c` directly from the repository; don't copy them into the lab. Build the generator independently of any legacy generator project.
 
 ## 1. Create two input fixtures
 
@@ -46,16 +44,16 @@ Leave defaults and numeric field IDs out of the grammar for now. The engine init
 
 ## 2. Teach the lexer just three new tokens
 
-Start from the [lexer tutorial](04-lexer-tutorial.md). In `memorymigration/lexer/lexer.h`, add `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE` to `TokenKind`. In `memorymigration/lexer/lexer.c`, add the following check to `name_kind` before its fallback:
+Start from the [lexer tutorial](04-lexer-tutorial.md). In `memorymigration/memory/lexer.h`, add `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE` to `TokenKind`. In `memorymigration/memory/lexer.c`, add the following check to `name_kind` before its fallback:
 
-```c file:memorymigration/lexer/lexer.c
+```c file:memorymigration/memory/lexer.c
 static TokenKind name_kind(const char *text, size_t length)
 {
     // ... (keep the existing keyword checks)
 
-if (length == 6 && memcmp(text, "struct", 6) == 0) {
-    return TOK_KW_STRUCT;
-}
+    if (length == 6 && memcmp(text, "struct", 6) == 0) {
+        return TOK_KW_STRUCT;
+    }
 
     // ... (keep return TOK_IDENTIFIER;)
 }
@@ -63,7 +61,7 @@ if (length == 6 && memcmp(text, "struct", 6) == 0) {
 
 In the same file, add the brace cases to the `lexer_next` punctuation switch. Keep its other cases and default branch.
 
-```c file:memorymigration/lexer/lexer.c
+```c file:memorymigration/memory/lexer.c
 Token lexer_next(Lexer *lex)
 {
     // ... (keep the existing word and number handling)
@@ -213,7 +211,7 @@ int schema_field_count(const char *source, size_t length)
 #endif
 ```
 
-In `memory_tests`, keep the Step 04 `memorymigration/lexer/lexer.c` project item and its include directory. Add `codegen-lab` to the include directories and add only `codegen-lab/generate_memory.c` as an **Existing Item**. Compile it with `/TC /std:c11` and no precompiled header. Set `CODEGEN_TEST` in the **file-level** preprocessor definitions for `generate_memory.c`. Append to `memorymigration/memory_test/test.cpp`:
+In `memory_tests`, keep the Step 04 reference to `memory.lib` and the `$(ProjectDir)..\memory` include directory. Add `codegen-lab` to the include directories and add only `codegen-lab/generate_memory.c` as an **Existing Item**. This test already gets the lexer symbol from `memory.lib`. Compile it with `/TC /std:c11` and no precompiled header. Set `CODEGEN_TEST` in the **file-level** preprocessor definitions for `generate_memory.c`. Append to `memorymigration/memory_test/test.cpp`:
 
 ```c file:memorymigration/memory_test/test.cpp
 // ... (your existing LiveLayout and copy tests)
@@ -645,7 +643,7 @@ set "ENGINE_REPO=C:\path\to\engine"
 mkdir build
 mkdir build\v1
 mkdir build\v2
-cl /nologo /W4 /TC /std:c11 /I"%ENGINE_REPO%\memorymigration\lexer" "%ENGINE_REPO%\memorymigration\lexer\lexer.c" generate_memory.c /Fe:build\generate_memory.exe
+cl /nologo /W4 /TC /std:c11 /I"%ENGINE_REPO%\memorymigration\memory" "%ENGINE_REPO%\memorymigration\memory\lexer.c" generate_memory.c /Fe:build\generate_memory.exe
 build\generate_memory.exe schemas\player-v1.mem build\v1
 build\generate_memory.exe schemas\player-v2.mem build\v2
 ```
@@ -764,7 +762,9 @@ TEST(GeneratedLayout, FileFixturesDriveTheSamePlanner)
 }
 ```
 
-Build `memory_tests` and run `GeneratedLayout.FileFixturesDriveTheSamePlanner` in Test Explorer. Expect one pass. As a file-input failure check, create a third fixture by replacing `i32` with `i23`, and run the generator on it into an empty output directory. Expect a nonzero exit status and no generated files; don't compile stale outputs after a failed invocation.
+Build `memory_tests` and run `GeneratedLayout.FileFixturesDriveTheSamePlanner` in Test Explorer. Expect one pass: V2's `hp` is `37` and `ammo` remains `12`.
+
+**Predict, then verify.** Step 04 distinguished an invalid byte from a word the grammar doesn't accept. Does `i23` fail during scanning or parsing? From `codegen-lab`, make `schemas/player-invalid.mem` by changing V1's `i32` to `i23`. Run `mkdir build\invalid`, then `build\generate_memory.exe schemas\player-invalid.mem build\invalid` with that directory empty. Expect `invalid .mem schema`, a nonzero exit status, and no emitted files. `i23` is a valid identifier token, but the parser rejects it as a type. Don't compile stale outputs after a failed invocation.
 
 `hp` keeps its name and storage kind but moves from offset `0` to `4`. This checkpoint uses the generated `EngineMemory` aggregate as its whole block, so `REGION` can measure placement with `offsetof`. When you wire it into the [byte-zero `Memory` index](02-memory-index-tutorial.md), keep the generated **field** tables but take each **region's block offset** from that DLL's index. An offset measured in the aggregate does not describe a region placed after the index.
 

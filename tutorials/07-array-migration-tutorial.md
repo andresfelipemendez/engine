@@ -5,9 +5,9 @@
 >
 > 🛡️ **Preserve** destination defaults and reject counts that exceed the reserved range.
 
-A string is a byte array with a few extra rules: its length may exclude a trailing `\0`, and you may want to validate its encoding. Start with **arrays of `i32`** so you can learn the general migration rules without those details.
+Use the [Step 01 byte-copy helper](01-first-memory-migration-test.md) and the same Google Test solution (`memorymigration/memorymigration.slnx`, **Debug | x64**). For the second fixture, revisit [sub-arenas](02c-sub-arena-tutorial.md). The exercise doesn't change generated schemas or DLL exports.
 
-There are two cases: **inline arrays**, whose elements live inside the struct, and **arena-backed arrays**, whose struct stores a reference to elements elsewhere in the block. Do them in that order. The first case reuses the [single-field migration test](01-first-memory-migration-test.md); the second builds on the [memory index and sub-arenas](02-memory-index-tutorial.md).
+**Where this fits in migration.** Step 06 moved one scalar and left the candidate's defaults intact. An **inline array** adds a count: copy the shared elements, not the whole destination. An **arena-backed array** adds an indirection: the field stores a reference to elements elsewhere in the block, so copying the reference would point at the wrong destination bytes. Prove each case in a unit test before attempting DLL integration. Start with `i32` elements; strings add a terminator rule that would obscure the first checkpoint.
 
 ## 1. Inline arrays: copy elements, not the whole struct
 
@@ -55,7 +55,7 @@ For identical scalar elements, the copy can be one `memcpy`. Count elements firs
 > Build and run `ArrayMigration.PreservesDefaultInNewSlot` in Test Explorer with the zero-byte operation. The destination scores stay at `-1`.
 
 > [!success] Green
-> Use `.size = sizeof(source_game.scores)` as shown and rerun. The first two scores change, and the extra slot still has its default. No element loop is needed for contiguous values with identical representations. Temporarily use `sizeof(destination_game.scores)` as the byte count. The copy should now be rejected because it requests three elements from a two-element source. Restore the original byte count. Kind validation belongs in the later metadata-driven copy planner, not this byte-copy helper.
+> Use `.size = sizeof(source_game.scores)` as shown and rerun. The first two scores change, and the extra slot still has its default. No element loop is needed for contiguous values with identical representations. Before trying it, predict whether a copy sized for the three-element destination reads outside the two-element source. Temporarily use `sizeof(destination_game.scores)` as the byte count and change the copy assertion to `EXPECT_FALSE`. Keep the three destination slots at their original `-1` in the expectations; nothing should be written on rejection. Rerun `ArrayMigration.PreservesDefaultInNewSlot`. Restore the original byte count and success assertions. Kind validation belongs in the later metadata-driven copy planner, not this byte-copy helper.
 
 ## 2. Arena-backed arrays: move the contents and rebuild the reference
 
@@ -197,5 +197,7 @@ Both arrays and strings follow the same outline: validate the old range, allocat
 ## 4. Only then try arrays of structs
 
 For `Enemy[]`, the old and new **element strides can differ** if `Enemy` gains or reorders fields. Use the source stride to find source element `i` and the destination stride to find destination element `i`, and apply the element's own field-copy plan to each pair. Initialize new elements or fields before copying so their defaults survive. Don't use one raw `memcpy` across changed struct layouts.
+
+**Move on when** the `ArrayMigration` cases copy the live values, preserve the extra slot, and reject a bad count. That does not yet prove sub-arena ownership or installation of a destination reference.
 
 **Next test:** Replace the pre-reserved destination slice with an allocation from the destination's arena. Assert that the destination reference is installed only after a successful copy; keep the same live values and default checks. Add a rejection case with too little destination arena space and confirm the source is still readable. Only after those tests pass should you add array syntax to your `.mem` language.

@@ -49,3 +49,19 @@ TEST(Lexer, AdvancesPastUnknonByte)
 	EXPECT_EQ(TOK_SEMICOLON, lexer_next(&lex).kind);
 	EXPECT_EQ(TOK_EOF, lexer_next(&lex).kind);
 }
+
+TEST(Lexer, KeepsordsSeparateAcrossAComment)
+{
+	const char text[] = "int/**/count;";
+	Lexer lex = {
+		.source = text,
+		.length = sizeof(text) - 1,
+		.pos = 0
+	};
+	
+	EXPECT_EQ(TOK_KW_INT, lexer_next(&lex).kind);
+	Token name = lexer_next(&lex);
+	EXPECT_EQ(TOK_IDENTIFIER, name.kind);
+	EXPECT_EQ(7u, name.start);
+	EXPECT_EQ(TOK_SEMICOLON, lexer_next(&lex).kind);
+}

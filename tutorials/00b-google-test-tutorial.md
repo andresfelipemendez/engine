@@ -5,11 +5,13 @@
 >
 > 🛡️ **Reject** null and undersized blocks without writing a header.
 
-Complete [the static library and Google Test setup](00a-memory-library-tutorial.md) first. These cases check the existing C API; Google Test provides the runner, so don't add a `main`.
+Complete [the static library and Google Test setup](00a-memory-library-tutorial.md) first. Open `memorymigration/memorymigration.slnx` from the repository root and use **Debug | x64**. Google Test provides the runner; don't add a `main`.
+
+**Where this fits in migration.** The host supplies writable bytes; engine-side initialization gives those bytes a structure. Here the test plays the host and checks the simplest header before there are any regions to migrate. In Step 02, initialization will reserve regions as well; in Step 06, the destination DLL initializes its own block before the host copies values into it.
 
 ## 1. Initialize one valid block
 
-Replace the template in `memorymigration/memory_test/test.cpp` with the following. A fatal assertion returns from `CheckCursors`, so the calling test still frees its allocation ([Google Test assertion behavior](https://google.github.io/googletest/reference/assertions.html)).
+If `memorymigration/memory_test/test.cpp` still contains only template code, replace it with the following. If it already has a `MemoryInit` group, use the existing cases and add only missing checks; do not overwrite later tests. If your `Memory` already includes `regions`, use the [Step 02 cursor expectations](02-memory-index-tutorial.md#3.%20Require%20the%20other%20regions%20before%20adding%20a%20loop) rather than reverting to the header-only fixture. A fatal assertion returns from `CheckCursors`, so the calling test still frees its allocation ([Google Test assertion behavior](https://google.github.io/googletest/reference/assertions.html)).
 
 ```c file:memorymigration/memory_test/test.cpp
 #include "pch.h"
@@ -117,4 +119,6 @@ TEST(MemoryInit, RejectsNullBlock)
 | Unresolved `memory_init` | Check the project reference, that `memory.c` builds in `memory`, and that the header has C linkage guards. |
 | No tests discovered | Build the test project successfully, then check the Google Test adapter and package restore. |
 
-Next: [01 · First memory migration test](01-first-memory-migration-test.md). Add tests alongside these rather than starting a new project.
+**Predict, then verify.** In the header-only fixture, temporarily change `capacity` in `MemoryInit.SetsCursors` from `256` to `512`. Predict which cursor changes before rerunning: `front` stays at `sizeof(Memory)` and `back` becomes `512`. Restore the capacity and rerun the group. This checks your understanding of what each cursor measures, not just whether the solution builds.
+
+Move on once valid storage initializes and both invalid inputs are rejected. Add [01 · First memory migration test](01-first-memory-migration-test.md) alongside these cases, not in a new project.

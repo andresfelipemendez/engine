@@ -5,7 +5,11 @@
 >
 > ➡️ **Migrate** the bytes and install a new reference in the destination.
 
-Finish [Step 02](02-memory-index-tutorial.md) first. In this exercise, `front` continues to mark the end of the upward-growing regions. `back` becomes the start of the occupied string pool: adding a string moves it toward `front`. The host still owns the block. `StringRef` is a pair of byte counts (`offset` from the block base, `length` excluding the terminating zero), not a pointer.
+Finish [Step 02](02-memory-index-tutorial.md) first.
+
+**Where this fits in migration.** A scalar's bytes can be copied directly; a string reference points to bytes stored elsewhere in its block. Even an in-range source offset may name the wrong bytes in the destination. This optional lesson establishes the pattern used again for arena-backed arrays in [Step 07](07-array-migration-tutorial.md): move the bytes, then install a destination reference.
+
+In this exercise, `front` continues to mark the end of the upward-growing regions. `back` becomes the start of the occupied string pool: adding a string moves it toward `front`. The host still owns the block. `StringRef` is a pair of byte counts (`offset` from the block base, `length` excluding the terminating zero), not a pointer.
 
 Work from the repository root. Build **Debug | x64** in `memorymigration/memorymigration.slnx`. `memorymigration/memory/memory.c` builds into `memory.lib`; the C++20 Google Test project links it and compiles `memorymigration/memory_test/test.cpp`. Use Test Explorer to run each named case. These are proposed edits, not APIs already provided by the library.
 
@@ -251,4 +255,6 @@ TEST(StringPool, MigratesBytesAndInstallsDestinationReference)
     return (const char *)text;
 ```
 
-All five `StringPool` tests should pass. These checks prove range containment and a terminator at the declared length, not that a forged reference points to the start of a known string allocation. The returned pointer is borrowed until the block is released or overwritten; never persist it. During migration, resolve in the source, append to the destination, and install the new reference only on success. This demo checks state strings, not layout names. In [Step 06](06-dll-migration-tutorial.md), layout names are instead copied with the metadata rows into a host arena. A failed snapshot reports its reason through a separate inline `Error` output, not through a pointer into either pool. Next, try [02c · Sub-arenas](02c-sub-arena-tutorial.md).
+All five `StringPool` tests should pass. These checks prove range containment and a terminator at the declared length, not that a forged reference points to the start of a known string allocation. The returned pointer is borrowed until the block is released or overwritten; never persist it. During migration, resolve in the source, append to the destination, and install the new reference only on success. This demo checks state strings, not layout names. In [Step 06](06-dll-migration-tutorial.md), layout names are instead copied with the metadata rows into a host arena. A failed snapshot reports its reason through a separate inline `Error` output, not through a pointer into either pool.
+
+**Predict, then verify.** In `StringPool.MigratesBytesAndInstallsDestinationReference`, change both the destination allocation size and its advertised capacity from `320` to `321`. Predict the new destination offset, adjust that one assertion, and rerun. `door` still takes five bytes including its terminator, so the destination offset is `316`; the source offset stays `251`. Restore the fixture. Next, try [02c · Sub-arenas](02c-sub-arena-tutorial.md).

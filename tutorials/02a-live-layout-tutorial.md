@@ -7,7 +7,9 @@
 >
 > ➡️ **Move** `hp` with the existing copy planner without letting the planner read the `Memory` index.
 
-Finish [the planner](01a-copy-plan-tutorial.md) and [the byte-zero index](02-memory-index-tutorial.md) first.
+Finish [the planner](01a-copy-plan-tutorial.md) and [the byte-zero index](02-memory-index-tutorial.md) first. Open `memorymigration/memorymigration.slnx` from the repository root and use **Debug | x64**.
+
+**Where this fits in migration.** The planner can already use two descriptions, and the engine can already find its regions. Connect them without teaching the host to read the engine's private index: pair this instance's region offset with the declared offsets of its fields. Step 06 uses this same split when preparing a snapshot of each initialized DLL's block.
 
 Suppose you add one four-byte slot to `Engine`. `Game` sits right after it, so `Game` moves four bytes later in the block. You haven't edited `LiveGame` at all. **Which offset changes: the offset of `Game` from the block base, or the offset of `hp` from the start of `Game`?** Make a prediction before looking at the grid.
 
@@ -181,5 +183,7 @@ TEST(LiveLayout, FindsHpAfterGameMoves)
 
 > [!success] Green
 > Restore `.offset = game->offset` in `describe_game`. Rebuild and run `LiveLayout`: both tests pass. The host did not change at all; it already uses the offsets supplied by the engine.
+
+**Predict, then verify.** In the `LiveV2` fixture, grow `engine[2]` to `engine[3]`. Before running `LiveLayout.FindsHpAfterGameMoves`, predict which value changes: the destination region moves another `sizeof(int32_t)` bytes, but the `hp` offset inside `LiveGame` stays the same. The existing `offsetof`-based setup should let `hp` reach `37` and leave the `99` sentinel intact. Restore the fixture afterward.
 
 Next: [03 · Arena allocation](03-arena-tutorial.md). In [05 · Code generation](05-c-codegen-tutorial.md), the generator supplies the field table; live placement still comes from the index. At the [DLL boundary](06-dll-migration-tutorial.md), don't export this borrowing helper. Use its offset calculation internally, then use the size query and copy the complete description into the host's arena. If the fill returns `false`, read the caller's inline `Error.message` and don't use the layout.

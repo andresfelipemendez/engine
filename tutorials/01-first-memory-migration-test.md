@@ -5,9 +5,9 @@
 >
 > ➡️ **Copy** only `hp` and reject a copy that crosses a block boundary.
 
-Start with one Google Test case: the source player has **37 HP**, and the destination player has a default of **12 ammo**. After copying `hp`, expect the destination to keep its default ammo and the source to remain unchanged.
+Start once the [00b · Initialization tests](00b-google-test-tutorial.md) pass. Use the same `memorymigration/memorymigration.slnx` and **Debug | x64**. No DLLs, generated headers, or console app are needed.
 
-Start here once the [00b · Initialization tests](00b-google-test-tutorial.md) pass. No DLLs, generated headers, or console app are needed.
+**Where this fits in migration.** Initialization gives the destination its own defaults; migration should preserve those defaults unless a source field replaces them. Start with one observable result: move **37 HP** to the destination while leaving its **12 ammo** and the source untouched. This lesson supplies the executor for one known `CopyOp`. Step 01a will decide which operation to give it.
 
 ## 1. Add the byte-copy helper to `memory.lib`
 
@@ -89,7 +89,7 @@ Rebuild and run `ScalarMigration.CopiesHpAndKeepsAmmoDefault`. Expect one pass.
 
 ## 3. Check that the copy follows the field
 
-Change only `PlayerV2` to `typedef struct { int ammo; int hp; } PlayerV2;`, rebuild, and rerun. The case should still pass: the copy follows the new `offsetof(PlayerV2, hp)`. A whole-object copy would instead overwrite `ammo` and leave `hp` at zero. Restore the original `PlayerV2` member order before the sentinel test below so a stray write at offset zero hits the sentinel's `hp`.
+Before you change the fixture, predict what lives at destination byte zero once `ammo` comes first. Then change only `PlayerV2` to `typedef struct { int ammo; int hp; } PlayerV2;`, rebuild, and rerun. The case should still pass: the copy follows the new `offsetof(PlayerV2, hp)`. A whole-object copy would instead overwrite `ammo` and leave `hp` at zero. Restore the original `PlayerV2` member order before the sentinel test below so a stray write at offset zero hits the sentinel's `hp`.
 
 Append a separate case to the same `test.cpp`. Start the write at the end of the destination: the offset itself isn't past the limit, but no bytes remain. This exercises the fourth check independently.
 
@@ -169,4 +169,4 @@ For example, offset **6** in an **8-byte** block leaves `8 - 6 = 2` bytes: byte 
 
 Rebuild `memory_tests` and run the `ScalarMigration` group. Expect two passes. If the rejection test fails, check that the destination length comparison uses `destination->capacity - op.dest_offset`, not the full destination capacity.
 
-Next: [01a · Build a copy plan from two layout tables](01a-copy-plan-tutorial.md).
+Move on when the copy still follows `hp` after the reorder and the rejection test leaves the sentinel unchanged. The executor can check ranges, but it still can't tell whether an in-range offset belongs to `hp`. [01a · Build a copy plan from two layout tables](01a-copy-plan-tutorial.md) supplies that missing decision.

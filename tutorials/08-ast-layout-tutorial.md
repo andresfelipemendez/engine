@@ -5,9 +5,9 @@
 >
 > 📏 **Compute** member offsets and compare the result with the compiler.
 
-Your end goal has two parts: **discover which structs and fields the source declares**, then **determine where those fields sit in an object**. Keep those as separate passes. The parser reads syntax. The layout pass uses the target compiler's type sizes, alignments, and packing rules. Nothing in the text `int count;` tells the lexer its offset within a struct.
+Finish [04 · Lexer](04-lexer-tutorial.md) and revisit [03 · Arena alignment](03-arena-tutorial.md). Use `layout-lab` outside the repository and the **Debug | x64** configuration of `memorymigration/memorymigration.slnx` for the layout tests.
 
-Work through one struct first, then parse a list. These are snippets to adapt in a scratch project, not a complete C parser.
+**Where this fits in migration.** The main path in [Step 05](05-c-codegen-tutorial.md) asks the compiler for `offsetof` and `sizeof`; the host doesn't implement the compiler's layout rules. This optional detour lets you predict those numbers yourself. First parse a small C declaration into an abstract syntax tree (AST), a structured description of its declarations. Then compute its layout under one target's rules and compare with the compiler. If parsing and layout disagree, neither lesson changes what the runtime host reads from a DLL. Work through one struct first; the parser snippets are a sketch, not a complete C parser.
 
 ## 1. Pick a tiny grammar and an expected result
 
@@ -31,7 +31,7 @@ field      = builtin_type IDENTIFIER ";"
 builtin_type = "char" | "int" | "double"
 ```
 
-Add `TOK_KW_STRUCT`, `TOK_KW_CHAR`, and `TOK_KW_DOUBLE` to the lexer tutorial's enum and keyword classifier. `TOK_KW_INT` is already there. Add `TOK_LBRACE` and `TOK_RBRACE` to its punctuation switch. First add a `Lexer` case that expects `TOK_KW_STRUCT`, `TOK_IDENTIFIER`, and `TOK_LBRACE` from `struct Record {`. Run it before and after adding the tokens; don't debug the lexer and parser at the same time.
+For this optional grammar, copy the Step 04 `lexer.h` and `lexer.c` into `layout-lab` before extending them. In those scratch copies add `TOK_KW_STRUCT`, `TOK_KW_CHAR`, and `TOK_KW_DOUBLE` to the enum and keyword classifier if missing. `TOK_KW_INT` is already there. Add `TOK_LBRACE` and `TOK_RBRACE` to the punctuation switch if Step 05 didn't already add them. For an optional scanner check, use the pattern from `Lexer.ConsumesOneStarThenStops`: scan `struct Record {` and expect `TOK_KW_STRUCT`, `TOK_IDENTIFIER`, and `TOK_LBRACE` in that order. Compile only the scratch lexer in that check, not the copy in `memory.lib`. The runnable Google Test checkpoint for this lesson is the compiler comparison in §5; you don't need to integrate the scratch lexer into it.
 
 Your parser's first output should be something like:
 
@@ -218,7 +218,7 @@ size_t member_offset(size_t cursor, size_t alignment)
 }
 ```
 
-Create `memorymigration/memory_test/layout_test.cpp`:
+Create `memorymigration/memory_test/layout_test.cpp` and add it to the existing Google Test project so Test Explorer can discover the new cases:
 
 ```c file:memorymigration/memory_test/layout_test.cpp
 #include "pch.h"
@@ -296,7 +296,7 @@ TEST(MemberLayout, MatchesRecordIncludingTailPadding)
 }
 ```
 
-Expect the suite to pass. To see what the last assertion protects, first compare `after_last_member` directly with `sizeof(Record)`; it fails with 17 versus 24. Restore the round-up before letting a list of AST fields drive this same rule in a loop. The compiler is the independent check, not a second copy of your algorithm.
+Build and run the `MemberLayout` group in Test Explorer. Expect all three cases to pass. **Predict, then verify:** if you compared `after_last_member` directly with `sizeof(Record)`, would the member offsets already being correct make that check pass? Try it: it fails with 17 versus 24. Restore the round-up and rerun. This is the same remainder rule from Step 03, applied to a struct's array stride rather than an arena cursor. The compiler is the independent check, not a second copy of your algorithm.
 
 **What to add next:** Try fixed-size arrays, then pointers, then fields that are another previously defined struct. At that point, you'll want a type representation richer than the three-value `TypeKind` and a lookup table for struct tags. Treat `#pragma pack`, explicit alignment, unions, and bit-fields as later features; don't silently claim correct offsets for input that uses rules you haven't modeled. If you plan to migrate memory between struct versions, record the layout for **each version separately**—matching field names do not imply matching offsets.
 
