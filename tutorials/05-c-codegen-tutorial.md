@@ -5,17 +5,19 @@
 >
 > 🛠️ **Generate** C declarations and layout metadata the compiler can measure.
 
-Finish [03 · Arena allocation](03-arena-tutorial.md) and [04 · Lexer](04-lexer-tutorial.md). Use the x64 Native Tools Command Prompt for MSVC builds and the same Google Test solution for checkpoints. Create `codegen-lab` outside the repository for the generator and its outputs. Reuse `memorymigration/memory/lexer.h` and `lexer.c` directly from the repository; don't copy them into the lab.
+Finish [03 · Arena allocation](03-arena-tutorial.md) and [04 · Lexer](04-lexer-tutorial.md). Use the x64 Native Tools Command Prompt for MSVC builds and the same Google Test solution for checkpoints. The build-tool source and templates live in `memorymigration/memory/` beside the existing lexer. The inputs for these tests, wrappers, and generated outputs live under `memorymigration/memory_test/`. Reuse `memorymigration/memorymigration.slnx`; the generator is a command-line build of the same source, not a new Visual Studio project.
 
 **Where this fits in migration.** Step 04 can find `hp` in source text, and Step 01a can move `hp` using hand-written field rows. This build tool connects them: read a tiny `.mem` schema and emit both the declarations and the metadata expressions from it, so a reorder can't leave a separate table out of date. The C compiler measures the layout; the generator doesn't guess offsets, and the runtime host doesn't read `.mem`. Step 06 takes the generated field rows and combines them with each DLL's live placement.
 
-![The lexer tokenizes Player.mem, the parser finds structs and fields, and the emitter writes C that MSVC compiles into a DLL.](diagrams/codegen-pipeline.svg)
+![The same generator processes two schemas. The compiler measures hp at field offset 0 in V1 and 4 in V2, giving each DLL its own table.](diagrams/codegen-pipeline.svg)
+
+Predict which stage first knows that `hp` moved by four **memory** bytes. Compare the two field rows in `GeneratedLayout.FileFixturesDriveTheSamePlanner` at the end of the lesson; the lexer and parser do not compute either offset.
 
 ## 1. Create two input fixtures
 
-In `codegen-lab`, create a `schemas` directory and save this first fixture:
+From the repository root, create `memorymigration/memory_test/schemas/` and save this first fixture:
 
-```text file:codegen-lab/schemas/player-v1.mem
+```text file:memorymigration/memory_test/schemas/player-v1.mem
 struct Player {
     i32 hp
 }
@@ -23,7 +25,7 @@ struct Player {
 
 Create the second fixture in the same directory. Put `ammo` first so that `hp` actually moves:
 
-```text file:codegen-lab/schemas/player-v2.mem
+```text file:memorymigration/memory_test/schemas/player-v2.mem
 struct Player {
     i32 ammo
     i32 hp
@@ -94,11 +96,11 @@ Test `struct Player { i23 hp }` too. That is valid **tokenization**; `i23` is ju
 
 ## 3. Parse one struct in generate_memory.c
 
-Create `codegen-lab/generate_memory.c` in the lab. It includes `lexer.h` from the repository through the include path. Copy the includes, types, `take`, `spelling_is`, and `parse_field` below. For now, give `parse_struct` the shown signature but a stub body: `(void)p; (void)out; return 0;`. Save the full loop for the second test.
+Open `memorymigration/memory/generate_memory.c` beside `lexer.c`. It builds as C into `memory.lib` and includes the same `lexer.h`. Keep `main` out of this file. In §6 the development host will call the generator as a library; there is no generator executable. Copy the includes, types, `take`, `spelling_is`, and `parse_field` below. For now, give `parse_struct` the shown signature but a stub body: `(void)p; (void)out; return 0;`. Save the full loop for the second test.
 
 The AST can be two nested arrays. Store name tokens as byte spans into the source buffer, and keep that buffer alive until you finish writing the output. A fixed limit is fine for a first tool; diagnose exceeding it rather than writing past the array.
 
-```c file:codegen-lab/generate_memory.c
+```c file:memorymigration/memory/generate_memory.c
 #include "lexer.h"
 #include <string.h>
 
@@ -187,7 +189,7 @@ static int parse_struct(Parser *p, StructDecl *out)
 
 In `generate_memory.c`, add `#include <stdio.h>` and `#include <stdlib.h>` beside the other includes. Append the following below `parse_struct` so the string fixture and the later file path use the same parser. The first `lexer_next` primes lookahead; checking EOF prevents accepting merely a valid prefix.
 
-```c file:codegen-lab/generate_memory.c
+```c file:memorymigration/memory/generate_memory.c
 // ... (your existing parse_struct function)
 
 static int parse_schema(const char *source, size_t length, StructDecl *out)
@@ -202,16 +204,14 @@ static int parse_schema(const char *source, size_t length, StructDecl *out)
     return parse_struct(&p, out) && p.current.kind == TOK_EOF;
 }
 
-#ifdef CODEGEN_TEST
 int schema_field_count(const char *source, size_t length)
 {
     StructDecl decl;
     return parse_schema(source, length, &decl) ? (int)decl.field_count : -1;
 }
-#endif
 ```
 
-In `memory_tests`, keep the Step 04 reference to `memory.lib` and the `$(ProjectDir)..\memory` include directory. Add `codegen-lab` to the include directories and add only `codegen-lab/generate_memory.c` as an **Existing Item**. This test already gets the lexer symbol from `memory.lib`. Compile it with `/TC /std:c11` and no precompiled header. Set `CODEGEN_TEST` in the **file-level** preprocessor definitions for `generate_memory.c`. Append to `memorymigration/memory_test/test.cpp`:
+The test can call `schema_field_count` through the same `memory.lib` it already links. If `generate_memory.c` isn't already in the `memory` project, add it there once; don't also add it to `memory_tests`. The helper is compiled unconditionally, so there's no per-file define to set. Append to `memorymigration/memory_test/test.cpp`:
 
 ```c file:memorymigration/memory_test/test.cpp
 // ... (your existing LiveLayout and copy tests)
@@ -231,7 +231,7 @@ TEST(SchemaParser, ParsesOneField)
 > [!success] Green
 > Copy the full `parse_struct` signature and its opening checks through the first `if` block above. For the remainder of its body, read one field directly and then require the closing brace. No loop and no second field yet:
 
-```c file:codegen-lab/generate_memory.c
+```c file:memorymigration/memory/generate_memory.c
 static int parse_struct(Parser *p, StructDecl *out)
 {
     // ... (keep the opening checks through the opening brace token)
@@ -266,7 +266,7 @@ TEST(SchemaParser, ParsesTwoFields)
 
 Generate v1 first: one struct and one member. Add v2 only after the one-field output compiles. For the v2 fixture, aim for this output (add an include guard in the generated file):
 
-```c file:codegen-lab/build/v2/memory.h
+```c file:memorymigration/memory_test/build/v2/memory.h
 #include <stdint.h>
 
 typedef struct {
@@ -279,10 +279,10 @@ typedef struct {
 } EngineMemory;
 ```
 
-In `codegen-lab/generate_memory.c`, insert `emit_struct` below `parse_struct` and above `main` (`<stdio.h>` is already included). Once you validate the name length, use `%.*s` with the token's length to print its spelling without allocating a NUL-terminated copy. The build tool below calls it once per struct and emits `EngineMemory` from the same struct list:
+In `memorymigration/memory/generate_memory.c`, insert `emit_struct` below `schema_field_count` (`<stdio.h>` is already included). Once you validate the name length, use `%.*s` with the token's length to print its spelling without allocating a NUL-terminated copy. The generator calls it once per struct and emits `EngineMemory` from the same struct list:
 
-```c file:codegen-lab/generate_memory.c
-// ... (keep parse_schema and the CODEGEN_TEST parser adapter above these additions)
+```c file:memorymigration/memory/generate_memory.c
+// ... (keep parse_schema and schema_field_count above these additions)
 
 /* Keep the spelling and the migration kind together so both emitters agree. */
 static const struct {
@@ -306,12 +306,11 @@ static void emit_struct(FILE *out, const char *source, const StructDecl *decl)
 }
 ```
 
-Use `emit_struct` on one member before taking on complete files. In `generate_memory.c`, keep the function signature above but start with a stub body that casts all three arguments to `void` and writes nothing. Append this test-only adapter below it. It captures text in a temporary stream so the test doesn't depend on a working directory.
+Use `emit_struct` on one member before taking on complete files. In `generate_memory.c`, keep the function signature above but start with a stub body that casts all three arguments to `void` and writes nothing. Append this test helper below it; like `schema_field_count`, it is compiled normally. It captures text in a temporary stream so the test doesn't depend on a working directory.
 
-```c file:codegen-lab/generate_memory.c
+```c file:memorymigration/memory/generate_memory.c
 // ... (your existing emit_struct function)
 
-#ifdef CODEGEN_TEST
 int schema_emits_member(const char *source, size_t length, const char *member)
 {
     StructDecl decl;
@@ -335,7 +334,6 @@ int schema_emits_member(const char *source, size_t length, const char *member)
     fclose(file);
     return found;
 }
-#endif
 
 // ... (keep any later header-emitter helpers below this adapter)
 ```
@@ -362,7 +360,7 @@ TEST(SchemaEmitter, EmitsOneMember)
 
 Below `emit_struct`, add the wrapper that writes the entire header. Even for one parsed struct, pass `&decl, 1`; later pass the array of parsed structs and its count. The `region_` prefix must match the member name used by the metadata emitter in §5.
 
-```c file:codegen-lab/generate_memory.c
+```c file:memorymigration/memory/generate_memory.c
 // ... (your existing emit_struct and schema_emits_member helpers)
 
 static int emit_memory_header(FILE *out, const char *source,
@@ -396,9 +394,9 @@ This field table is the other required output of the DSL. `memory.h` lets engine
 
 ### Task 1: Emit one field table per struct, then the region table
 
-In `codegen-lab/generate_memory.c`, add `emit_layout_tables` below `emit_memory_header` and above `main`. Pass it the **same validated declarations, in the same order**, as the header emitter. For a field, `%.*s` prints the member name from its token span. `schema_types` supplies both `STORAGE_I32` and `int32_t`, so the type in the layout row agrees with the declaration. The second loop emits a region row that references the field table emitted in the first loop.
+In `memorymigration/memory/generate_memory.c`, add `emit_layout_tables` below `emit_memory_header`. Pass it the **same validated declarations, in the same order**, as the header emitter. For a field, `%.*s` prints the member name from its token span. `schema_types` supplies both `STORAGE_I32` and `int32_t`, so the type in the layout row agrees with the declaration. The second loop emits a region row that references the field table emitted in the first loop.
 
-```c file:codegen-lab/generate_memory.c
+```c file:memorymigration/memory/generate_memory.c
 // ... (your existing emit_memory_header helper)
 
 static int emit_layout_tables(FILE *out, const char *source,
@@ -436,7 +434,7 @@ static int emit_layout_tables(FILE *out, const char *source,
 
 When you run the file-based generator below, the v2 layout table should contain these rows. The Google Test checkpoint compiles them and asserts the resulting values:
 
-```c file:codegen-lab/build/v2/memory_layout.inc
+```c file:memorymigration/memory_test/build/v2/memory_layout.inc
 // ... (generated includes and macros above these rows)
 
 static const FieldLayout fields_Player[] = {
@@ -455,19 +453,27 @@ static const RegionLayout regions[] = {
 
 ### Task 2: Assemble a complete `memory_layout.inc`
 
-From `codegen-lab`, create `templates/`. Use the complete `memory_layout.inc` example in [Tutorial 06, §3](06-dll-migration-tutorial.md#3.%20Return%20a%20layout%20from%20inside%20the%20DLL) to make these three plain-text files:
+Create `memorymigration/memory/templates/`. Use the `memory_layout.inc` example in [Tutorial 06, §3](06-dll-migration-tutorial.md#3.%20Return%20a%20layout%20from%20inside%20the%20DLL) to make the two fragments below. These are generator inputs, not Visual Studio source items.
 
 | Template file | Exact contents to copy |
 | --- | --- |
 | `templates/memory_layout_prefix.inc` | From `#include "engine_api.h"` through the closing line of `#define REGION`. |
 | `templates/memory_layout_suffix.inc` | From `#include "layout_snapshot.inc"` through `#undef COUNT`. |
-| `templates/engine_api.h` | Copy the planner's `memorymigration/memory/engine_api.h` from [Step 01a](01a-copy-plan-tutorial.md), then make the additions below. |
 
-Keep `arena-lab` and `codegen-lab` as sibling directories. Copy the repository's [`error.h`](../error.h) into `arena-lab` beside `arena.h`. It already defines `Error` with inline message bytes. Reuse that type; don't give the host and DLL different message capacities. Add `arena-lab` to the include paths of both `memory` and `memory_tests` in the x64 configuration you're testing. Only the `Arena` **type** from [Step 03](03-arena-tutorial.md) crosses this ABI. The snapshot code doesn't link to `arena.c`.
+Keep `memorymigration/memory/engine_api.h` from [Step 01a](01a-copy-plan-tutorial.md) as the authoritative ABI header. The generator copies it unchanged into each fixture output directory. [Step 03](03-arena-tutorial.md) already put `arena.h` next to it. Only the `Arena` **type** crosses this ABI; the snapshot code doesn't link to `arena.c`.
 
-In `templates/engine_api.h`, add `#include <stdbool.h>`, `#include "arena.h"`, `#include "error.h"`, and `#define ENGINE_API_VERSION 2u` after `<stdint.h>`. After `EngineLayout`, before the closing guard, add the following ABI declarations. Copy the updated template back to `memorymigration/memory/engine_api.h` so the host and the generated builds use the same contract. Rebuild both sides after changing the ABI.
+Create `memorymigration/memory/engine_error.h` to include the repository's existing [`error.h`](../error.h), which defines `Error` with inline message bytes. Use this one forwarding header rather than maintaining a second definition or adding the repository root to the include path (the root also contains a `string.h`).
 
-```c file:codegen-lab/templates/engine_api.h
+```c file:memorymigration/memory/engine_error.h
+#ifndef ENGINE_ERROR_H
+#define ENGINE_ERROR_H
+#include "../../error.h"
+#endif
+```
+
+In `memorymigration/memory/engine_api.h`, add `#include <stdbool.h>`, `#include "arena.h"`, `#include "engine_error.h"`, and `#define ENGINE_API_VERSION 2u` after `<stdint.h>`. After `EngineLayout`, before the closing guard, add the declarations below. Regenerate the fixtures and rebuild both sides whenever this ABI changes.
+
+```c file:memorymigration/memory/engine_api.h
 // ... (keep EngineLayout and the preceding declarations)
 
 #ifdef _WIN32
@@ -485,13 +491,13 @@ typedef bool (ENGINE_CALL *LayoutFn)(const void *block, uint64_t block_size,
 
 `engine_get_layout_size()` returns the bytes required in a fresh, suitably aligned metadata arena; zero means no valid size could be computed. `engine_get_layout(...)` takes a caller-owned `Arena *` and separate `EngineLayout *` and `Error *` outputs; pass non-null pointers for all three. The leading `(block, block_size)` inputs select the live instance; pass `(NULL, 0)` for this fixed aggregate checkpoint. This fixture's live offsets can change, but the number of rows and names cannot, so sizing doesn't need the block. Check `err.message` only on `false`. The arena cursor and layout output are unchanged on failure, and no returned table or string borrows DLL storage.
 
-Create `codegen-lab/layout_snapshot.inc` from the helper in [Step 06, §3](06-dll-migration-tutorial.md#3.%20Return%20a%20layout%20from%20inside%20the%20DLL). The generated suffix includes it after the private tables. Keep `codegen-lab` on the include search path when compiling generated output, and `arena-lab` on the search path for the shared header.
+Create `memorymigration/memory/layout_snapshot.inc` from the helper in [Step 06, §3](06-dll-migration-tutorial.md#3.%20Return%20a%20layout%20from%20inside%20the%20DLL). The generated suffix includes it after the private tables. The test project's existing `$(ProjectDir)..\memory` include path finds `layout_snapshot.inc`, `arena.h`, and `engine_error.h` when compiling generated output.
 
-End each template with a newline. **Do not copy either sample table** into the templates: `emit_layout_tables` writes those. The ABI header is a fixed template because the host-side types must not change when you add an engine field.
+End each template with a newline. **Do not copy either sample table** into the templates: `emit_layout_tables` writes those. The ABI header is shared unchanged: editing a `.mem` field must not change the host-side types.
 
 In `generate_memory.c`, add these helpers below `emit_layout_tables`. `copy_template` streams the fixed text unchanged into the output. `write_layout_file` opens the output, writes the prefix, tables, and suffix in that order, and checks the final close. Open the output in binary mode so copying a Windows template does not translate its line endings again.
 
-```c file:codegen-lab/generate_memory.c
+```c file:memorymigration/memory/generate_memory.c
 // ... (your existing emit_layout_tables helper)
 
 static int copy_template(FILE *out, const char *path)
@@ -529,9 +535,9 @@ static int write_layout_file(const char *path, const char *source,
         return 0;
     }
 
-    int ok = copy_template(out, "templates/memory_layout_prefix.inc") &&
+    int ok = copy_template(out, "../memory/templates/memory_layout_prefix.inc") &&
              emit_layout_tables(out, source, decls, count) &&
-             copy_template(out, "templates/memory_layout_suffix.inc");
+             copy_template(out, "../memory/templates/memory_layout_suffix.inc");
     if (fclose(out) != 0) {
         ok = 0;
     }
@@ -542,13 +548,13 @@ static int write_layout_file(const char *path, const char *source,
 }
 ```
 
-The next checkpoint calls this writer from the generator build tool. When inspecting its output, expect the macros first, then the two tables, then `engine_get_layout_size` and `engine_get_layout`. If a template cannot open, check that the generator ran from `codegen-lab`.
+The next checkpoint calls this writer through the generator library. When inspecting its output, expect the macros first, then the two tables, then `engine_get_layout_size` and `engine_get_layout`. If a template cannot open, check that the generator ran from `memorymigration/memory_test/`: its template paths are relative to that working directory.
 
 ## 6. Wire the steps together
 
-In `codegen-lab/generate_memory.c`, add `write_outputs` above `main` and below the emitter helpers. It writes all three files from one invocation. Each output path is built from the caller's directory, and each stream is closed even if its emitter fails.
+In `memorymigration/memory/generate_memory.c`, add `write_outputs` below the emitter helpers. It writes all three files from one invocation. Each output path is built from the caller's directory, and each stream is closed even if its emitter fails.
 
-```c file:codegen-lab/generate_memory.c
+```c file:memorymigration/memory/generate_memory.c
 // ... (your existing write_layout_file helper)
 
 static int write_outputs(const char *dir, const char *source,
@@ -579,7 +585,7 @@ static int write_outputs(const char *dir, const char *source,
             return 0;
         }
         int ok = i == 0 ? emit_memory_header(out, source, decls, count)
-                        : copy_template(out, "templates/engine_api.h");
+                        : copy_template(out, "../memory/engine_api.h");
         if (fclose(out) != 0) {
             ok = 0;
         }
@@ -592,12 +598,29 @@ static int write_outputs(const char *dir, const char *source,
 }
 ```
 
-Append this file reader and build-tool entry point to `codegen-lab/generate_memory.c`, after `write_outputs`. `CODEGEN_TEST` excludes the build-tool entry point from the Google Test build. The lexer uses a byte count, not a terminating zero. The extra byte makes the size-limit check unambiguous: exactly 4096 bytes fit; 4097 do not. The source stays in scope through emission because each token stores a span into it. [`fread` counts items actually read](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fread); with item size 1 that count is bytes. Check `ferror` separately so a failed read is not mistaken for a short file.
+Create the public header below. Then include `generate_memory.h` in `memorymigration/memory/generate_memory.c` and append the file reader and `generate_memory_file` after `write_outputs`. The library returns nonzero on success, zero on failure; the host decides what that means for its build and process exit status. The lexer uses a byte count, not a terminating zero. The extra byte makes the size-limit check unambiguous: exactly 4096 bytes fit; 4097 do not. The source stays in scope through emission because each token stores a span into it. [`fread` counts items actually read](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fread); with item size 1 that count is bytes. Check `ferror` separately so a failed read is not mistaken for a short file.
 
-```c file:codegen-lab/generate_memory.c
+```c file:memorymigration/memory/generate_memory.h
+#ifndef GENERATE_MEMORY_H
+#define GENERATE_MEMORY_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The caller creates output_dir before calling. */
+int generate_memory_file(const char *schema_path, const char *output_dir);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+```
+
+```c file:memorymigration/memory/generate_memory.c
 // ... (your existing write_outputs function)
 
-#ifndef CODEGEN_TEST
 static int read_schema(const char *path, char *buffer, size_t capacity,
                        size_t *length)
 {
@@ -616,45 +639,64 @@ static int read_schema(const char *path, char *buffer, size_t capacity,
     return ok;
 }
 
-int main(int argc, char **argv)
+int generate_memory_file(const char *schema_path, const char *output_dir)
 {
     char source[4097];
     size_t length = 0;
     StructDecl decl;
-    if (argc != 3 || !read_schema(argv[1], source, sizeof(source), &length)) {
-        fputs("usage: generate_memory <readable schema, max 4096 bytes> <output dir>\n", stderr);
-        return EXIT_FAILURE;
+    if (!read_schema(schema_path, source, sizeof(source), &length)) {
+        fputs("could not read schema (limit: 4096 bytes)\n", stderr);
+        return 0;
     }
     if (!parse_schema(source, length, &decl)) {
         fputs("invalid .mem schema\n", stderr);
-        return EXIT_FAILURE;
+        return 0;
     }
-    return write_outputs(argv[2], source, &decl, 1) ? EXIT_SUCCESS : EXIT_FAILURE;
+    return write_outputs(output_dir, source, &decl, 1);
 }
-#endif
 ```
 
-This first build tool handles the single-struct fixture. Add multiple declarations and identifier validation as separate parser checkpoints before accepting general schemas.
+Wire the library into the existing development host, `devenv.c` at the repository root. Add `<string.h>` and the public header to its includes. In the existing `main`, accept `argc` and `argv` and put the `--generate` branch **before** `load_env()`. Keep the rest of `main` unchanged for this checkpoint. That early return lets you exercise the host-to-library call without running the checkout's prototype build and loading code. Later, the normal host build path can call the same function before compiling a candidate DLL; the migration planner never calls it.
 
-From `codegen-lab` in the x64 Native Tools Command Prompt, set `ENGINE_REPO` to the absolute repository root, then rebuild and run. The generator compiles the repo's lexer directly; the build outputs stay in the lab. Skip any `mkdir` for a directory you already created.
+```c file:devenv.c
+// ... (existing standard headers)
+#include <string.h>
+#include "memorymigration/memory/generate_memory.h"
+// ... (existing platform includes and declarations)
+
+int main(int argc, char **argv) {
+    if (argc > 1 && strcmp(argv[1], "--generate") == 0) {
+        if (argc != 4) {
+            fputs("usage: devenv --generate <schema> <output dir>\n", stderr);
+            return EXIT_FAILURE;
+        }
+        return generate_memory_file(argv[2], argv[3]) ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+    load_env();
+    // ... (keep the rest of the existing main)
+```
+
+From the repository root in the x64 Native Tools Command Prompt, run the commands below. The first two build commands compile and archive the codegen sources used by `memory.lib` into a small static library for the host checkpoint. The third links that library into the host, not into a new generator executable. Stop on the first failed build or host invocation; skip any `mkdir` for a directory that already exists.
 
 ```cmd
-set "ENGINE_REPO=C:\path\to\engine"
+cd memorymigration\memory_test
 mkdir build
 mkdir build\v1
 mkdir build\v2
-cl /nologo /W4 /TC /std:c11 /I"%ENGINE_REPO%\memorymigration\memory" "%ENGINE_REPO%\memorymigration\memory\lexer.c" generate_memory.c /Fe:build\generate_memory.exe
-build\generate_memory.exe schemas\player-v1.mem build\v1
-build\generate_memory.exe schemas\player-v2.mem build\v2
+cl /nologo /W4 /TC /std:c11 /c /Fobuild\ ..\memory\lexer.c ..\memory\generate_memory.c
+lib /nologo /OUT:build\codegen.lib build\lexer.obj build\generate_memory.obj
+cl /nologo /TC /std:c11 /Fobuild\ /Fe:build\devenv.exe ..\..\devenv.c /link build\codegen.lib
+build\devenv.exe --generate schemas\player-v1.mem build\v1
+build\devenv.exe --generate schemas\player-v2.mem build\v2
 ```
 
-If a command can't open an input, template, or output, check that you're in `codegen-lab` and that both output directories exist. Each directory should contain `engine_api.h`, `memory.h`, and `memory_layout.inc`.
+Each version directory should contain `engine_api.h`, `memory.h`, and `memory_layout.inc`. If the host can't open an input, template, or output, check that its working directory is `memorymigration/memory_test/` and that both output directories exist. Everything under `memory_test/build/` is disposable. This checkpoint handles one struct per schema; add multiple declarations and identifier validation as separate parser tests before accepting general schemas.
 
 ## 7. Compile the generated tables and read them back
 
-In `codegen-lab/generated_v1.c`, include the generated table under fixture-specific function names. In `generated_v2.c`, change the three function aliases from `_v1` to `_v2` and include `build/v2/memory_layout.inc` instead. Compile both as C (`/TC /std:c11`), with precompiled headers disabled for these two files, by adding them as **Existing Items** to `memory_tests`. Keep them in `codegen-lab` so the relative includes find their outputs. Two translation units keep incompatible `Player` definitions out of the same C file.
+Create `memorymigration/memory_test/generated_v1.c` and `generated_v2.c` beside `test.cpp`, so the relative includes find `build/`. Use the snippet below for V1. For V2, change the three function aliases from `_v1` to `_v2` and include `build/v2/memory_layout.inc`. Add both as **Existing Items** to `memory_tests` and compile them as C (`/TC /std:c11`) with no precompiled header. Two translation units keep incompatible `Player` definitions out of the same C file.
 
-```c file:codegen-lab/generated_v1.c
+```c file:memorymigration/memory_test/generated_v1.c
 /* Link these as ordinary test functions, not DLL exports. */
 #define ENGINE_LAYOUT_EXPORT
 #define engine_api_version generated_version_v1
@@ -663,9 +705,9 @@ In `codegen-lab/generated_v1.c`, include the generated table under fixture-speci
 #include "build/v1/memory_layout.inc"
 ```
 
-First create `codegen-lab/layout_capture.h` for the two host-side tests in Steps 05 and 06. It owns no storage itself: `CaptureLayout` allocates the scratch buffer, passes an empty `Arena` to the producer, and transfers ownership to the caller on success. Pass a fresh output arena and a non-null `Error *`. A failed call frees the temporary buffer and leaves the caller's arena untouched.
+First create `memorymigration/memory_test/layout_capture.h` for the two host-side tests in Steps 05 and 06. It owns no storage itself: `CaptureLayout` allocates the scratch buffer, passes an empty `Arena` to the producer, and transfers ownership to the caller on success. Pass a fresh output arena and a non-null `Error *`. A failed call frees the temporary buffer and leaves the caller's arena untouched.
 
-```c file:codegen-lab/layout_capture.h
+```c file:memorymigration/memory_test/layout_capture.h
 #ifndef LAYOUT_CAPTURE_H
 #define LAYOUT_CAPTURE_H
 #include "engine_api.h"
@@ -764,7 +806,7 @@ TEST(GeneratedLayout, FileFixturesDriveTheSamePlanner)
 
 Build `memory_tests` and run `GeneratedLayout.FileFixturesDriveTheSamePlanner` in Test Explorer. Expect one pass: V2's `hp` is `37` and `ammo` remains `12`.
 
-**Predict, then verify.** Step 04 distinguished an invalid byte from a word the grammar doesn't accept. Does `i23` fail during scanning or parsing? From `codegen-lab`, make `schemas/player-invalid.mem` by changing V1's `i32` to `i23`. Run `mkdir build\invalid`, then `build\generate_memory.exe schemas\player-invalid.mem build\invalid` with that directory empty. Expect `invalid .mem schema`, a nonzero exit status, and no emitted files. `i23` is a valid identifier token, but the parser rejects it as a type. Don't compile stale outputs after a failed invocation.
+**Predict, then verify.** Step 04 distinguished an invalid byte from a word the grammar doesn't accept. Does `i23` fail during scanning or parsing? From `memorymigration/memory_test/`, make `schemas/player-invalid.mem` by changing V1's `i32` to `i23`. Run `mkdir build\invalid`, then `build\devenv.exe --generate schemas\player-invalid.mem build\invalid` with that directory empty. Expect `invalid .mem schema`, a nonzero exit status, and no emitted files. `i23` is a valid identifier token, but the parser rejects it as a type. Don't compile stale outputs after a failed invocation.
 
 `hp` keeps its name and storage kind but moves from offset `0` to `4`. This checkpoint uses the generated `EngineMemory` aggregate as its whole block, so `REGION` can measure placement with `offsetof`. When you wire it into the [byte-zero `Memory` index](02-memory-index-tutorial.md), keep the generated **field** tables but take each **region's block offset** from that DLL's index. An offset measured in the aggregate does not describe a region placed after the index.
 

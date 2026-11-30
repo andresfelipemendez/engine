@@ -115,6 +115,8 @@ TEST(StringPool, AppendsFromBack)
 
 ![One cell per byte: door starts at 0xFB after the first append, then open starts at 0xF6. Each string occupies five cells, including its terminator.](diagrams/string-pool.svg)
 
+Trace `back` from right to left before running `StringPool.AppendsFromBack`. The second append must move `back` to the start of `open`, not to the terminator of `door` or the start of the free gap.
+
 ## 2. Make the collision boundary explicit
 
 Append these two independent cases. Set `front` to `240` **only in the fixture** to simulate other reservations. One test fills the entire gap including the terminator; the other asks for the same gap without room for that terminator. This is a regression checkpoint for the guard you already wrote, so both should pass.

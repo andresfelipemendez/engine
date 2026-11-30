@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="340" viewBox="0 0 760 340" role="img" aria-labelledby="title desc">
   <title id="title">Game moves but hp stays at offset zero within Game</title>
-  <desc id="desc">One cell per byte. In the source, Game begins at 0x44. In the destination an extra four-byte Engine slot occupies that range and Game begins at 0x48. In both blocks hp is at offset zero within Game.</desc>
+  <desc id="desc">One cell per byte. In the source, Game begins at 0x44. In the destination an extra four-byte Engine slot occupies that range and Game begins at 0x48. In both blocks hp is at offset zero within Game. The planner emits a four-byte CopyOp from source offset 68 to destination offset 72; the destination's Engine value of 99 is not overwritten.</desc>
   <defs>
     <g id="offsets" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="14" fill="#15283F">
       <text x="49">0x40</text><text x="107">0x41</text><text x="165">0x42</text><text x="223">0x43</text>
@@ -8,7 +8,7 @@
     </g>
     <path id="dividers" d="M78 0v34m58-34v34m58-34v34m116-34v34m58-34v34m58-34v34" fill="none" stroke="#536B82"/>
   </defs>
-  <rect width="760" height="300" rx="12" fill="#F5F9FF"/>
+  <rect width="760" height="340" rx="12" fill="#F5F9FF"/>
   <path d="M20 42H740" stroke="#CDDAEA"/><path d="M20 42h34" stroke="#365CC7" stroke-width="2"/>
   <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
     <text x="20" y="30" font-size="20" font-weight="750">Move Game, not the field</text>
@@ -39,5 +39,7 @@
     </g>
     <g font-size="16"><text x="20" y="252">Source: 68 (Game offset) + 0 (hp offset in Game) = 68 (hp offset in block)</text>
     <text x="20" y="274">Destination: 72 (Game offset) + 0 (hp offset in Game) = 72 (hp offset in block)</text></g>
+    <rect x="20" y="302" width="720" height="28" rx="5" fill="#E4F6EE"/>
+    <text x="32" y="321" font-size="14">CopyOp: src_offset = 68, dest_offset = 72, size = 4 bytes. The value 99 stays put.</text>
   </g>
 </svg>

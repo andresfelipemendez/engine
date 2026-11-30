@@ -167,6 +167,8 @@ For example, offset **6** in an **8-byte** block leaves `8 - 6 = 2` bytes: byte 
 
 ![In an eight-byte block, only bytes 6 and 7 remain at offset 6. Byte 8 is outside the block.](diagrams/copy-range.svg)
 
+Use the right edge of the grid to predict `RejectsCopyPastDestination`: if the start is exactly the capacity, the start check accepts it, but zero bytes remain. Which assertion detects a copy that ignored that second check? The sentinel in `storage[1]` must stay `-1`.
+
 Rebuild `memory_tests` and run the `ScalarMigration` group. Expect two passes. If the rejection test fails, check that the destination length comparison uses `destination->capacity - op.dest_offset`, not the full destination capacity.
 
 Move on when the copy still follows `hp` after the reorder and the rejection test leaves the sentinel unchanged. The executor can check ranges, but it still can't tell whether an in-range offset belongs to `hp`. [01a · Build a copy plan from two layout tables](01a-copy-plan-tutorial.md) supplies that missing decision.

@@ -42,6 +42,9 @@ static TokenKind name_kind(const char* text, size_t length)
 	if (length == 6 && memcmp(text, "extern", 6) == 0) {
 		return TOK_KW_EXTERN;
 	}
+	if (length == 6 && memcmp(text, "struct", 6) == 0) {
+		return TOK_KW_STRUCT;
+	}
 	return TOK_IDENTIFIER;
 }
 
@@ -124,6 +127,8 @@ Token lexer_next(Lexer* lex)
 	case')':return token(lex, TOK_RPAREN, start);
 	case'[':return token(lex, TOK_LBRACKET, start);
 	case']':return token(lex, TOK_RBRACKET, start);
+	case'{':return token(lex, TOK_LBRACE, start);
+	case'}':return token(lex, TOK_RBRACE, start);
 	default:return token(lex, TOK_ERROR, start);
 	}
 }

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "memory.h"
+#include "generate_memory.h"
 
 static void CheckCursors(MemoryBlock block) 
 {
@@ -288,4 +289,15 @@ TEST(LiveLayout, FindsHpAfterGameMoves)
 	ASSERT_TRUE(copy_field(&source,&destination,op));
 	ASSERT_EQ(37, destination_block.game.hp);
 	ASSERT_EQ(99, destination_block.engine[1]);
+}
+
+TEST(SchemaParser, ParsesOneField) {
+	const char text[] = "struct Player { i32 hp}";
+	EXPECT_EQ(1, schema_field_count(text, sizeof(text) - 1));
+}
+
+
+TEST(SchemaParser, ParsesTwoField) {
+	const char text[] = "struct Player { i32 hp i32 hp}";
+	EXPECT_EQ(2, schema_field_count(text, sizeof(text) - 1));
 }

@@ -10,6 +10,7 @@ typedef enum {
 	TOK_DECIMAL,
 	TOK_KW_INT,
 	TOK_KW_EXTERN,
+	TOK_KW_STRUCT,
 	TOK_STAR,
 	TOK_SEMICOLON,
 	TOK_COMMA,
@@ -17,6 +18,8 @@ typedef enum {
 	TOK_RPAREN,
 	TOK_LBRACKET,
 	TOK_RBRACKET,
+	TOK_LBRACE,
+	TOK_RBRACE,
 } TokenKind;
 
 typedef struct {

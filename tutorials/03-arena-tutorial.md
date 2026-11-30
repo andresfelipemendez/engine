@@ -11,9 +11,9 @@ After [the memory index](02-memory-index-tutorial.md), use the same Google Test 
 
 ## 1. Return one byte and advance the cursor
 
-Use the checked-in `memorymigration/memory/arena.c` and `arena.h` if they're already part of `memory.lib`. The fences use scratch paths for a fresh exercise: in that case, create `arena-lab` outside the repository, add `arena-lab/arena.c` to `memory_tests` as an Existing Item (`/TC`, no precompiled header), and add the lab to its include paths. Don't compile a second copy alongside the library's arena. Later, Step 05 uses the header from `arena-lab`; if you're using the library implementation, copy just its header there when you reach that step. The header should have this shape:
+Open `memorymigration/memory/arena.c` and `arena.h` in the existing `memory` project. If starting before those files exist, create them there and add only `arena.c` to the static library's C compilation (`/TC`, no precompiled header). The test project calls it through `memory.lib`; don't compile a second copy there. Step 05 uses this same `arena.h`. The header should have this shape:
 
-```c file:arena-lab/arena.h
+```c file:memorymigration/memory/arena.h
 #ifndef ARENA_H
 #define ARENA_H
 #include <stddef.h>
@@ -36,9 +36,9 @@ void *arena_alloc(Arena *arena, size_t size, size_t alignment);
 #endif
 ```
 
-In `arena-lab/arena.c`, build a stub that does not lend any memory yet:
+In `memorymigration/memory/arena.c`, use this stub only if you're starting before `arena_alloc` exists. If you're resuming, run the tests and keep the behavior that already passes.
 
-```c file:arena-lab/arena.c
+```c file:memorymigration/memory/arena.c
 #include "arena.h"
 #include <stdint.h>
 
@@ -79,7 +79,7 @@ TEST(Arena, LendsOneByte)
 > [!success] Green
 > Replace the body of `arena_alloc` with these lines. The fixture guarantees that the request fits; the next case will challenge that assumption. Pass `Arena *` because advancing `used` must update the caller's cursor.
 
-```c file:arena-lab/arena.c
+```c file:memorymigration/memory/arena.c
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 {
     (void)alignment;
@@ -116,7 +116,7 @@ TEST(Arena, OversizedRequestDoesNotConsumeSpace)
 > [!success] Green
 > Insert the following guard before calculating `result`. Using subtraction avoids forming an overflowing end offset. Rerun `Arena`; expect two passes.
 
-```c file:arena-lab/arena.c
+```c file:memorymigration/memory/arena.c
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 {
     // ... (keep (void)alignment here for now)
@@ -184,9 +184,9 @@ Reject zero before running the bit test: without that guard, zero would also giv
 ![Absolute address byte grids. With three bytes used, a base at 0x20 needs five padding bytes; a base at 0x21 needs four. Both reach the next aligned address, 0x28.](diagrams/arena-alignment-address.svg)
 
 > [!success] Green
-> In `arena-lab/arena.c`, add `#include <stdbool.h>` after `#include <stdint.h>`, then replace `arena_alloc` with the implementation below and rerun the alignment and padding tests. `bool` and `<stdbool.h>` are available in C99; only the cited object-alignment rule is from C11.
+> In `memorymigration/memory/arena.c`, add `#include <stdbool.h>` after `#include <stdint.h>`, then replace `arena_alloc` with the implementation below and rerun the alignment and padding tests. `bool` and `<stdbool.h>` are available in C99; only the cited object-alignment rule is from C11.
 
-```c file:arena-lab/arena.c
+```c file:memorymigration/memory/arena.c
 // ... (keep the includes and arena_init; replace arena_alloc below)
 
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)

@@ -1,44 +1,40 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360" role="img" aria-labelledby="title desc">
-  <title id="title">Copy only live array elements</title>
-  <desc id="desc">Each cell represents one byte. At source offset 128 there are four reserved four-byte scores but only two are live. Copy eight bytes to destination offset 200, leaving unused source slots behind.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="430" viewBox="0 0 800 430" role="img" aria-labelledby="title desc">
+  <title id="title">Copy two live scores and leave the third destination slot alone</title>
+  <desc id="desc">One cell per byte. The unit test's source slice starts at offset 4 and the destination slice starts at offset 12. Both reserve three four-byte scores. Copy eight bytes for the values 10 and 20, not the source's unused 99. The destination's third slot stays minus one. The test copies bytes but does not install an ArrayRef.</desc>
   <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
-  <rect width="800" height="360" rx="12" fill="#F5F9FF"/>
-  <path d="M24 40H776" stroke="#CDDAEA"/>
-  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
-  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
-    <text x="28" y="30" font-size="20" font-weight="750">Migrate a score array · one cell = one byte</text>
-    <text x="730" y="30" text-anchor="end" font-size="14">Hex byte offsets from block base</text>
-    <g font-size="16" font-weight="700">
-      <text x="32" y="61">Source offset: 128 (0x80)</text><text x="736" y="61" text-anchor="end">Source capacity: 4 scores</text>
-      <text x="32" y="243">Destination offset: 200 (0xC8)</text><text x="384" y="243" text-anchor="end">Destination capacity: 2 scores</text>
-    </g>
-    <g text-anchor="middle" font-size="14">
-      <text x="208" y="94">Source count: 2 live scores · 8 bytes</text><text x="560" y="94">Unused: 2 reserved scores · not copied</text>
-      <text x="208" y="273">Destination count after copy: 2 scores · 8 bytes</text>
+  <rect width="800" height="430" rx="12" fill="#F5F9FF"/>
+  <path d="M24 44H776" stroke="#CDDAEA"/><path d="M24 44h34" stroke="#365CC7" stroke-width="2"/>
+  <g fill="#15283F" font-family="Inter, Segoe UI, system-ui, sans-serif">
+    <text x="24" y="31" font-size="20" font-weight="700">Copy the live scores, not the reserved capacity</text>
+    <text x="776" y="31" text-anchor="end" font-size="14">One cell = one byte</text>
+    <text x="40" y="72" font-weight="700" font-size="16">Source slice · starts at 4 (0x04) · capacity: 3 scores</text>
+    <text x="40" y="250" font-weight="700" font-size="16">Destination slice · starts at 12 (0x0C) · capacity: 3 scores</text>
+    <g font-size="14" text-anchor="middle">
+      <text x="240" y="99">Live range: 2 scores · 8 bytes</text><text x="540" y="99">Unused: 1 score · 4 bytes</text>
+      <text x="240" y="277">Copied range: 2 scores · 8 bytes</text><text x="540" y="277">Untouched: 1 score · 4 bytes</text>
     </g>
     <g fill="none" stroke="#536B82" stroke-width="2">
-      <path d="M32 113v-10h352v10 M384 113v-10h352v10 M32 291v-10h352v10"/>
+      <path d="M40 119v-11h400v11 M440 119v-11h200v11 M40 297v-11h400v11 M440 297v-11h200v11"/>
     </g>
     <g fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)">
-      <path d="M32 68v53"/><path d="M32 250v50"/><path d="M32 180v38"/>
+      <path d="M40 79v46"/><path d="M40 257v46"/><path d="M40 194v28"/>
     </g>
     <g stroke="#536B82">
-      <path fill="#B9EBDD" d="M32 121h352v44H32z M32 300h352v44H32z"/>
-      <rect x="384" y="121" width="352" height="44" fill="#E2EAF4"/>
-      <path d="M76 121v44m44-44v44m44-44v44m44-44v44m44-44v44m44-44v44m44-44v44 M428 121v44m44-44v44m44-44v44m44-44v44m44-44v44m44-44v44m44-44v44 M76 300v44m44-44v44m44-44v44m44-44v44m44-44v44m44-44v44m44-44v44"/>
-      <path d="M208 121v44 M384 121v44 M560 121v44 M208 300v44" stroke-width="2.5"/>
+      <path fill="#B9EBDD" d="M40 125h400v38H40z M40 303h400v38H40z"/>
+      <path fill="#E2EAF4" d="M440 125h200v38H440z M440 303h200v38H440z"/>
+      <path d="M90 125v38m50-38v38m50-38v38m100-38v38m50-38v38m50-38v38m100-38v38m50-38v38m50-38v38 M90 303v38m50-38v38m50-38v38m100-38v38m50-38v38m50-38v38m100-38v38m50-38v38m50-38v38"/>
+      <path d="M240 125v38 M440 125v38 M240 303v38 M440 303v38" stroke-width="2.5"/>
     </g>
     <g font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="14" text-anchor="middle">
-      <text x="54" y="149">0x80</text><text x="98" y="149">0x81</text><text x="142" y="149">0x82</text><text x="186" y="149">0x83</text>
-      <text x="230" y="149">0x84</text><text x="274" y="149">0x85</text><text x="318" y="149">0x86</text><text x="362" y="149">0x87</text>
-      <text x="406" y="149">0x88</text><text x="450" y="149">0x89</text><text x="494" y="149">0x8A</text><text x="538" y="149">0x8B</text>
-      <text x="582" y="149">0x8C</text><text x="626" y="149">0x8D</text><text x="670" y="149">0x8E</text><text x="714" y="149">0x8F</text>
-      <text x="54" y="328">0xC8</text><text x="98" y="328">0xC9</text><text x="142" y="328">0xCA</text><text x="186" y="328">0xCB</text>
-      <text x="230" y="328">0xCC</text><text x="274" y="328">0xCD</text><text x="318" y="328">0xCE</text><text x="362" y="328">0xCF</text>
+      <text y="149"><tspan x="65">0x04</tspan><tspan x="115">0x05</tspan><tspan x="165">0x06</tspan><tspan x="215">0x07</tspan><tspan x="265">0x08</tspan><tspan x="315">0x09</tspan><tspan x="365">0x0A</tspan><tspan x="415">0x0B</tspan><tspan x="465">0x0C</tspan><tspan x="515">0x0D</tspan><tspan x="565">0x0E</tspan><tspan x="615">0x0F</tspan></text>
+      <text y="327"><tspan x="65">0x0C</tspan><tspan x="115">0x0D</tspan><tspan x="165">0x0E</tspan><tspan x="215">0x0F</tspan><tspan x="265">0x10</tspan><tspan x="315">0x11</tspan><tspan x="365">0x12</tspan><tspan x="415">0x13</tspan><tspan x="465">0x14</tspan><tspan x="515">0x15</tspan><tspan x="565">0x16</tspan><tspan x="615">0x17</tspan></text>
     </g>
-    <text x="52" y="192" font-size="16"><tspan font-weight="700">2</tspan> (live scores) × <tspan font-weight="700">4</tspan> (bytes per score) = <tspan font-weight="700">8</tspan> (bytes to copy)</text>
-    <text x="52" y="214" font-size="14">Source bytes 128–131 encode score 10; bytes 132–135 encode score 20.</text>
-    <text x="408" y="318" font-size="16">Bytes 200–203 carry score 10.</text>
-    <text x="408" y="340" font-size="16">Bytes 204–207 carry score 20.</text>
+    <g font-size="14" text-anchor="middle">
+      <text x="140" y="184">Value: 10</text><text x="340" y="184">Value: 20</text><text x="540" y="184">Value: 99 · not live</text>
+      <text x="140" y="362">Value: 10</text><text x="340" y="362">Value: 20</text><text x="540" y="362">Value: −1 · default</text>
+    </g>
+    <text x="56" y="209" font-size="16">2 (live scores) × 4 (bytes per score) = 8 (bytes to copy)</text>
+    <text x="40" y="390" font-size="14">Offsets are from each block base. Only slices are shown: source 0x00–0x03 and 0x10–0x17,</text>
+    <text x="40" y="411" font-size="14">and destination 0x00–0x0B are omitted. The test doesn't install the destination ArrayRef.</text>
   </g>
 </svg>

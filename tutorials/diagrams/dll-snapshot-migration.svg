@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="455" viewBox="0 0 800 455" role="img" aria-labelledby="title desc">
+  <title id="title">Runtime: DLLs describe, the host plans and copies</title>
+  <desc id="desc">The source and destination DLL fill separate host-owned metadata arenas. Each snapshot contains copied names and both kinds of offsets. The host combines region and field offsets to move four bytes from source offset 12 to destination offset 20. It can plan after the source DLL unloads because the host owns the snapshot and the state block.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="800" height="455" rx="12" fill="#F5F9FF"/>
+  <path d="M24 44H776" stroke="#CDDAEA"/><path d="M24 44h34" stroke="#365CC7" stroke-width="2"/>
+  <g fill="#15283F" font-family="Inter, Segoe UI, system-ui, sans-serif">
+    <text x="24" y="31" font-size="20" font-weight="700">Runtime · DLLs describe, the host plans and copies</text>
+    <g stroke="#536B82">
+      <rect x="24" y="60" width="360" height="59" rx="6" fill="#C9DEFF"/>
+      <rect x="416" y="60" width="360" height="59" rx="6" fill="#C9DEFF"/>
+      <rect x="24" y="158" width="360" height="78" rx="6" fill="#B9EBDD"/>
+      <rect x="416" y="158" width="360" height="78" rx="6" fill="#B9EBDD"/>
+      <rect x="118" y="272" width="564" height="58" rx="6" fill="#E2EAF4"/>
+      <rect x="118" y="360" width="564" height="58" rx="6" fill="#E4F6EE"/>
+    </g>
+    <g fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)">
+      <path d="M204 119v39"/><path d="M596 119v39"/>
+      <path d="M204 236v36"/><path d="M596 236v36"/>
+      <path d="M400 330v30"/>
+    </g>
+    <g font-size="16" font-weight="700">
+      <text x="40" y="83">Source DLL · V1</text><text x="432" y="83">Destination DLL · V2</text>
+      <text x="40" y="183">Host arena · source layout snapshot</text>
+      <text x="432" y="183">Host arena · destination layout snapshot</text>
+      <text x="134" y="294">Host planner · match Player.hp by name and kind</text>
+      <text x="134" y="382">Host copy · 4 bytes from source 0x0C to destination 0x14</text>
+    </g>
+    <g font-size="14">
+      <text x="40" y="104">Generated field rows + V1’s live region placement</text>
+      <text x="432" y="104">Generated field rows + V2’s live region placement</text>
+      <text x="214" y="143">size query → fill</text><text x="606" y="143">size query → fill</text>
+      <text x="40" y="204">Copied rows and names: Player, hp</text>
+      <text x="432" y="204">Copied rows and names: Player, ammo, hp</text>
+      <text x="40" y="224">12 (region) + 0 (field) = 12 (block offset)</text>
+      <text x="432" y="224">16 (region) + 4 (field) = 20 (block offset)</text>
+      <text x="214" y="258">source layout</text><text x="606" y="258">destination layout</text>
+      <text x="134" y="315">The planner reads metadata, not the engine’s private index.</text>
+      <text x="410" y="349">one CopyOp</text>
+      <text x="134" y="403">State blocks are separate from the arenas. V2 reads hp = 37, ammo = 12.</text>
+      <text x="24" y="440">For the lifetime test, unload V1 after capture. Its arena and state block still belong to the host.</text>
+    </g>
+  </g>
+</svg>

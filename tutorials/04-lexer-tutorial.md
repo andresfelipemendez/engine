@@ -15,7 +15,7 @@ In Step 01a, you wrote layout descriptions by hand. They let the host find `hp` 
 2. **Step 05 — Generate C from the declarations.** The [build-time generator](05-c-codegen-tutorial.md) will use the scanner's tokens to parse `Player` and its fields. It emits both the private `memory.h` and `memory_layout.inc` from those same declarations. When the compiler builds V1 and V2, it evaluates `offsetof(Player, hp)` for each build. Adding `i32 ammo` before `hp` changes the measured field offset from `0` to `4` in the lesson's fixture.
 3. **Step 06 — Use the descriptions at runtime.** Each [DLL](06-dll-migration-tutorial.md) will combine those field rows with its live region placement and copy the complete description into a host-owned arena. The host's existing planner compares the two snapshots and moves the value. **The host never scans `.mem` files during migration.**
 
-![Build-time path: the lexer turns .mem bytes into tokens, the parser finds declarations, the emitter writes C, and the compiler measures the layout for the DLL.](diagrams/codegen-pipeline.svg)
+![Build-time path for V1 and V2: the lexer records text spans; the parser and emitter generate C; the compiler measures two layouts for Step 06.](diagrams/codegen-pipeline.svg)
 
 Keep the two kinds of offsets separate: `hp` starts at **text byte 20** in `struct Player { i32 hp }`, but at **field offset 0** inside V1's `Player`. A `Token.start` points into the source file; it never tells the planner where to copy state.
 
@@ -23,7 +23,7 @@ Keep the two kinds of offsets separate: `hp` starts at **text byte 20** in `stru
 
 Start with `int *count;` rather than a whole `.mem` struct so you can test word boundaries and punctuation before adding schema rules. The **lexer** reads a keyword, a star, a name, and a semicolon. A **parser** would decide that these tokens declare a pointer named `count`. This is a scanner exercise, not a plan to parse full C headers on the migration path. Step 05 will keep the scanner and add `struct`, `{`, and `}`.
 
-Use `memorymigration/memory/lexer.h` and `lexer.c`, where the checkout already keeps the scanner. If starting with an earlier checkpoint, add the two files to the `memory` project. The Google Test executable calls the scanner through `memory.lib`; in Step 05 the schema generator compiles the **same** C source directly. The runtime migration path never calls it.
+Use `memorymigration/memory/lexer.h` and `lexer.c`, where the checkout already keeps the scanner. If starting with an earlier checkpoint, add the two files to the `memory` project. The Google Test executable calls the scanner through `memory.lib`; in Step 05 the host calls a codegen library that uses the **same** scanner source. The runtime migration path never calls it.
 
 ## 1. Decide what a token looks like (`lexer.h`)
 
@@ -408,9 +408,9 @@ This optional C example previews what the `.mem` parser will do with tokens. It 
 int_declaration = KW_INT IDENTIFIER SEMICOLON EOF
 ```
 
-This is a **pattern over token kinds**, not characters. Here's a small example to try separately after the lexer tests pass. Put it in `parse-int-lab/parse_int_example.c` outside the repository. If you compile the sketch, use `memorymigration/memory/` as an include directory and link the same `lexer.c` from Step 04. Don't add this example to `memory_tests` or the generator.
+This is a **pattern over token kinds**, not characters. Here's a small example to try separately after the lexer tests pass. Keep this optional sketch in `memorymigration/memory_test/fixtures/parse_int_example.c`. It uses the existing `lexer.h` and is not a separate project or part of the generator. Leave it out of the build unless you add a caller for it.
 
-```c file:parse-int-lab/parse_int_example.c
+```c file:memorymigration/memory_test/fixtures/parse_int_example.c
 #include "lexer.h"
 
 /* On success, store the identifier token in *name. On failure, stop. */

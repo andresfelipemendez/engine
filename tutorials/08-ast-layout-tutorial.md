@@ -5,15 +5,15 @@
 >
 > 📏 **Compute** member offsets and compare the result with the compiler.
 
-Finish [04 · Lexer](04-lexer-tutorial.md) and revisit [03 · Arena alignment](03-arena-tutorial.md). Use `layout-lab` outside the repository and the **Debug | x64** configuration of `memorymigration/memorymigration.slnx` for the layout tests.
+Start with the scanner from [Step 04](04-lexer-tutorial.md), including the `struct` and brace tokens added in [Step 05](05-c-codegen-tutorial.md#2.%20Teach%20the%20lexer%20just%20three%20new%20tokens). Revisit [03 · Arena alignment](03-arena-tutorial.md). Keep test-only code in `memorymigration/memory_test/` and use **Debug | x64** in the existing `memorymigration/memorymigration.slnx`.
 
 **Where this fits in migration.** The main path in [Step 05](05-c-codegen-tutorial.md) asks the compiler for `offsetof` and `sizeof`; the host doesn't implement the compiler's layout rules. This optional detour lets you predict those numbers yourself. First parse a small C declaration into an abstract syntax tree (AST), a structured description of its declarations. Then compute its layout under one target's rules and compare with the compiler. If parsing and layout disagree, neither lesson changes what the runtime host reads from a DLL. Work through one struct first; the parser snippets are a sketch, not a complete C parser.
 
 ## 1. Pick a tiny grammar and an expected result
 
-Start with tagged struct definitions containing one or more named fields of type `char`, `int`, or `double`. For now, require one field per declaration. No typedefs, pointers, arrays, bit-fields, or packing directives yet. Create `layout-lab` outside the repository and save this fixture there:
+Start with tagged struct definitions containing one or more named fields of type `char`, `int`, or `double`. For now, require one field per declaration. No typedefs, pointers, arrays, bit-fields, or packing directives yet. Save this fixture under `memorymigration/memory_test/fixtures/`:
 
-```c file:layout-lab/record_fixture.h
+```c file:memorymigration/memory_test/fixtures/record_fixture.h
 struct Record {
     char tag;
     int count;
@@ -31,7 +31,7 @@ field      = builtin_type IDENTIFIER ";"
 builtin_type = "char" | "int" | "double"
 ```
 
-For this optional grammar, copy the Step 04 `lexer.h` and `lexer.c` into `layout-lab` before extending them. In those scratch copies add `TOK_KW_STRUCT`, `TOK_KW_CHAR`, and `TOK_KW_DOUBLE` to the enum and keyword classifier if missing. `TOK_KW_INT` is already there. Add `TOK_LBRACE` and `TOK_RBRACE` to the punctuation switch if Step 05 didn't already add them. For an optional scanner check, use the pattern from `Lexer.ConsumesOneStarThenStops`: scan `struct Record {` and expect `TOK_KW_STRUCT`, `TOK_IDENTIFIER`, and `TOK_LBRACE` in that order. Compile only the scratch lexer in that check, not the copy in `memory.lib`. The runnable Google Test checkpoint for this lesson is the compiler comparison in §5; you don't need to integrate the scratch lexer into it.
+Reuse the lexer from `memory.lib` without changing it or making a copy. The scanner reports `char` and `double` as identifiers, so this optional parser checks their spelling in the type position. `int` already has `TOK_KW_INT`. For a scanner check, use the pattern from `Lexer.ConsumesOneStarThenStops`: scanning `struct Record {` should give `TOK_KW_STRUCT`, `TOK_IDENTIFIER`, and `TOK_LBRACE` in that order. The runnable layout checkpoint in §5 doesn't need the parser sketch.
 
 Your parser's first output should be something like:
 
@@ -47,11 +47,13 @@ There are deliberately no byte offsets in that output yet. The source token for 
 
 ## 2. Decide what the AST stores
 
-Create `layout-lab/ast_example.c` for the parser sketch. Reuse the `Token` type from the lexer tutorial and `Arena` from the arena tutorial. Here, a name token is a compact reference back to the original source bytes. An arena-allocated linked list is a simple first choice: you can add fields without knowing how many are coming, and you can keep them in declaration order.
+Keep the parser sketch in `memorymigration/memory_test/fixtures/ast_example.c`, next to the fixture. Leave it out of the build until you give it a caller. Reuse the `Token` type and `Arena` from `memory/`. Here, a name token is a compact reference back to the original source bytes. An arena-allocated linked list is a simple first choice: you can add fields without knowing how many are coming, and you can keep them in declaration order.
 
-```c file:layout-lab/ast_example.c
+```c file:memorymigration/memory_test/fixtures/ast_example.c
 #include "lexer.h"
 #include "arena.h"
+#include <stdbool.h>
+#include <string.h>
 
 typedef enum {
     TYPE_CHAR, TYPE_INT, TYPE_DOUBLE
@@ -70,7 +72,9 @@ typedef struct StructDecl {
 } StructDecl;
 ```
 
-![A file contains a list of struct declarations, and each declaration has its own list of fields in declaration order.](diagrams/ast-structure.svg)
+![The parser follows Record’s field nodes in declaration order; none of the links are byte offsets within Record.](diagrams/ast-structure.svg)
+
+Trace `first_field` and `next` to find `count`. What can the parser tell you about it before any layout calculation? Use §5's `MemberLayout.PadsBeforeAnInt` to check the separate prediction about its byte offset.
 
 The links aren't the layout of the described C structs: they are just how your **parser's own objects** are organized. Keep the file buffer alive so you can print a name with `fwrite(source + name.start, 1, name.length, stdout)`.
 
@@ -78,7 +82,7 @@ The links aren't the layout of the described C structs: they are just how your *
 
 A parser often needs to look before consuming. For example, when reading a struct body, `}` means “there are no more fields.” Keep one current token in the parser. `take` advances only when that token is the kind you expected.
 
-```c file:layout-lab/ast_example.c
+```c file:memorymigration/memory_test/fixtures/ast_example.c
 // ... (your existing TypeKind, FieldDecl, and StructDecl declarations)
 
 /* These examples use lexer.h and arena.h from the earlier tutorials. */
@@ -105,18 +109,27 @@ Initialize `Parser p = {0};`, set `p.lex` to a fresh lexer over your source, set
 
 Each grammar rule can be a function. Here's the field rule. Notice that it validates the tokens before it allocates the node:
 
-```c file:layout-lab/ast_example.c
+```c file:memorymigration/memory_test/fixtures/ast_example.c
 // ... (your existing Parser type and take helper)
+
+static bool is_type_word(const Parser *p, const char *word)
+{
+    const size_t length = strlen(word);
+    return p->current.kind == TOK_IDENTIFIER && p->current.length == length &&
+           memcmp(p->lex.source + p->current.start, word, length) == 0;
+}
 
 static FieldDecl *parse_field(Parser *p)
 {
     TypeKind type;
-    if (take(p, TOK_KW_CHAR, NULL)) {
-        type = TYPE_CHAR;
-    } else if (take(p, TOK_KW_INT, NULL)) {
+    if (take(p, TOK_KW_INT, NULL)) {
         type = TYPE_INT;
-    } else if (take(p, TOK_KW_DOUBLE, NULL)) {
+    } else if (is_type_word(p, "char")) {
+        type = TYPE_CHAR;
+        take(p, TOK_IDENTIFIER, NULL);
+    } else if (is_type_word(p, "double")) {
         type = TYPE_DOUBLE;
+        take(p, TOK_IDENTIFIER, NULL);
     } else {
         return NULL;
     }
@@ -153,7 +166,7 @@ Start `parse_struct` with **one** call to `parse_field` between the braces. Test
 
 One way to append without a special case for the first field uses a pointer to the link where the next field goes:
 
-```c file:layout-lab/ast_example.c
+```c file:memorymigration/memory_test/fixtures/ast_example.c
 static StructDecl *parse_struct(Parser *p)
 {
     // ... (read struct, the tag, and the opening brace)
@@ -179,7 +192,7 @@ static StructDecl *parse_struct(Parser *p)
 
 ## 4. Compute layout in a second pass
 
-Pick a target. For this exercise, use **MSVC x64 with default packing**. Microsoft's [x64 type and storage layout rules](https://learn.microsoft.com/en-us/cpp/build/x64-software-conventions#x64-type-and-storage-layout) give the member alignments and aggregate padding rules for that target. You can get the size and natural alignment of `char`, `int`, and `double` from `sizeof` and `_Alignof` **if your parser is compiled for the same target**. If you want your tool to analyze another target, pass it that target's type layout information instead of using the tool's own `sizeof`.
+Pick a target. For this exercise, use **MSVC x64 with default packing**. Microsoft's [x64 type and storage layout rules](https://learn.microsoft.com/en-us/cpp/build/x64-software-conventions#x64-type-and-storage-layout) give the member alignments and aggregate padding rules for that target. You can get the size and natural alignment of `char`, `int`, and `double` from `sizeof` and `_Alignof` **if your parser is compiled for the same target**. `_Alignof` is C11; if you compile the optional `ast_example.c` with MSVC, use `/TC /std:c11` and the existing `memory/` include path. If you want your tool to analyze another target, pass it that target's type layout information instead of using the tool's own `sizeof`.
 
 Start with `cursor = 0` and `struct_alignment = 1`. For each field, in declaration order:
 
@@ -205,9 +218,9 @@ Store this separately from the AST at first. For example, a layout record can po
 
 ## 5. Make the layout rule pass two compiler checks
 
-Before walking an AST, test the rule for **placing one member**. In a scratch `layout-lab/member_layout.c`, add this compiling stub. Add the file to `memory_tests` as an Existing Item (`/TC`, no precompiled header). Here `cursor` is the end of the preceding member and `alignment` is a known nonzero target alignment.
+Before walking an AST, test the rule for **placing one member**. In `memorymigration/memory_test/fixtures/member_layout.c`, add this compiling stub. Add the file to `memory_tests` as an Existing Item (`/TC`, no precompiled header). Here `cursor` is the end of the preceding member and `alignment` is a known nonzero target alignment.
 
-```c file:layout-lab/member_layout.c
+```c file:memorymigration/memory_test/fixtures/member_layout.c
 #include <stddef.h>
 
 size_t member_offset(size_t cursor, size_t alignment)
@@ -258,7 +271,7 @@ TEST(MemberLayout, PadsBeforeAnInt)
 > [!success] Green
 > Replace the body with the padding calculation below. This helper is for the small test inputs; validate overflow and alignment before applying it to a general layout.
 
-```c file:layout-lab/member_layout.c
+```c file:memorymigration/memory_test/fixtures/member_layout.c
 size_t member_offset(size_t cursor, size_t alignment)
 {
     const size_t remainder = cursor % alignment;
@@ -271,10 +284,10 @@ size_t member_offset(size_t cursor, size_t alignment)
 }
 ```
 
-Run both `MemberLayout` cases. They should pass. Now append one `Record` test to compare the full calculation from §4 with the compiler. Copy `struct Record` from §1 into `layout_test.cpp` above the test. Use four explicit calls instead of walking the AST yet:
+Run both `MemberLayout` cases. They should pass. Now append one `Record` test to compare the full calculation from §4 with the compiler. Include `"fixtures/record_fixture.h"` beside the other includes at the top of `layout_test.cpp` so the compiler test uses the same `Record` definition as §1. Use four explicit calls instead of walking the AST yet:
 
 ```c file:memorymigration/memory_test/layout_test.cpp
-// ... (your existing MemberLayout.PadsBeforeAnInt test; keep the Record definition above the test below)
+// ... (your existing MemberLayout.PadsBeforeAnInt test; keep the fixture include at the top)
 
 TEST(MemberLayout, MatchesRecordIncludingTailPadding)
 {

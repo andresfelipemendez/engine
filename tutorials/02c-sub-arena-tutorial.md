@@ -125,6 +125,8 @@ The persistent range begins at `76 = 0x4C`, takes five bytes (`76–80`), and le
 
 ![One cell per byte: persistent spans five bytes from 0x4C, three padding bytes bring scratch to 0x54, and eight scratch bytes bring root front to 0x5C.](diagrams/sub-arena-ranges.svg)
 
+Use the padding cells to predict the next test: if `back` stops at `0x5C`, is there room to reserve nine scratch bytes? The gap starts before the padding; only the eight bytes at `0x54`–`0x5B` are usable.
+
 ### Check that alignment padding counts against the gap
 
 Append this regression case. Here `back = 92` stands in for the start of an occupied string pool; the test changes the cursor directly only to create a small remaining gap. With `front = 81`, subtract `3` padding bytes from the `11`-byte gap: exactly `8` bytes are usable, not `9`.

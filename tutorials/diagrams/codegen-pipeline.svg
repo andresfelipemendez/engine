@@ -1,37 +1,45 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="360" viewBox="0 0 760 360" role="img" aria-labelledby="title desc">
-  <title id="title">From Player.mem to an engine DLL</title>
-  <desc id="desc">The lexer converts source bytes into tokens. The parser turns those tokens into declarations. The emitter writes C headers and metadata. The compiler builds the DLL and computes offsets from C types.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="416" viewBox="0 0 800 416" role="img" aria-labelledby="title desc">
+  <title id="title">Build time: turn two schemas into compiler-measured layout tables</title>
+  <desc id="desc">Two test schemas differ by an ammo field before hp. The host calls a codegen library. The scanner records source spans; the parser and emitter produce C declarations and metadata expressions. The compiler measures hp at field offset zero in V1 and four in V2. Each build hands its table to a later layout snapshot; the host never scans schemas at runtime.</desc>
   <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
-  <rect width="760" height="360" rx="12" fill="#F5F9FF"/>
-  <path d="M24 40H736" stroke="#CDDAEA"/>
-  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
-  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
-    <text x="28" y="30" font-size="20" font-weight="750">From schema text to an engine DLL</text>
+  <rect width="800" height="416" rx="12" fill="#F5F9FF"/>
+  <path d="M24 44H776" stroke="#CDDAEA"/><path d="M24 44h34" stroke="#365CC7" stroke-width="2"/>
+  <g fill="#15283F" font-family="Inter, Segoe UI, system-ui, sans-serif">
+    <text x="24" y="31" font-size="20" font-weight="700">Build time · the host calls the codegen library</text>
     <g stroke="#536B82">
-      <rect x="28" y="49" width="310" height="45" rx="6" fill="#E2EAF4"/>
-      <rect x="28" y="111" width="310" height="45" rx="6" fill="#D9E8FB"/>
-      <rect x="28" y="173" width="310" height="45" rx="6" fill="#D9E8FB"/>
-      <rect x="28" y="235" width="310" height="45" rx="6" fill="#D9E8FB"/>
-      <rect x="28" y="297" width="310" height="45" rx="6" fill="#B9EBDD"/>
+      <rect x="24" y="58" width="276" height="48" rx="6" fill="#E2EAF4"/>
+      <rect x="24" y="123" width="276" height="48" rx="6" fill="#C9DEFF"/>
+      <rect x="24" y="188" width="276" height="48" rx="6" fill="#C9DEFF"/>
+      <rect x="24" y="253" width="276" height="48" rx="6" fill="#C9DEFF"/>
+      <rect x="24" y="318" width="276" height="48" rx="6" fill="#B9EBDD"/>
     </g>
     <g fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)">
-      <path d="M183 94v17"/><path d="M183 156v17"/><path d="M183 218v17"/><path d="M183 280v17"/>
+      <path d="M162 106v17"/><path d="M162 171v17"/><path d="M162 236v17"/><path d="M162 301v17"/>
+    </g>
+    <g font-size="16" font-weight="700" text-anchor="middle">
+      <text x="162" y="88">Schema fixtures · memory_test</text>
+      <text x="162" y="153">Lexer · Step 04</text>
+      <text x="162" y="218">Parser · Step 05</text>
+      <text x="162" y="283">Emitter · Step 05</text>
+      <text x="162" y="348">C compiler · one build per schema</text>
     </g>
     <g font-size="12">
-      <text x="194" y="107">source bytes</text><text x="194" y="169">tokens</text>
-      <text x="194" y="231">declarations</text><text x="194" y="293">generated C files</text>
-    </g>
-    <g text-anchor="middle" font-size="16" font-weight="700">
-      <text x="183" y="77">Input · schema file</text><text x="183" y="139">Lexer · reads source bytes</text>
-      <text x="183" y="201">Parser · reads tokens</text><text x="183" y="263">Emitter · reads declarations</text>
-      <text x="183" y="325">Compiler · builds the DLL</text>
+      <text x="173" y="119">schema bytes</text><text x="173" y="184">tokens</text>
+      <text x="173" y="249">declarations</text><text x="173" y="314">generated C</text>
     </g>
     <g font-size="14">
-      <text x="360" y="68">Source text in Player.mem:</text><text x="360" y="86" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">struct Player { i32 hp }</text>
-      <text x="360" y="130">Output: token kinds and source spans</text><text x="360" y="148" font-size="12" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">TOK_KW_STRUCT · TOK_IDENTIFIER · TOK_LBRACE …</text>
-      <text x="360" y="192">Output: struct and field declarations</text><text x="360" y="210">Player has one field named hp of type i32.</text>
-      <text x="360" y="254">Output: C headers and layout metadata</text><text x="360" y="272" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">memory.h · engine_api.h · memory_layout.inc</text>
-      <text x="360" y="316">Output: engine DLL built with cl /LD</text><text x="360" y="334">The compiler measures field offsets and sizes.</text>
+      <text x="322" y="78">V1 declares hp; V2 inserts ammo before hp.</text>
+      <text x="322" y="97" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">V1: struct Player { i32 hp }</text>
+      <text x="322" y="143">Output: tokens that point back into the schema text.</text>
+      <text x="322" y="162">In V1, the spelling hp starts at text byte 20.</text>
+      <text x="322" y="208">Output: Player and its typed fields, in declaration order.</text>
+      <text x="322" y="227">The parser knows hp belongs to Player, not its field offset.</text>
+      <text x="322" y="273" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">memory.h + memory_layout.inc</text>
+      <text x="322" y="292">The field table contains offsetof expressions, not guesses.</text>
+      <text x="322" y="338">Compiler-measured hp offset within Player: V1 = 0, V2 = 4.</text>
+      <text x="322" y="357">These are field offsets, not text spans or live block offsets.</text>
     </g>
+    <rect x="24" y="378" width="752" height="26" rx="5" fill="#E4F6EE"/>
+    <text x="36" y="396" font-size="14">Runtime handoff (Step 06): each DLL deep-copies its layout into a host-owned arena.</text>
   </g>
 </svg>

@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="234" viewBox="0 0 800 234" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="265" viewBox="0 0 800 265" role="img" aria-labelledby="title desc">
   <title id="title">The index at byte zero and the three fixed payload slots</title>
   <desc id="desc">The Memory header starts at offset zero and occupies 64 bytes; bytes 4 through 59 are omitted. Engine, Game and Editor occupy four bytes each, starting at offsets 64, 68 and 72. In this example no padding is needed after the header. The first free byte is 76.</desc>
   <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
-  <rect width="800" height="234" rx="12" fill="#F5F9FF"/>
+  <rect width="800" height="265" rx="12" fill="#F5F9FF"/>
   <path d="M24 40H776" stroke="#CDDAEA"/>
   <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
   <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
@@ -42,5 +42,7 @@
     <text x="324" y="185" font-size="14">Offset 64 already aligns: padding is 0 bytes.</text>
     <text x="766" y="212" text-anchor="end" font-size="16" font-weight="700">front: 0x4C (76) · first free byte</text>
     <path d="M732 194v-35" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <rect x="25" y="226" width="741" height="26" rx="5" fill="#E4F6EE"/>
+    <text x="37" y="244" font-size="14">REGION_GAME selects slot 1. The offset stored in that slot is 68 (0x44), not 1.</text>
   </g>
 </svg>

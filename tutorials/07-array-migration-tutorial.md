@@ -177,9 +177,9 @@ Rerun the entire `ArrayMigration` group. This validates the live copy, not owner
 
 For the prototype, use `{0}` as the canonical empty reference, since byte zero is occupied by `Memory`. A reserved array can also have `count == 0` and a nonzero offset and capacity. The declared field metadata says **this field stores an `ArrayRef`**, and describes the element kind, stride, and required alignment. The `ArrayRef` in a live block supplies the current offset, count, and capacity. Neither the reference nor the metadata is enough on its own.
 
-![Copy live scores 10 and 20 from offset 128 in the source to offset 200 in the destination. The two unused source slots are not copied.](diagrams/array-migration.svg)
+![The test copies scores 10 and 20 from source offset 4 to destination offset 12. It skips source value 99, and the third destination slot stays −1.](diagrams/array-migration.svg)
 
-A valid migration can change both **offset** and **capacity**. It preserves the live values and their order. Copying the old `ArrayRef` as an ordinary field would incorrectly point to offset 128 in the new block.
+Trace the brackets before rerunning `ArrayMigration.CopiesLiveScoresToADifferentOffset`: if you copied three scores instead of two, which destination assertion would fail? The third slot at byte `20` (`0x14`) would get `99` instead of `-1`. The test copies eight bytes; it does not yet install the new reference. A full migration can change both **offset** and **capacity**. Copying the source `ArrayRef` as an ordinary field would incorrectly point to byte `4` in the destination instead of byte `12`.
 
 ### How the host and DLL cooperate
 
