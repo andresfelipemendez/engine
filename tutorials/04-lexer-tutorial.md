@@ -1,13 +1,29 @@
-# 04 · Write your first C header lexer
+# 04 · Build a starter lexer for the memory-schema generator
 
 > [!info] What you'll accomplish
-> 🔍 **Scan** source bytes into tokens and record their spans.
+> 🔍 **Scan** source bytes into tokens and record the spans the `.mem` generator will use to read field names.
 >
-> 🧪 **Check** end of input and progress after an invalid byte.
+> 🧪 **Check** end of input and progress after an invalid byte before using the scanner on schema files.
 
-A **lexer** (or **tokenizer**) turns bytes into meaningful pieces called tokens. A **parser** turns those pieces into structure. In `int *count;`, the lexer sees a keyword, a star, a name, and a semicolon. The parser is the part that decides the star means `count` is a pointer.
+Use the `memory_tests` project from [Step 00b](00b-google-test-tutorial.md). If you haven't seen why migration needs two descriptions, revisit [the copy-plan exercise](01a-copy-plan-tutorial.md) first. This checkpoint doesn't need the arena or the DLL loader.
 
-Create `lexer-lab` outside the repository. Create `lexer.h` (token types and API) and `lexer.c` (tokenization) there. The caller is a Google Test file in your existing test project. No arena or file I/O is needed for this checkpoint; loader integration can wait.
+## Where this fits in memory migration
+
+In Step 01a, you wrote layout descriptions by hand. They let the host find `hp` at one offset in the source and a different offset in the destination. Without the destination description, the host could write `hp = 37` to the source offset and overwrite the new `ammo` field. The next question is: **how does each build get a description that matches its private C structs without maintaining a second table by hand?**
+
+1. **Step 04 — Read the schema text.** This lesson builds the scanner that Step 05 will reuse. When it can read `struct Player { i32 hp }`, it will report tokens such as the word `hp`, with a span pointing to that spelling in the source. It won't know that `hp` belongs to `Player`, or where `hp` lives in memory.
+2. **Step 05 — Generate C from the declarations.** The [build-time generator](05-c-codegen-tutorial.md) will use the scanner's tokens to parse `Player` and its fields. It emits both the private `memory.h` and `memory_layout.inc` from those same declarations. When the compiler builds V1 and V2, it evaluates `offsetof(Player, hp)` for each build. Adding `i32 ammo` before `hp` changes the measured field offset from `0` to `4` in the lesson's fixture.
+3. **Step 06 — Use the descriptions at runtime.** Each [DLL](06-dll-migration-tutorial.md) will combine those field rows with its live region placement and copy the complete description into a host-owned arena. The host's existing planner compares the two snapshots and moves the value. **The host never scans `.mem` files during migration.**
+
+![Build-time path: the lexer turns .mem bytes into tokens, the parser finds declarations, the emitter writes C, and the compiler measures the layout for the DLL.](diagrams/codegen-pipeline.svg)
+
+Keep the two kinds of offsets separate: `hp` starts at **text byte 20** in `struct Player { i32 hp }`, but at **field offset 0** inside V1's `Player`. A `Token.start` points into the source file; it never tells the planner where to copy state.
+
+## Set up the small fixture
+
+Start with `int *count;` rather than a whole `.mem` struct so you can test word boundaries and punctuation before adding schema rules. The **lexer** reads a keyword, a star, a name, and a semicolon. A **parser** would decide that these tokens declare a pointer named `count`. This is a scanner exercise, not a plan to parse full C headers on the migration path. Step 05 will keep the scanner and add `struct`, `{`, and `}`.
+
+From the repository root, create `memorymigration/lexer/` for the scanner that the migration tools will share. Put the token types and API in `lexer.h` and the scanner in `lexer.c`. In this lesson, `memory_tests` compiles that source and calls it with a string. In Step 05, the schema generator compiles the **same** source. The migration host and engine DLL don't need to link the lexer.
 
 ## 1. Decide what a token looks like (`lexer.h`)
 
@@ -24,11 +40,11 @@ For `extern int *count;`, the lexer should produce:
 
 `[12, 17)` means start at byte 12 and stop **before** byte 17. You can store this as `start = 12`, `length = 5`. The token doesn't need its own copy of `count`; the original bytes are still in the source buffer.
 
-Create `lexer-lab/lexer.h` with the complete header below.
+Open `memorymigration/lexer/lexer.h`. If you created it with Visual Studio's C module template, keep its `C_MODULE_lexer_H` guard and add the declarations between `#define` and `#endif`. The complete header is below.
 
-```c file:lexer-lab/lexer.h
-#ifndef LEXER_H
-#define LEXER_H
+```c file:memorymigration/lexer/lexer.h
+#ifndef C_MODULE_lexer_H
+#define C_MODULE_lexer_H
 
 #include <stddef.h>
 
@@ -54,18 +70,18 @@ typedef struct {
 
 Token lexer_next(Lexer *lex);
 
-#endif
+#endif /* C_MODULE_lexer_H */
 ```
 
 `Lexer` is the reading state. `Token` is a description of what was just read. Passing `Lexer *` means every call to `lexer_next` advances the same cursor.
 
 ## 2. Write the small helpers (`lexer.c`)
 
-Create `lexer-lab/lexer.c` beside `lexer.h`. Append `lexer_next` to this file in section 3.
+Create `memorymigration/lexer/lexer.c` beside `lexer.h`. Append `lexer_next` to this file in section 3.
 
 Start with **peek**: look at a byte without advancing. Use `int` as the return type so `-1` can mean end of input, while all actual bytes are in `0..255`. Check the boundary *before* looking into the buffer. If the input has eight bytes and `pos` is six, two bytes remain. `ahead = 0` asks for byte six and `ahead = 1` asks for byte seven. `ahead = 2` would ask for byte eight, which is already outside the buffer. That is why the comparison uses `>=`, not `>`.
 
-```c file:lexer-lab/lexer.c
+```c file:memorymigration/lexer/lexer.c
 #include "lexer.h"
 #include <string.h>
 
@@ -123,9 +139,9 @@ The name classifier checks the **length and contents**. The characters in a toke
 
 ## 3. Recognize one star before scanning words
 
-Add `lexer-lab/lexer.c` to `memory_tests` as an Existing Item, using C (`/TC`) and no precompiled header. Add `lexer-lab` to the include directories. Append a compiling stub to `lexer.c`:
+Add `memorymigration/lexer/lexer.c` to `memory_tests` as an Existing Item. Set that file to compile as C (`/TC`) without a precompiled header. In the test project's **Additional Include Directories**, add `$(ProjectDir)..\lexer` so `lexer_test.cpp` can include `lexer.h`. Append a compiling stub to `lexer.c`:
 
-```c file:lexer-lab/lexer.c
+```c file:memorymigration/lexer/lexer.c
 // ... (your existing name_kind helper)
 
 Token lexer_next(Lexer *lex)
@@ -160,7 +176,7 @@ TEST(Lexer, ConsumesOneStarThenStops)
 > [!success] Green
 > Replace only the stub body:
 
-```c file:lexer-lab/lexer.c
+```c file:memorymigration/lexer/lexer.c
 Token lexer_next(Lexer *lex)
 {
     size_t start = lex->pos;
@@ -198,7 +214,7 @@ TEST(Lexer, StopsAnIdentifierBeforeTheStar)
 > [!success] Green
 > Insert this branch immediately after `size_t start = lex->pos;`. The loop is now needed because a word can contain more than one byte. Classify it after scanning the full word so `integer` is not mistaken for `int`.
 
-```c file:lexer-lab/lexer.c
+```c file:memorymigration/lexer/lexer.c
 Token lexer_next(Lexer *lex)
 {
     // ... (keep size_t start = lex->pos;)
@@ -244,7 +260,7 @@ TEST(Lexer, AdvancesPastAnUnknownByte)
 > [!success] Green, one change at a time
 > First consume the unknown byte and return `TOK_ERROR` (keep the EOF guard so a read at the end doesn't advance). Then skip whitespace when starting the next token, read the digit run, and recognize `;`. Rerun after each change to watch the next assertion fail. The complete replacement for `lexer_next` is below. Other punctuation in the switch follows the same one-byte rule; add cases for each spelling before relying on them in a parser.
 
-```c file:lexer-lab/lexer.c
+```c file:memorymigration/lexer/lexer.c
 // ... (keep peek, token, and name_kind; replace lexer_next below)
 
 Token lexer_next(Lexer *lex)
@@ -323,7 +339,7 @@ TEST(Lexer, KeepsWordsSeparateAcrossAComment)
 
 Only try this after the starter lexer works. Add this helper **above** `lexer_next` in `lexer.c`:
 
-```c file:lexer-lab/lexer.c
+```c file:memorymigration/lexer/lexer.c
 // ... (keep name_kind above this helper)
 
 /* 1 means ready to scan the next token; 0 means an unterminated comment. */
@@ -368,7 +384,7 @@ static int skip_trivia(Lexer *lex, Token *error)
 
 Replace the initial whitespace loop in `lexer_next` with:
 
-```c file:lexer-lab/lexer.c
+```c file:memorymigration/lexer/lexer.c
 Token lexer_next(Lexer *lex)
 {
     Token error;
@@ -384,15 +400,15 @@ Now `int/**/count;` produces two separate words. `// comment` at EOF succeeds, b
 
 ## 6. See the boundary between the lexer and the parser
 
-For your first parser, accept exactly one declaration using this rule:
+This optional C example previews what the `.mem` parser will do with tokens. It is not part of the schema generator. To try it, accept exactly one declaration using this rule:
 
 ```text
 int_declaration = KW_INT IDENTIFIER SEMICOLON EOF
 ```
 
-This is a **pattern over token kinds**, not characters. Here's a small example to try separately after the lexer tests pass. Put it in a new scratch file beside `lexer.c`:
+This is a **pattern over token kinds**, not characters. Here's a small example to try separately after the lexer tests pass. Put it in `parse-int-lab/parse_int_example.c` outside the repository. If you compile the sketch, use `memorymigration/lexer/` as an include directory and link the same `lexer.c` from Step 04. Don't add this example to `memory_tests` or the generator.
 
-```c file:lexer-lab/parse_int_example.c
+```c file:parse-int-lab/parse_int_example.c
 #include "lexer.h"
 
 /* On success, store the identifier token in *name. On failure, stop. */
@@ -423,4 +439,4 @@ Call it with a **fresh** lexer for `int count;`. It succeeds and tells you where
 
 Your next exercise: instead of returning only the name, define a declaration node that records the name token and the base type `int`. Then add one optional `*` before the name. At that point you'll want a parser that holds **one lookahead token** so it can check whether the star is present without losing the identifier when it isn't. Don't tackle nested C declarators, macros, or real system headers until this small example works. Raw `#include` and `#if` need preprocessing; skipping them isn't the same as knowing which declarations are active.
 
-Next on the main path: [05 · Build the `.mem` code generator](05-c-codegen-tutorial.md). For an optional C-header exercise, see [08 · Build a struct AST and compute field layouts](08-ast-layout-tutorial.md).
+Next on the main path: [05 · Build the `.mem` code generator](05-c-codegen-tutorial.md). Keep the scanner in `memorymigration/lexer/`. Step 05 extends it there and builds the generator against it. The optional `parse_int_example.c` stays separate: Step 05 adds its own `.mem` grammar. For an optional C-header exercise, see [08 · Build a struct AST and compute field layouts](08-ast-layout-tutorial.md).

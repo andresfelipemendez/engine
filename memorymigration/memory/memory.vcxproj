@@ -141,10 +141,12 @@
   <ItemGroup>
     <ClInclude Include="arena.h" />
     <ClInclude Include="engine_api.h" />
+    <ClInclude Include="lexer.h" />
     <ClInclude Include="memory.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="arena.c" />
+    <ClCompile Include="lexer.c" />
     <ClCompile Include="memory.c" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

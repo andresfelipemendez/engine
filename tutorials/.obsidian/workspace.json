@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "03-arena-tutorial.md",
+                "file": "04-lexer-tutorial.md",
                 "mode": "preview",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "03-arena-tutorial"
+              "title": "04-lexer-tutorial"
             }
           }
         ]
@@ -191,13 +191,13 @@
   },
   "active": "d09ab22508151ee4",
   "lastOpenFiles": [
+    "03-arena-tutorial.md",
     "diagrams/arena-alignment-address.svg",
     "diagrams/arena-alignment-bits.svg",
     "02c-sub-arena-tutorial.md",
     "02b-string-pool-tutorial.md",
     "02a-live-layout-tutorial.md",
     "02-memory-index-tutorial.md",
-    "03-arena-tutorial.md",
     "diagrams/arena-bump.svg",
     "diagrams/live-game-offset.svg",
     "diagrams/sub-arena-ranges.svg",
@@ -206,7 +206,6 @@
     "diagrams/memory-index.svg",
     "diagrams/marker-padding.svg",
     "diagrams/copy-range.svg",
-    "diagrams/codegen-pipeline.svg",
     "diagrams",
     "01a-copy-plan-tutorial.md",
     "01-first-memory-migration-test.md",

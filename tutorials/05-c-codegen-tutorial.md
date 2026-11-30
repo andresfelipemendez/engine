@@ -11,7 +11,7 @@ Instead of TOML or parsing full C headers, give the generator one job: read a sm
 
 ## Prerequisites
 
-Finish [03 · Arena allocation](03-arena-tutorial.md) and [04 · Lexer](04-lexer-tutorial.md). Create `codegen-lab` outside the repository and copy your working `lexer.h` and `lexer.c` into it. Build this scratch version independently of any legacy generator project.
+Finish [03 · Arena allocation](03-arena-tutorial.md) and [04 · Lexer](04-lexer-tutorial.md). Create `codegen-lab` outside the repository for the generator exercise and its outputs. Reuse `memorymigration/lexer/lexer.h` and `lexer.c` directly from the repository; don't copy them into the lab. Build the generator independently of any legacy generator project.
 
 ## 1. Create two input fixtures
 
@@ -46,9 +46,9 @@ Leave defaults and numeric field IDs out of the grammar for now. The engine init
 
 ## 2. Teach the lexer just three new tokens
 
-Start from the [lexer tutorial](04-lexer-tutorial.md). In the scratch `lexer.h`, add `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE` to `TokenKind`. In the scratch `lexer.c`, add the following check to `name_kind` before its fallback:
+Start from the [lexer tutorial](04-lexer-tutorial.md). In `memorymigration/lexer/lexer.h`, add `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE` to `TokenKind`. In `memorymigration/lexer/lexer.c`, add the following check to `name_kind` before its fallback:
 
-```c file:codegen-lab/lexer.c
+```c file:memorymigration/lexer/lexer.c
 static TokenKind name_kind(const char *text, size_t length)
 {
     // ... (keep the existing keyword checks)
@@ -63,7 +63,7 @@ if (length == 6 && memcmp(text, "struct", 6) == 0) {
 
 In the same file, add the brace cases to the `lexer_next` punctuation switch. Keep its other cases and default branch.
 
-```c file:codegen-lab/lexer.c
+```c file:memorymigration/lexer/lexer.c
 Token lexer_next(Lexer *lex)
 {
     // ... (keep the existing word and number handling)
@@ -96,7 +96,7 @@ Test `struct Player { i23 hp }` too. That is valid **tokenization**; `i23` is ju
 
 ## 3. Parse one struct in generate_memory.c
 
-Create `codegen-lab/generate_memory.c` beside `lexer.c`. Copy the includes, types, `take`, `spelling_is`, and `parse_field` below. For now, give `parse_struct` the shown signature but a stub body: `(void)p; (void)out; return 0;`. Save the full loop for the second test.
+Create `codegen-lab/generate_memory.c` in the lab. It includes `lexer.h` from the repository through the include path. Copy the includes, types, `take`, `spelling_is`, and `parse_field` below. For now, give `parse_struct` the shown signature but a stub body: `(void)p; (void)out; return 0;`. Save the full loop for the second test.
 
 The AST can be two nested arrays. Store name tokens as byte spans into the source buffer, and keep that buffer alive until you finish writing the output. A fixed limit is fine for a first tool; diagnose exceeding it rather than writing past the array.
 
@@ -213,7 +213,7 @@ int schema_field_count(const char *source, size_t length)
 #endif
 ```
 
-In `memory_tests`, remove the Step 04 `lexer-lab/lexer.c` project item without deleting the file, and replace its include directory with `codegen-lab`. Add `codegen-lab/lexer.c` and `codegen-lab/generate_memory.c` as **Existing Items**. Compile only one copy of the lexer, so its symbols are defined once. For those two files use `/TC /std:c11` and no precompiled header. Set `CODEGEN_TEST` in the **file-level** preprocessor definitions for `generate_memory.c`. Append to `memorymigration/memory_test/test.cpp`:
+In `memory_tests`, keep the Step 04 `memorymigration/lexer/lexer.c` project item and its include directory. Add `codegen-lab` to the include directories and add only `codegen-lab/generate_memory.c` as an **Existing Item**. Compile it with `/TC /std:c11` and no precompiled header. Set `CODEGEN_TEST` in the **file-level** preprocessor definitions for `generate_memory.c`. Append to `memorymigration/memory_test/test.cpp`:
 
 ```c file:memorymigration/memory_test/test.cpp
 // ... (your existing LiveLayout and copy tests)
@@ -638,13 +638,14 @@ int main(int argc, char **argv)
 
 This first build tool handles the single-struct fixture. Add multiple declarations and identifier validation as separate parser checkpoints before accepting general schemas.
 
-From `codegen-lab` in the x64 Native Tools Command Prompt, rebuild and run (skip any `mkdir` for a directory you already created):
+From `codegen-lab` in the x64 Native Tools Command Prompt, set `ENGINE_REPO` to the absolute repository root, then rebuild and run. The generator compiles the repo's lexer directly; the build outputs stay in the lab. Skip any `mkdir` for a directory you already created.
 
 ```cmd
+set "ENGINE_REPO=C:\path\to\engine"
 mkdir build
 mkdir build\v1
 mkdir build\v2
-cl /nologo /W4 /TC /std:c11 lexer.c generate_memory.c /Fe:build\generate_memory.exe
+cl /nologo /W4 /TC /std:c11 /I"%ENGINE_REPO%\memorymigration\lexer" "%ENGINE_REPO%\memorymigration\lexer\lexer.c" generate_memory.c /Fe:build\generate_memory.exe
 build\generate_memory.exe schemas\player-v1.mem build\v1
 build\generate_memory.exe schemas\player-v2.mem build\v2
 ```
