@@ -47,5 +47,10 @@ static TokenKind name_kind(const char* text, size_t length)
 
 Token lexer_next(Lexer* lex)
 {
-	return token(lex, TOK_EOF, lex->pos);
+	size_t start = lex->pos;
+	if (peek(lex, 0) == '*') {
+		++lex->pos;
+		return token(lex, TOK_STAR, start);
+	}
+	return token(lex, TOK_EOF, start);  
 }
