@@ -30,5 +30,22 @@ TEST(Lexer, StopsAIdentifierBeforeTheStart)
 	EXPECT_EQ(TOK_IDENTIFIER, word.kind);
 	EXPECT_EQ(7u, word.length);
 	EXPECT_EQ(TOK_STAR, lexer_next(&lex).kind);
+}
+
+TEST(Lexer, AdvancesPastUnknonByte)
+{
+	const char text[] = "@ 16;";
+	Lexer lex = {
+		.source = text,
+		.length = sizeof(text) - 1,
+		.pos = 0
+	};
 	
+	EXPECT_EQ(TOK_ERROR, lexer_next(&lex).kind);
+	Token number = lexer_next(&lex);
+	EXPECT_EQ(TOK_DECIMAL, number.kind);
+	EXPECT_EQ(2u, number.start);
+	EXPECT_EQ(2u, number.length);
+	EXPECT_EQ(TOK_SEMICOLON, lexer_next(&lex).kind);
+	EXPECT_EQ(TOK_EOF, lexer_next(&lex).kind);
 }

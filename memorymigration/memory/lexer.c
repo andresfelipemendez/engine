@@ -47,9 +47,16 @@ static TokenKind name_kind(const char* text, size_t length)
 
 Token lexer_next(Lexer* lex)
 {
-	size_t start = lex->pos;
+	while (is_space(peek(lex,0))) {
+		lex->pos++;
+	}
 
+	size_t start = lex->pos;
 	int c = peek(lex, 0);
+	if (c == -1) {
+		return token(lex, TOK_EOF, start);
+	}
+
 	if (is_name_start(c)) {
 		do {
 			++lex->pos;
@@ -61,10 +68,23 @@ Token lexer_next(Lexer* lex)
 		return token(lex, kind, start);
 	}
 
-
-	if (peek(lex, 0) == '*') {
-		++lex->pos;
-		return token(lex, TOK_STAR, start);
+	if (is_digit(c)) {
+		do {
+			lex->pos++;
+		} while (is_digit(peek(lex, 0)));
+		return token(lex, TOK_DECIMAL, start);
 	}
-	return token(lex, TOK_EOF, start);  
+
+	lex->pos++;
+	switch (c)
+	{
+	case'*':return token(lex, TOK_STAR, start);
+	case';':return token(lex, TOK_SEMICOLON, start);
+	case',':return token(lex, TOK_COMMA, start);
+	case'(':return token(lex, TOK_LPAREN, start);
+	case')':return token(lex, TOK_RPAREN, start);
+	case'[':return token(lex, TOK_LBRACKET, start);
+	case']':return token(lex, TOK_RBRACKET, start);
+	default:return token(lex, TOK_ERROR, start);
+	}
 }
