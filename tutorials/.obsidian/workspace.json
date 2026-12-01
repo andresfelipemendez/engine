@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "01a-copy-plan-tutorial.md",
+                "file": "04-lexer-tutorial.md",
                 "mode": "preview",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "01a-copy-plan-tutorial"
+              "title": "04-lexer-tutorial"
             }
           }
         ]
@@ -83,7 +83,8 @@
       }
     ],
     "direction": "horizontal",
-    "width": 498.19921875
+    "width": 200,
+    "collapsed": true
   },
   "right": {
     "id": "2bc996070000eb6a",
@@ -190,30 +191,26 @@
   },
   "active": "d09ab22508151ee4",
   "lastOpenFiles": [
-    "diagrams/valid-layout.svg",
-    "diagrams/copy-plan-match.svg",
-    "01-first-memory-migration-test.md",
-    "06-dll-migration-tutorial.md",
-    "07-array-migration-tutorial.md",
-    "diagrams/skip-trivia.svg",
-    "diagrams/lexer-word.svg",
-    "diagrams/lexer-peek.svg",
-    "diagrams/lexer-next-flow.svg",
-    "02b-string-pool-tutorial.md",
     "05-c-codegen-tutorial.md",
-    "08-ast-layout-tutorial.md",
-    "03-arena-tutorial.md",
-    "04-lexer-tutorial.md",
+    "diagrams/valid-layout.svg",
+    "diagrams/spelling-is.svg",
     "diagrams/snapshot-pack.svg",
     "diagrams/snapshot-ownership.svg",
-    "diagrams/fixture-state.svg",
-    "diagrams/engine-module.svg",
-    "diagrams/capture-layout.svg",
+    "diagrams/skip-trivia.svg",
+    "diagrams/read-schema.svg",
+    "diagrams/parser-take.svg",
+    "diagrams/parser-init.svg",
+    "diagrams/parse-struct.svg",
+    "diagrams/parse-schema.svg",
+    "04-lexer-tutorial.md",
+    "03-arena-tutorial.md",
     "02c-sub-arena-tutorial.md",
+    "02b-string-pool-tutorial.md",
     "02a-live-layout-tutorial.md",
     "02-memory-index-tutorial.md",
     "diagrams",
     "01a-copy-plan-tutorial.md",
+    "01-first-memory-migration-test.md",
     "00b-google-test-tutorial.md",
     "00a-memory-library-tutorial.md",
     "Welcome.md"

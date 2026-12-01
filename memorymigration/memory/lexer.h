@@ -1,7 +1,12 @@
 #ifndef LEXER_H
 #define LEXER_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include <stddef.h>
+#include <stdbool.h>
 
 typedef enum {
 	TOK_EOF,
@@ -35,5 +40,23 @@ typedef struct {
 } Lexer;
 
 Token lexer_next(Lexer* lex);
+
+int peek(const Lexer* lex, size_t ahead);
+
+Token token(const Lexer* lex, TokenKind kind, size_t start);
+
+bool is_name_start(int c);
+
+bool is_digit(int c);
+
+bool is_space(int c);
+
+bool skip_trivia(Lexer* lex, Token* error);
+
+TokenKind name_kind(const char* text, size_t length);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* LEXER_H */

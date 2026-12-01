@@ -1296,7 +1296,7 @@ The "aligned for any ordinary C type" guarantee is [C99 §7.20.3](https://www.op
 
 ### 3.6 Compile the generated tables and capture them
 
-Every piece the generated code calls now exists, so compile it. This used to be Step 05's last section; it moved here because it needs `layout_snapshot.c`.
+Compile the generator output now that `layout_snapshot.c` and `arena_push` exist. This is the first checkpoint that checks the generated text as C and uses the measured field offsets to copy state.
 
 Regenerate both fixtures with the Step 05 commands so `build\v1` and `build\v2` are current. Create `memorymigration/memory_test/generated_v1.c` and `generated_v2.c` beside `test.cpp`. Use the snippet below for V1; for V2, change the three `_v1` aliases to `_v2` and include `build/v2/memory_layout.inc`. Add both to `memory_tests` as **Existing Items**, and set each file's properties to compile as C (`/TC`, C Language Standard **ISO C11**) with **Precompiled Header: Not Using**. Two translation units keep the incompatible `Player` definitions apart.
 
@@ -1450,12 +1450,13 @@ cl /nologo /W4 /TC /LD /DFIXTURE_VERSION=2u abi_fixture.c /Fobuild\no_layout.obj
 
 `/Ibuild\v1` makes `#include "memory_layout.inc"` find V1's generated file; `/I..\memory` finds `layout_snapshot.h` and `arena.h`. `layout_snapshot.c` and `arena.c` are compiled into the DLL because the template's exports call them. `/Fobuild\v1\` (with the trailing backslash) puts all three object files there. **Rebuild after every regeneration**: a stale DLL tests last time's tables.
 
-The tests need to find these files from wherever Test Explorer runs them. Set `ENGINE_TEST_DIR` to the absolute `memory_test` path. From the developer prompt:
+The tests need to find these files from wherever Test Explorer runs them. Set `ENGINE_TEST_DIR` to the absolute `memory_test` path. In the developer prompt, stay in `memorymigration\memory_test` and run `set "ENGINE_TEST_DIR=%CD%"`. After adding the `Platform` tests in §4.3, build **Debug | x64** and run:
 
 ```cmd
-set "ENGINE_TEST_DIR=%CD%"
 ..\x64\Debug\memory_test.exe --gtest_filter=Platform.*
 ```
+
+If your solution uses a different executable name or output directory, use the path reported by the build. A run that says `Running 0 tests` isn't a pass: check that `dll_test.cpp` is in the project and that you rebuilt the executable.
 
 For Test Explorer, create this `.runsettings` file, replace the path, and select it under **Test → Configure Run Settings** ([Microsoft run settings](https://learn.microsoft.com/en-us/visualstudio/test/configure-unit-tests-by-using-a-dot-runsettings-file)):
 
@@ -1856,21 +1857,21 @@ TEST(DllSnapshot, ErrorSurvivesTheUnload)
     Arena arena;
     /* One byte short of what the DLL asked for. */
     arena_init(&arena, buffer, bytes - 1);
-    EngineLayout layout = {};
+    EngineLayout layout = {.block_size = 123};
     const bool filled = module.layout(NULL, 0, &arena, &layout, &err);
-    ASSERT_TRUE(engine_module_close(&module, &err)) << err.message;
+    Error close_err = {};
+    EXPECT_TRUE(engine_module_close(&module, &close_err)) << close_err.message;
     EXPECT_FALSE(filled);
+    EXPECT_EQ(0u, arena.used);
+    EXPECT_EQ(123u, layout.block_size);
     EXPECT_STREQ("layout arena too small", err.message);
     free(buffer);
 }
 ```
 
-`ErrorSurvivesTheUnload` works because `Error.message` is an array inside the host's struct, not a pointer to a string in the DLL.
+Run `DllSnapshot.*` with the working DLL. Expect both cases to pass. `ErrorSurvivesTheUnload` checks that the one-byte-short fill published neither a cursor nor a layout. The error remains readable because `Error.message` is an array inside the host's struct, and a separate `close_err` keeps unload from overwriting it.
 
-**Predict, then verify.** Temporarily make `snapshot_layout` shallow again (`*out = *layout; return true;` at the top), rebuild `memory.lib` **and** `snapshot_fixture.dll`, and run `SnapshotLayout.*` and `DllSnapshot.*`. Which test tells you first, and which one might crash instead of failing?
-
-> [!question]- Answer
-> `SnapshotLayout.OwnsEveryRowAndName` fails cleanly in-process. `DllSnapshot.NamesSurviveTheUnload` reads names through pointers into an unmapped DLL: it may crash, print garbage, or even pass by luck if the pages weren't reused. That's why ownership is tested before any unload. Restore `snapshot_layout` and rebuild both.
+**Predict, then verify safely.** Temporarily make `snapshot_layout` shallow again (`*out = *layout; return true;` at the top). Rebuild the test executable and run **only** `SnapshotLayout.OwnsEveryRowAndName`. Its range checks should fail while the original tables are still alive. Do not run `DllSnapshot.*` against a shallow build: dereferencing its pointers after unload is undefined. Restore the deep copy, rebuild the test executable and `snapshot_fixture.dll`, and rerun `SnapshotLayout.*` and `DllSnapshot.*`.
 
 ## 5. Give each DLL its own live block
 
@@ -1887,10 +1888,13 @@ Create `memorymigration/memory_test/engine_fixture.c`. It plays the engine: it e
 ```c file:memorymigration/memory_test/engine_fixture.c
 #include "memory_layout.inc"
 
+/* Allow the final checkpoint to change placement without changing initialization. */
+#ifndef ENGINE_WORDS
 #ifdef PLAYER_HAS_AMMO
 #define ENGINE_WORDS 2
 #else
 #define ENGINE_WORDS 1
+#endif
 #endif
 
 /* The engine's private index: where Player lives in this build's block. */
@@ -2107,8 +2111,7 @@ TEST(EngineInstance, CapturesTheLiveLayout)
 > [!failure] Red
 > `region_count` is `0`: the instance never asked for a layout.
 
-> [!success] Green (first try)
-> After `init` succeeds, capture the layout of this live block into the instance's arena. Replace the `init` check:
+After `init` succeeds, ask the DLL to describe this live block and capture the result in the instance's arena. Replace the `init` check in `engine_instance_open`, rebuild, and rerun `EngineInstance.*`:
 
 ```c file:memorymigration/memory/engine_host.c
     /* Each failure below has already written err; close_err only keeps it from being overwritten. */
@@ -2120,8 +2123,8 @@ TEST(EngineInstance, CapturesTheLiveLayout)
     }
 ```
 
-> [!failure] Red again
-> Now **every** `EngineInstance` test fails with `this fixture only describes a fixed layout`. That's §3.7's refusal working as designed: the host passed a live block, and the build can't describe one yet.
+> [!failure] Red at the new boundary
+> `CapturesTheLiveLayout` now fails at `engine_instance_open`, with `this fixture only describes a fixed layout`. The other tests that expect a successful open fail there too. That's §3.7's refusal working as designed: the host passed a live block, and the build can't describe one yet.
 
 > [!success] Green
 > Give the template a hook and the fixture an implementation. In `memory_layout_suffix.inc`, declare the hook before `fixed_layout`, and use it in `engine_get_layout`:
@@ -2186,13 +2189,13 @@ static bool describe_live(const void *block, uint64_t size, RegionLayout *region
 
 Regenerate V1, V2, and bad; rebuild the three engine DLLs and `snapshot_fixture.dll`; rerun `EngineInstance.*`, `GeneratedLayout.*`, and `DllSnapshot.*`. `CapturesTheLiveLayout` now reports offset `12`, and `RejectsALiveBlockWithoutAHook` still passes because `generated_v1.c` doesn't define `ENGINE_LIVE_LAYOUT`.
 
-**Why this works.** `snapshot_layout` copies whatever rows `layout.regions` points at, so `describe_live` only has to swap in one row with a different `offset`. The field rows inside it still point at the generated `fields_Player`, and the packer copies those too. `live_region` is declared outside the `if` because the snapshot call reads it after the `if` ends. (shortcut: one `live_region` covers this one-region fixture; a multi-region engine fills an array of them.)
+**Why this works.** `snapshot_layout` copies whatever rows `layout.regions` points at, so `describe_live` only has to swap in one row with a different `offset`. The field rows inside it still point at the generated `fields_Player`, and the packer copies those too. `live_region` is declared outside the `if` because the snapshot call reads it after the `if` ends. One `live_region` covers this one-region fixture; a multi-region engine would fill an array of them.
 
 ## 6. Diff the descriptions into a copy plan
 
 ### 6.1 `migrate_block`: plan, then copy everything or nothing
 
-Step 01a's `build_copy_plan` and `copy_field` do the real work. `migrate_block` puts them together and adds the one rule the planner can't know: the blocks must actually be as big as their layouts claim. It's pure C, so it's test-driven with hand-written layouts.
+Step 01a's `build_copy_plan` and `copy_field` do the real work. `migrate_block` puts them together and checks what the planner can't know: the backing blocks must be at least as big as their layouts claim. For this exercise, pass valid layout and block descriptors, a live `Error` output, and distinct, non-overlapping backing ranges as in [Step 01](01-first-memory-migration-test.md). This is not an in-place migration API. Test it first with hand-written layouts and no DLLs.
 
 Declare it in `memorymigration/memory/memory.h`, before `describe_game`, and add a stub to `memory.c` that returns `false`. Add `#include <stdio.h>` to `memory.c` for `SET_ERROR`'s `snprintf`. Create `memorymigration/memory_test/migrate_test.cpp` and add it to `memory_tests`:
 
@@ -2475,12 +2478,12 @@ TEST(DllMigration, RejectsTheBadCandidateAndKeepsV1)
 }
 ```
 
-Run `DllMigration.*`. Expect three passes: V2 reads `hp = 37` and `ammo = 12` through its own code; planning works after V1's code is gone; and the `u32` candidate is refused while V1 still reads `37`.
+From `memorymigration\memory_test`, set `ENGINE_TEST_DIR` as in §4.1, build **Debug | x64**, and run `..\x64\Debug\memory_test.exe --gtest_filter=DllMigration.*` (or select that group in Test Explorer with the fixture settings enabled). Expect three passes: V2 reads `hp = 37` and `ammo = 12` through its own code; planning works after V1's code is gone; and the `u32` candidate is refused while V1 still reads `37`. If `OpenFixture` fails, read the reported path and error first. If a fixed-layout refusal appears, regenerate the `.inc` files and rebuild the DLLs with the live hook from §5.3.
 
-**Predict, then verify.** Rebuild `engine_v2.dll` **without** `/DPLAYER_HAS_AMMO` (so its `engine` array has one word, like V1's) and rerun `MigratesHpIntoV2`. What changes in the plan, and does the test still pass?
+**Predict, then verify.** From `memorymigration\memory_test`, repeat the V2 `cl /LD` command from §5.1 with one extra flag: `/DENGINE_WORDS=1`. Keep `/DPLAYER_HAS_AMMO` so V2 still initializes `ammo` to `12`. What destination offset should the planner use now? Set a breakpoint in `migrate_block` after `build_copy_plan`, run `DllMigration.MigratesHpIntoV2`, and inspect `ops[0].dest_offset` before the copy.
 
 > [!question]- Answer
-> V2's `Player` now starts at byte 12, like V1's, so `hp` is at 12 + 4 = 16 instead of 20. The plan follows the live offset, and `hp` still arrives as `37`. But `engine_init` no longer sets `ammo = 12`, so the `ammo` assertion fails. The migration was right; the fixture changed. Rebuild with the flag.
+> V2's `Player` now starts at block byte `12` (`0x0C`), like V1's. Add the unchanged `hp` field offset of `4` bytes: the destination is block byte `16` (`0x10`), not byte `20` (`0x14`). The test still passes with `hp = 37` and `ammo = 12`. Rebuild V2 without the extra flag and rerun `DllMigration.*`.
 
 **Keep rollback separate from snapshot lifetime.** `MigratesAfterTheSourceUnloads` proves the metadata and state bytes outlive V1's code. It doesn't make a failed migration recoverable on its own: once V1's code is unloaded, nothing can run V1 again. For a transactional reload, keep V1 loaded while preparing and testing V2. On failure, close only V2's instance; on success, switch the active `(module, block)` pair, then close V1. `RejectsTheBadCandidateAndKeepsV1` is that rule in miniature.
 

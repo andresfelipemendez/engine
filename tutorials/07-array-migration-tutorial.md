@@ -5,7 +5,7 @@
 >
 > 🛡️ **Preserve** destination defaults and reject counts that exceed the reserved range.
 
-Use the [Step 01 byte-copy helper](01-first-memory-migration-test.md) and the same Google Test solution (`memorymigration/memorymigration.slnx`, **Debug | x64**). For the second fixture, revisit [sub-arenas](02c-sub-arena-tutorial.md). The exercise doesn't change generated schemas or DLL exports.
+From the repository root, open `memorymigration/memorymigration.slnx` and select **Debug | x64**. Reuse [`copy_field` from Step 01](01-first-memory-migration-test.md) in `memory.lib` and the existing C++20 Google Test project. For the second fixture, revisit [sub-arenas](02c-sub-arena-tutorial.md). You can run both fixtures without generated schemas or DLLs; the final sections show how they relate to [Step 06](06-dll-migration-tutorial.md).
 
 **Where this fits in migration.** Step 06 moved one scalar and left the candidate's defaults intact. An **inline array** adds a count: copy the shared elements, not the whole destination. An **arena-backed array** adds an indirection: the field stores a reference to elements elsewhere in the block, so copying the reference would point at the wrong destination bytes. Prove each case in a unit test before attempting DLL integration. Start with `i32` elements; strings add a terminator rule that would obscure the first checkpoint.
 
@@ -76,7 +76,7 @@ typedef struct {
 // ... (keep the existing function declarations)
 ```
 
-Add this declaration inside the C linkage guards in `memory.h` and a stub definition in `memory.c` that casts the arguments to `void` and returns `false`:
+Add this declaration inside the C linkage guards in `memory.h`. In `memorymigration/memory/memory.c`, add a matching definition below `copy_field`. For the first run its body casts the four arguments to `void` and returns `false`. The header's `<stdint.h>` also supplies `int32_t` and `SIZE_MAX` to the source.
 
 ```c file:memorymigration/memory/memory.h
 // ... (inside the C linkage guards, after copy_field)
@@ -116,19 +116,20 @@ TEST(ArrayMigration, CopiesLiveScoresToADifferentOffset)
 }
 ```
 
-Run the test in two stages. First leave out the lines starting with `ArrayRef bad`.
+Start with only the successful-copy assertions: leave out the `ArrayRef bad` declaration and the two lines below it. Here the `0` words are placeholders, and `99` is deliberately outside the two live scores. A three-element copy would replace the third destination slot with `99` instead of preserving `-1`.
 
 > [!failure] Red
-> the stub returns `false`.
+> Build **Debug | x64** and run `ArrayMigration.CopiesLiveScoresToADifferentOffset` in Test Explorer. It fails at `ASSERT_TRUE`: the stub returns `false` before touching either block.
 
 > [!success] Green
-> for the fixture with known-small offsets and counts, replace the stub body with:
+> Replace the stub below `copy_field` with the known-small-offset version below. Rebuild and run both `ArrayMigration` cases: the new test should see `10, 20, -1` in destination slots 3–5.
 
 ```c file:memorymigration/memory/memory.c
 bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
                  ArrayRef source_ref, ArrayRef destination_ref)
 {
     const size_t bytes_per_score = sizeof(int32_t);
+    /* Copy the live count, not every slot in the source reservation. */
     const size_t scores_to_copy = (size_t)source_ref.count;
     const size_t bytes_to_copy = scores_to_copy * bytes_per_score;
     const CopyOp op = {
@@ -140,13 +141,13 @@ bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
 }
 ```
 
-Rerun; the copied scores are `10, 20`, and `99` was not copied. Next restore the last three test lines.
+Restore the last three test lines. They describe the same two live scores but claim the source reservation has only one slot. The underlying C arrays still have room, so the unchecked branch can fail this test without accessing invalid storage.
 
 > [!failure] Red
-> the helper accepts `count > capacity` because the byte ranges still fit.
+> Rerun `ArrayMigration.CopiesLiveScoresToADifferentOffset`. `EXPECT_FALSE` fails: `copy_field` checked the block bounds, not the source reservation.
 
 > [!success] Green
-> insert the following checks **after** `bytes_per_score` and **before** casting the count or multiplying it. A reference can fail even if the physical block has room: its reserved slice is smaller than the block.
+> Insert the following checks **after** `bytes_per_score` and **before** the live-count comment, cast, and multiplication. The source must contain its own live count, and the destination must reserve at least that many slots.
 
 ```c file:memorymigration/memory/memory.c
 bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
@@ -173,7 +174,7 @@ bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
 }
 ```
 
-Rerun the entire `ArrayMigration` group. This validates the live copy, not ownership of either reserved range; add that validation before using the helper on a DLL's description. Only after this succeeds should an engine install a destination field with the destination offset and the copied count.
+Rerun the entire `ArrayMigration` group; expect two passes. If the bad count still succeeds, make sure your reservation checks run **before** `copy_field`. For a variation, keep the valid source reference, make a copy of `destination_ref` with `.capacity` changed to `1`, and add an `EXPECT_FALSE` call with that reference. Predict why it should fail even though the destination block still has room. This checkpoint validates the live copy, not ownership of either reserved range or installation of a destination reference.
 
 For the prototype, use `{0}` as the canonical empty reference, since byte zero is occupied by `Memory`. A reserved array can also have `count == 0` and a nonzero offset and capacity. The declared field metadata says **this field stores an `ArrayRef`**, and describes the element kind, stride, and required alignment. The `ArrayRef` in a live block supplies the current offset, count, and capacity. Neither the reference nor the metadata is enough on its own.
 

@@ -22,7 +22,7 @@ Predict which stage first knows that `hp` moved by four **memory** bytes. Compar
 
 ## 1. Create two input fixtures
 
-From the repository root, create `memorymigration/memory_test/schemas/` and save this first fixture:
+From the repository root, open or create `memorymigration/memory_test/schemas/` and save this first fixture. The checkout has prototype `player-v1.m` and `player-v2.m` files; the commands below use the `.mem` names and the field order shown here. These are inputs read by `devenv --generate`, not files MSVC compiles.
 
 ```text file:memorymigration/memory_test/schemas/player-v1.mem
 struct Player {
@@ -62,9 +62,9 @@ This lesson accepts exactly one struct per file. Several structs would change th
 
 The parser in §3 needs to see `struct`, `{`, and `}` as their own token kinds. Prove that the lexer doesn't produce them yet before changing it.
 
-In `memorymigration/memory/lexer.h`, add `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE` to `TokenKind`. Adding enum names isn't behavior; it only lets the test below compile, so the failure you see is an assertion rather than an "undeclared identifier" error.
+In `memorymigration/memory/lexer.h`, ensure `TokenKind` contains `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE`. Don't add duplicates if you kept them from the checkout. Adding enum names isn't behavior; it only lets the test below compile, so the failure you see is an assertion rather than an "undeclared identifier" error.
 
-Then append this test to `memorymigration/memory_test/lexter_test.cpp`, after the existing `Lexer` tests:
+Then append this test to `memorymigration/memory_test/lexer_test.cpp` (the file renamed in Step 04), after the existing `Lexer` tests. If you kept working `struct` and brace recognition from the checkout, run the test as a baseline: it should already pass. To replay red, temporarily remove only the `struct` branch and brace cases, not the enum entries.
 
 ```c file:memorymigration/memory_test/lexter_test.cpp
 // ... (your existing Lexer tests)
@@ -97,7 +97,7 @@ The `<< "token " << i` part is Google Test's way to attach a note to a failure, 
 > In `memorymigration/memory/lexer.c`, add the `struct` check to `name_kind` before its fallback. Rerun: token 0 now passes; tokens 2 and 5 still fail.
 
 ```c file:memorymigration/memory/lexer.c
-static TokenKind name_kind(const char *text, size_t length)
+TokenKind name_kind(const char *text, size_t length)
 {
     // ... (keep the existing keyword checks)
 
@@ -178,7 +178,7 @@ All of these share one piece of state, `Parser.current`: the next token nobody h
 
 `generate_memory.h` will declare types that contain `Token` and `Lexer`, so it includes `lexer.h`. [Step 04 §1](04-lexer-tutorial.md#1.%20Decide%20what%20a%20token%20looks%20like%20(%60lexer.h%60)) already gave `lexer.h` its own `extern "C"` block, which lets the C++ tests link to C functions. If your copy predates that, add the block now, after `#include <stddef.h>`, and drop the hand-written `extern "C" { }` around the include in your lexer test file.
 
-If you transcribed an earlier version, set your old `generate_memory.c` aside and replace its contents with just its includes. Delete the old `SchemaParser` tests and the `schema_field_count` declaration: this section replaces them. Then make `memorymigration/memory/generate_memory.h` an empty shell that later steps fill in:
+The checkout already compiles `generate_memory.c` into `memory.lib`; it's the prototype with a public `schema_field_count` and private parser and emitter functions. It doesn't yet implement the `--generate` workflow. To work through this lesson's red–green sequence, save that source outside the checkout for comparison, then replace its contents as shown below. Remove both old `SchemaParser` tests from `test.cpp`, along with their `schema_field_count` calls; the new tests replace them. Keep `#include "generate_memory.h"` in `test.cpp` (or add it after `memory.h` if absent). Reset `memorymigration/memory/generate_memory.h`, including the old `schema_field_count` declaration, to this shell:
 
 ```c file:memorymigration/memory/generate_memory.h
 #ifndef GENERATE_MEMORY_H
@@ -927,6 +927,9 @@ TEST(ParseStruct, RejectsAMissingStructKeyword)
 
 `strlen` needs `<string.h>`; add `#include <string.h>` near the top of `test.cpp`.
 
+> [!failure] Red
+> `ParseStruct.RejectsAMissingStructKeyword` gets `1`: the first `take` fails, but the function ignores it.
+
 > [!success] Green
 > Replace the first line, `take(p, TOK_KW_STRUCT, NULL);`, with:
 
@@ -946,8 +949,11 @@ TEST(ParseStruct, RejectsAMissingName)
 }
 ```
 
+> [!failure] Red
+> `ParseStruct.RejectsAMissingName` gets `1`: the name `take` finds `{`, not an identifier.
+
 > [!success] Green
-> Wrap `take(p, TOK_IDENTIFIER, &out->name);` the same way.
+> Wrap `take(p, TOK_IDENTIFIER, &out->name);` in `if (!take(...)) { return 0; }` using the same arguments.
 
 ```c file:memorymigration/memory_test/test.cpp
 // ... (your existing ParseStruct tests)
@@ -959,8 +965,11 @@ TEST(ParseStruct, RejectsAMissingOpeningBrace)
 }
 ```
 
+> [!failure] Red
+> `ParseStruct.RejectsAMissingOpeningBrace` gets `1`: the brace `take` finds `i32` and leaves it for the field parser.
+
 > [!success] Green
-> Wrap `take(p, TOK_LBRACE, NULL);` the same way.
+> Check `take(p, TOK_LBRACE, NULL)` the same way.
 
 **Refactor with the suite green.** Three `if` blocks that each return `0` say "these must all succeed, in order". Merge them into one condition and rerun `ParseStruct.*`:
 
@@ -985,6 +994,9 @@ TEST(ParseStruct, RejectsABadField)
 }
 ```
 
+> [!failure] Red
+> `ParseStruct.RejectsABadField` gets `1`: the header is valid and the failed field parse is ignored.
+
 > [!success] Green
 > Replace `parse_field(p, &out->fields[0]);` with a checked call:
 
@@ -1003,6 +1015,9 @@ TEST(ParseStruct, RejectsAMissingClosingBrace)
     EXPECT_EQ(0, ParseStructText("struct Player { i32 hp", &decl));
 }
 ```
+
+> [!failure] Red
+> `ParseStruct.RejectsAMissingClosingBrace` gets `1`: the final `take` sees EOF but its result is ignored.
 
 > [!success] Green
 > Move `out->field_count = 1;` above the brace, and return the brace's result:
@@ -1135,7 +1150,36 @@ TEST(ParseStruct, RejectsOneFieldOverTheLimit)
 }
 ```
 
-Both pass. Mutation check: change the guard to `SCHEMA_MAX_FIELDS - 1` and watch `AcceptsTheFieldLimit` fail. Restore it. Don't mutate it the other way: removing the guard brings back the out-of-bounds write. `snprintf` needs `<stdio.h>`, which `generate_memory.h` already includes.
+Both should pass. Compare your completed `parse_struct` against this listing before moving on; this is a recap, not a second definition to append.
+
+```c file:memorymigration/memory/generate_memory.c
+int parse_struct(Parser *p, StructDecl *out)
+{
+    out->field_count = 0;
+    /* Take the header in grammar order; stop at the first mismatch. */
+    if (!take(p, TOK_KW_STRUCT, NULL) ||
+        !take(p, TOK_IDENTIFIER, &out->name) ||
+        !take(p, TOK_LBRACE, NULL)) {
+        return 0;
+    }
+    while (p->current.kind != TOK_RBRACE) {
+        /* Check capacity before asking parse_field to write the next row. */
+        if (out->field_count == SCHEMA_MAX_FIELDS) {
+            return 0;
+        }
+        if (!parse_field(p, &out->fields[out->field_count])) {
+            return 0;
+        }
+        ++out->field_count;
+    }
+    if (out->field_count == 0) {
+        return 0;
+    }
+    return take(p, TOK_RBRACE, NULL);
+}
+```
+
+Mutation check: change the guard to `SCHEMA_MAX_FIELDS - 1` and watch `AcceptsTheFieldLimit` fail. Restore it. Don't mutate it the other way: removing the guard brings back the out-of-bounds write. `snprintf` needs `<stdio.h>`, which `generate_memory.h` already includes.
 
 ### 3.8 Back outside: finish `parse_schema`
 
@@ -1500,7 +1544,7 @@ void emit_memory_header(FILE *out, const char *source, const StructDecl *decl)
 
 Each `%.*s` consumes **two** arguments, a length and a pointer, which is why `length, name` appears twice. `EngineMemory` is the whole block in this lesson: one member per region. §7 explains why its offsets are only valid until you add the Step 02 index.
 
-**What §4 proved.** The text is right for one-struct schemas with `i32` and `u32` fields. It doesn't prove the text compiles; Step 06 §3.6 compiles it.
+**What §4 proved.** The fixture text is right for these one-struct schemas with `i32` and `u32` fields. The parser doesn't check all C reserved names or duplicate member names, so use distinct field names and non-reserved C identifiers in these exercises. The text tests don't prove even the fixtures compile; Step 06 §3.6 compiles them.
 
 ## 5. Emit the tables and shared API
 
@@ -2047,7 +2091,7 @@ As with `read_schema`, the error branches aren't test-driven: you can't make a s
 
 ### 6.3 `generate_memory_file`: write the acceptance checks first
 
-`generate_memory_file` reads a schema, parses it, and writes three files. Every decision in it is now in a tested function, so its test is the command line. Run these from `memorymigration\memory_test` in the x64 Native Tools Command Prompt. `%ERRORLEVEL%` is the previous command's exit status; check it on its own line, because `cmd` expands it when it reads the line.
+`generate_memory_file` reads a schema, parses it, and writes three files. The command line checks that the host, parser, emitters, and filesystem work together. After building the stub below, run the four commands from `memorymigration\memory_test` in the x64 Native Tools Command Prompt. After each command, type `echo %ERRORLEVEL%` on its own line to see its exit status.
 
 | Command | Expected exit status | Expected result |
 | --- | --- | --- |
@@ -2204,7 +2248,7 @@ Open `build\v2\memory_layout.inc`. Expect the macros first, then `fields_Player`
 
 ## 7. What the generator proved
 
-The generator turns a `.mem` schema into `memory.h` and `memory_layout.inc`, every function behind it has its own tests, and the four acceptance commands pass. What it hasn't proved is that the output compiles and means what you intended: [Step 06 §3.6](06-dll-migration-tutorial.md#3.%20Return%20a%20layout%20from%20inside%20the%20DLL) compiles both fixtures into the test executable and drives the Step 01a planner with them.
+When the four acceptance commands meet their expected results, you've proved that the host can turn a `.mem` schema into `engine_api.h`, `memory.h`, and `memory_layout.inc`, and reject malformed input before emission. You haven't yet proved that the output compiles and means what you intended: [Step 06 §3.6](06-dll-migration-tutorial.md#3.%20Return%20a%20layout%20from%20inside%20the%20DLL) compiles both fixtures into the test executable and drives the Step 01a planner with them.
 
 **Predict, then verify.** Step 04 distinguished an invalid byte from a word the grammar doesn't accept. Does `i23` fail during scanning or parsing? You already ran the `player-invalid.mem` acceptance case in §6.3: it printed `invalid .mem schema`, which `generate_memory_file` prints when `parse_schema` fails, not when the lexer does. `i23` is a valid identifier token; only the parser knows it isn't a type.
 

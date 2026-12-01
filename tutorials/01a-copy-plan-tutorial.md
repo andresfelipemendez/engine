@@ -16,7 +16,7 @@ Run the [Step 01 scalar tests](01-first-memory-migration-test.md) first. Use the
 **How every checkpoint works.** Every function with logic in it is public and gets its own tests. You write a test, add a stub so it compiles, watch an assertion fail, pass it with the simplest code, then write the next test that breaks the shortcut. Work goes **outside in**: `build_copy_plan` is what the host calls, so its tests come first. Each helper appears when `build_copy_plan` needs it, and is test-driven on its own first.
 
 > [!tip] If you transcribed an earlier version of this lesson
-> Your `memory.c` already has a `build_copy_plan`, with `static` helpers `fits` and `valid_layout`. This version grows the same planner test by test, splits it into public functions you can test directly, and adds a test for every rule `valid_layout` enforces. Keep your old copy aside and rebuild from the stub in §2. (Your old `fits` takes `int64_t offset`, but layout offsets are `uint64_t`; `range_fits` in §6 fixes the type.)
+> The checkout already has `build_copy_plan` and the private helpers `fits` and `valid_layout`. Save a copy of `memory.c` outside the checkout for comparison. In §2, replace the planner body rather than adding a second definition. Remove the old `valid_layout` before declaring the new one in §3.3. Keep `fits` for now if `describe_game` calls it; [Step 02a](02a-live-layout-tutorial.md) switches that caller to `range_fits`, whose offset is unsigned like the layout's. While rebuilding, run the named checkpoints rather than expecting later `LiveLayout` tests to pass against an unfinished planner.
 
 ## 1. Describe the layouts
 
@@ -50,11 +50,11 @@ typedef struct {
 #endif
 ```
 
-The offsets are `uint64_t`, not `size_t`, because a layout crosses the boundary between builds and must mean the same thing in both. The planner converts to `size_t` only after proving each value fits (§6).
+The offsets are `uint64_t`, not `size_t`, because a layout crosses the boundary between builds and must mean the same thing in both. The planner converts to `size_t` only after validating the ranges (§3).
 
 In `memorymigration/memory/memory.h`, include `engine_api.h`. Every declaration in this lesson goes inside its existing `extern "C"` block, after `copy_field`.
 
-Put the shared fixtures at the bottom of `memorymigration/memory_test/test.cpp`. If you have an older `CopyPlan` test there (with `old_hp` and `new_fields`), delete it: the new one replaces it. `offsetof` ([C99 §7.17](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)) measures where the compiler put each member, so the rows describe the real structs. `PlayerLayout` wraps a field table in a one-region layout, which most tests need.
+Put the shared fixtures after the scalar tests in `memorymigration/memory_test/test.cpp`. In the current checkout, replace the old planner block (from the `PlanPlayerV1` typedef through `TEST(CopyPlan, MovesOnlyHp)`) rather than appending duplicate types and a duplicate test. Keep the `CheckGameSlot` helper and later tests. `offsetof` ([C99 §7.17](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)) measures where the compiler put each member, so the rows describe the real structs. `PlayerLayout` wraps a field table in a one-region layout, which most tests need.
 
 ```c file:memorymigration/memory_test/test.cpp
 // ... (your existing MemoryInit and ScalarMigration tests)
@@ -694,8 +694,11 @@ TEST(ValidLayout, RejectsARegionCountWithoutRegions)
 }
 ```
 
+> [!failure] Red
+> `ValidLayout.RejectsARegionCountWithoutRegions` gets `true`: the fake never checks the array pointer.
+
 > [!success] Green
-> Replace the fake with the layout-level checks:
+> Replace the fake with the layout-level checks, then rerun `ValidLayout.*`:
 
 ```c file:memorymigration/memory/memory.c
 bool valid_layout(const EngineLayout *layout)
@@ -726,6 +729,9 @@ TEST(ValidLayout, RejectsARegionOutsideTheBlock)
 }
 ```
 
+> [!failure] Red
+> `ValidLayout.RejectsARegionOutsideTheBlock` gets `true`: the array exists, but the region's end lies past the block.
+
 > [!success] Green
 > Loop over the regions before `return true;`:
 
@@ -750,6 +756,9 @@ TEST(ValidLayout, RejectsARegionWithoutAName)
 }
 ```
 
+> [!failure] Red
+> `ValidLayout.RejectsARegionWithoutAName` gets `true`: the region's byte range still fits.
+
 > [!success] Green
 > First thing in the region loop: `if (region->name == NULL) { return false; }`.
 
@@ -768,6 +777,9 @@ TEST(ValidLayout, RejectsTwoRegionsWithTheSameName)
     EXPECT_FALSE(valid_layout(&t.layout));
 }
 ```
+
+> [!failure] Red
+> `ValidLayout.RejectsTwoRegionsWithTheSameName` gets `true`: both regions have a name and both fit.
 
 > [!success] Green
 > After the `range_fits` check, compare against every earlier region. Two regions called `Player` would make "match by name" ambiguous.
@@ -793,6 +805,9 @@ TEST(ValidLayout, RejectsAFieldCountWithoutFields)
 }
 ```
 
+> [!failure] Red
+> `ValidLayout.RejectsAFieldCountWithoutFields` gets `true`: the current code doesn't look at the field table.
+
 > [!success] Green
 > Still inside the region loop: `if (region->field_count != 0 && region->fields == NULL) { return false; }`.
 
@@ -807,6 +822,9 @@ TEST(ValidLayout, RejectsAFieldOutsideItsRegion)
     EXPECT_FALSE(valid_layout(&t.layout));
 }
 ```
+
+> [!failure] Red
+> `ValidLayout.RejectsAFieldOutsideItsRegion` gets `true`: the region fits but the field doesn't.
 
 > [!success] Green
 > Add the field loop at the end of the region loop. A field is measured against its **region**, not the block: a field that spills out of `Player` lands in someone else's bytes even if it's still inside the block.
@@ -832,6 +850,9 @@ TEST(ValidLayout, RejectsAFieldWithoutAName)
 }
 ```
 
+> [!failure] Red
+> `ValidLayout.RejectsAFieldWithoutAName` gets `true`: the range check doesn't read names.
+
 > [!success] Green
 > First thing in the field loop: `if (field->name == NULL) { return false; }`.
 
@@ -847,8 +868,11 @@ TEST(ValidLayout, RejectsTwoFieldsWithTheSameName)
 }
 ```
 
+> [!failure] Red
+> `ValidLayout.RejectsTwoFieldsWithTheSameName` gets `true`: the names exist, but nobody checks that they're distinct.
+
 > [!success] Green
-> At the end of the field loop, the same comparison as for regions, against `region->fields[k].name` for every `k < j`.
+> At the end of the field loop, add the same comparison as for regions, against `region->fields[k].name` for every `k < j`.
 
 ```c file:memorymigration/memory_test/test.cpp
 // ... (your existing ValidLayout tests)
@@ -861,6 +885,9 @@ TEST(ValidLayout, RejectsAnUnknownKind)
     EXPECT_FALSE(valid_layout(&t.layout));
 }
 ```
+
+> [!failure] Red
+> `ValidLayout.RejectsAnUnknownKind` gets `true`: kind `99` has no meaning, but its range still fits.
 
 > [!success] Green
 > After the name check in the field loop:
@@ -885,8 +912,11 @@ TEST(ValidLayout, RejectsASizeThatDoesNotMatchItsKind)
 }
 ```
 
+> [!failure] Red
+> `ValidLayout.RejectsASizeThatDoesNotMatchItsKind` gets `true`: the kind is known, but the declared size doesn't match it.
+
 > [!success] Green
-> Right after the unknown-kind check. Rerun `ValidLayout.*`.
+> Insert the size check right after the unknown-kind check. Rerun `ValidLayout.*`.
 
 ```c file:memorymigration/memory/memory.c
             /* The kind fixes the width; any other size means the row is corrupt. */

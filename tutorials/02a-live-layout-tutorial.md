@@ -32,7 +32,7 @@ bool describe_game(MemoryBlock block, const FieldLayout *fields,
 
 ## 2. Describe one initialized fixture
 
-In `memorymigration/memory/memory.c`, add `describe_game` with the declared signature. Cast the five parameters to `void` and return `false` for now.
+In `memorymigration/memory/memory.c`, add `describe_game` with the declared signature, or temporarily replace its body if you started from the checkout that already defines it. Cast the five parameters to `void` and return `false` for now. In `test.cpp`, replace any existing `LiveLayout` fixture and test blocks rather than adding a second set; leave the other suites intact.
 
 `LiveV1` is a **test fixture, not the real engine state**. It gives the test a single C-style struct to view as a `MemoryBlock`, without changing `memory_init` or manually placing bytes. The fixture lives in `test.cpp` because Google Test uses C++; its layout and use here are the same plain structs and offsets we use in the C library:
 
@@ -119,7 +119,7 @@ bool describe_game(MemoryBlock block, const FieldLayout *fields,
 }
 ```
 
-This fixture describes only `Game`. The block alignment of `1` is a placeholder for this already allocated fixture, not an allocation request for a real DLL. `fits` is the private helper from Step 01a. The generic planner doesn't use typed loads and doesn't need the alignment columns to compute byte offsets.
+This fixture describes only `Game`. The block alignment of `1` is a placeholder for this already allocated fixture, not an allocation request for a real DLL. `range_fits` is the unsigned range check from [Step 01a §3.1](01a-copy-plan-tutorial.md#3.%20Refuse%20a%20description%20that%20points%20outside%20its%20own%20memory). If you kept the older private `fits` for `describe_game`, remove it once no callers remain. The generic planner doesn't use typed loads and doesn't need the alignment columns to compute byte offsets.
 
 Run `DescribesOneGame` again. Expect one pass.
 

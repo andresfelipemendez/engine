@@ -5,7 +5,7 @@
 >
 > 📏 **Compute** member offsets and compare the result with the compiler.
 
-Start with the scanner from [Step 04](04-lexer-tutorial.md), including the `struct` and brace tokens added in [Step 05](05-c-codegen-tutorial.md#2.%20Teach%20the%20lexer%20just%20three%20new%20tokens). Revisit [03 · Arena alignment](03-arena-tutorial.md). Keep test-only code in `memorymigration/memory_test/` and use **Debug | x64** in the existing `memorymigration/memorymigration.slnx`.
+From the repository root, open `memorymigration/memorymigration.slnx` and select **Debug | x64**. For the parser sketch, use the [Step 04 scanner](04-lexer-tutorial.md) with `struct` and braces from [Step 05 §2](05-c-codegen-tutorial.md#2.%20Teach%20the%20lexer%20just%20three%20new%20tokens), and revisit [Step 03 arena alignment](03-arena-tutorial.md). For the runnable checkpoint, you only need the `Record` fixture in §1 and the Google Test cases in §5; you can skip the parser sketch in §§2–3. Keep test-only files in `memorymigration/memory_test/`.
 
 **Where this fits in migration.** The main path in [Step 05](05-c-codegen-tutorial.md) asks the compiler for `offsetof` and `sizeof`; the host doesn't implement the compiler's layout rules. This optional detour lets you predict those numbers yourself. First parse a small C declaration into an abstract syntax tree (AST), a structured description of its declarations. Then compute its layout under one target's rules and compare with the compiler. If parsing and layout disagree, neither lesson changes what the runtime host reads from a DLL. Work through one struct first; the parser snippets are a sketch, not a complete C parser.
 
@@ -31,9 +31,9 @@ field      = builtin_type IDENTIFIER ";"
 builtin_type = "char" | "int" | "double"
 ```
 
-Reuse the lexer from `memory.lib` without changing it or making a copy. The scanner reports `char` and `double` as identifiers, so this optional parser checks their spelling in the type position. `int` already has `TOK_KW_INT`. For a scanner check, use the pattern from `Lexer.ConsumesOneStarThenStops`: scanning `struct Record {` should give `TOK_KW_STRUCT`, `TOK_IDENTIFIER`, and `TOK_LBRACE` in that order. The runnable layout checkpoint in §5 doesn't need the parser sketch.
+Reuse the lexer from `memory.lib` without changing it or making a copy. The scanner reports `char` and `double` as identifiers, so this optional parser checks their spelling in the type position. `int` already has `TOK_KW_INT`. If your lexer setup is uncertain, run `Lexer.ScansAStructHeaderAndBraces` from Step 05 §2 in Test Explorer. It checks that the lexer reads the same `struct`–name–`{` prefix used by `Record`.
 
-Your parser's first output should be something like:
+When the parser is eventually wired to a caller that prints the AST, the target output looks like this (the sketch below doesn't print it):
 
 ```text
 Struct Record
@@ -141,8 +141,7 @@ static FieldDecl *parse_field(Parser *p)
     }
 
     /* Allocate only after the field syntax matches; malformed input gets no node. */
-    FieldDecl *field = arena_alloc(p->arena, sizeof(*field),
-                                   _Alignof(FieldDecl));
+    FieldDecl *field = arena_alloc(p->arena, sizeof(*field), _Alignof(FieldDecl));
     if (field == NULL) {
         return NULL;
     }
@@ -155,7 +154,7 @@ static FieldDecl *parse_field(Parser *p)
 }
 ```
 
-Try parsing `int count;` directly with `parse_field`. Now remove the semicolon: the identifier is valid, but `take` sees EOF instead of `;`, so the field rule fails. For a first debugger or token dump, inspect `p.current.start` on failure. Later, report the expected token and track allocation failure separately from syntax errors.
+Trace `parse_field` on `int count;`: after `take(TOK_KW_INT)` the current token is `count`, and after `take(TOK_IDENTIFIER)` it's `;`. On `int count` without the semicolon, the final `take` sees EOF instead of `;`, so the field rule returns `NULL` without allocating. That is the first rejection to test if you wire this sketch to a caller. Later, report the expected token and distinguish allocation failure from syntax errors.
 
 Start `parse_struct` with **one** call to `parse_field` between the braces. Test `struct Record { char tag; };` and check that the node name is `tag` and its `next` is null. Then add `int count;` before `}` and require `tag` followed by `count`. The one-field version fails on the second field. Generalize only then, using this sequence:
 
@@ -218,7 +217,7 @@ Store this separately from the AST at first. For example, a layout record can po
 
 ## 5. Make the layout rule pass two compiler checks
 
-Before walking an AST, test the rule for **placing one member**. In `memorymigration/memory_test/fixtures/member_layout.c`, add this compiling stub. Add the file to `memory_tests` as an Existing Item (`/TC`, no precompiled header). Here `cursor` is the end of the preceding member and `alignment` is a known nonzero target alignment.
+Before walking an AST, test the rule for **placing one member**. In `memorymigration/memory_test/fixtures/member_layout.c`, add this compiling stub. Add the file to the Google Test project as an Existing Item; set its file properties to compile as C (`/TC`, **ISO C11** on MSVC) and **Not Using Precompiled Headers**. Here `cursor` is the end of the preceding member and `alignment` is a known nonzero target alignment. The C++ test calls the C function through the `extern "C"` declaration; it doesn't compile the parser sketch.
 
 ```c file:memorymigration/memory_test/fixtures/member_layout.c
 #include <stddef.h>
@@ -274,6 +273,7 @@ TEST(MemberLayout, PadsBeforeAnInt)
 ```c file:memorymigration/memory_test/fixtures/member_layout.c
 size_t member_offset(size_t cursor, size_t alignment)
 {
+    /* A cursor already on a boundary needs zero padding. */
     const size_t remainder = cursor % alignment;
     size_t padding = 0;
     if (remainder != 0) {
@@ -309,7 +309,7 @@ TEST(MemberLayout, MatchesRecordIncludingTailPadding)
 }
 ```
 
-Build and run the `MemberLayout` group in Test Explorer. Expect all three cases to pass. **Predict, then verify:** if you compared `after_last_member` directly with `sizeof(Record)`, would the member offsets already being correct make that check pass? Try it: it fails with 17 versus 24. Restore the round-up and rerun. This is the same remainder rule from Step 03, applied to a struct's array stride rather than an arena cursor. The compiler is the independent check, not a second copy of your algorithm.
+Build **Debug | x64** and run the `MemberLayout` group in Test Explorer. Expect three passes. If `member_offset` is unresolved at link time, check that `member_layout.c` is in the test project as a C file and that the test declaration still says `extern "C"`. If the exact offsets differ, check the target and packing before changing the rule. **Predict, then verify:** if you compared `after_last_member` directly with `sizeof(Record)`, would the member offsets already being correct make that check pass? Try it: it fails with 17 versus 24. Restore the round-up and rerun. This is the same remainder rule from Step 03, applied to a struct's array stride rather than an arena cursor. The compiler is the independent check, not a second copy of your algorithm.
 
 **What to add next:** Try fixed-size arrays, then pointers, then fields that are another previously defined struct. At that point, you'll want a type representation richer than the three-value `TypeKind` and a lookup table for struct tags. Treat `#pragma pack`, explicit alignment, unions, and bit-fields as later features; don't silently claim correct offsets for input that uses rules you haven't modeled. If you plan to migrate memory between struct versions, record the layout for **each version separately**—matching field names do not imply matching offsets.
 

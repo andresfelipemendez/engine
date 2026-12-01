@@ -41,7 +41,7 @@ Start with C-like input rather than a whole `.mem` struct, so you can test word 
 
 `[12, 17)` means "start at byte 12 and stop **before** byte 17": `start = 12`, `length = 5`. The token doesn't copy `count`; the bytes are still in the source buffer. The **lexer** only finds these pieces. Deciding that they declare a pointer named `count` is a **parser**'s job.
 
-Open `memorymigration/memory/lexer.h` and make it hold just the types for now. The `extern "C"` block lets the C++ tests link to these C functions; `<stddef.h>` stays outside it because C++ requires standard headers outside a linkage block.
+Open `memorymigration/memory/lexer.h` and make it hold just the types for now. The `extern "C"` block lets the C++ tests link to functions compiled as C. Keep the standard include outside the block so only this header's declarations get that linkage specification.
 
 ```c file:memorymigration/memory/lexer.h
 #ifndef LEXER_H
@@ -100,7 +100,9 @@ Check that the `memory` project compiles `memorymigration/memory/lexer.c` as C, 
 #include <string.h>
 ```
 
-The tests go in `memorymigration/memory_test/lexer_test.cpp` (your checkout calls it `lexter_test.cpp`; use that file). Replace its top with the lines below. The `extern "C"` wrapper around the include is no longer needed now that the header has its own. `LEXER_OVER` builds a lexer over a string literal, and `sizeof(text) - 1` drops the terminator: the lexer works with a byte count, not a C string.
+In Solution Explorer, rename the checkout's `lexter_test.cpp` to `lexer_test.cpp` in the `memory_test` project. This keeps the project item and file in sync; don't add a second test file. If starting without it, create `memorymigration/memory_test/lexer_test.cpp` and add it to the test project. Replace the include block with the lines below and keep any existing tests under it. The header now provides C linkage, so drop the manual `extern "C"` wrapper. `LEXER_OVER` builds a lexer over a string literal, and `sizeof(text) - 1` drops the terminator.
+
+If you started with a working lexer, run the **named** test at each checkpoint. Later cases (including the checkout's `SchemaParser` tests) need behavior you are temporarily removing. Step 05 §2 restores the `struct` and brace recognition those parser cases need; §3 replaces the cases themselves.
 
 ```c file:memorymigration/memory_test/lexer_test.cpp
 #include "pch.h"
@@ -1159,7 +1161,7 @@ After the error, `pos` is at the end of input, so the third call returns EOF. A 
 
 ## 9. The finished scanner
 
-Compare your `lexer.c` with this listing:
+Compare your `lexer.c` with this listing. It is the Step 04 baseline; if your file still handles `struct` and braces, keep those cases. Build **Debug | x64** and run `Lexer`, `Peek`, `TokenSpan`, `IsNameStart`, `IsDigit`, `NameKind`, `IsSpace`, and `SkipTrivia` in Test Explorer. If a helper test doesn't link, check that the declaration in `lexer.h` is inside the C linkage guards and the definition in `lexer.c` is no longer `static`.
 
 ```c file:memorymigration/memory/lexer.c
 #include "lexer.h"
@@ -1292,7 +1294,7 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-**Why the scanner can't get stuck.** Look at the diagram in §7 again. Each call to `lexer_next` either returns EOF without moving, at the end of input, or consumes at least one byte: a word, a number, one punctuation byte, one unknown byte, or (through `skip_trivia`) a comment that runs to the end. The input is finite, so any loop of `lexer_next` calls reaches EOF. Every test in this lesson relies on that, and so does every parser loop in Step 05.
+**Why the scanner can't get stuck.** Look at the diagram in §7 again. A call that returns anything other than EOF consumes at least one byte. A call that returns EOF may first advance over trailing trivia, but once `pos == length`, further calls return EOF without moving. A loop that calls `lexer_next` on this finite input can therefore stop on EOF (or reject an error token earlier), as the Step 05 parser does.
 
 ## 10. Predict, then check
 
@@ -1309,6 +1311,6 @@ Answer each question before opening the answers, then add it as a test and run i
 > 3. `TOK_ERROR` with length 1. `skip_trivia` leaves a lone slash alone, and the switch has no case for it.
 > 4. `TOK_ERROR` starting at byte 8: the first comment is skipped, then the loop meets the unterminated one.
 
-**What this lesson proved, and what it didn't.** Every scanner function behaves as its tests say, and `lexer_next` always makes progress. It doesn't know any grammar: `int ;` and `; int` tokenize equally well. Deciding which token sequences are valid is the parser's job.
+**What this lesson proved, and what it didn't.** The tests pin the byte spans, error tokens, progress before EOF, and stable cursor at the end. It doesn't know any grammar: `int ;` and `; int` tokenize equally well. Deciding which token sequences are valid is the parser's job.
 
 Next on the main path: [05 · Build the `.mem` code generator](05-c-codegen-tutorial.md). It adds `struct`, `{`, and `}` to this scanner (one keyword, two `case`s) and builds a parser on top of `lexer_next`, test by test. For an optional C-header exercise, see [08 · Build a struct AST and compute field layouts](08-ast-layout-tutorial.md).
