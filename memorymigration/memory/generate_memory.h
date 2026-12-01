@@ -1,11 +1,48 @@
 #ifndef GENERATE_MEMORY_H
 #define GENERATE_MEMORY_H
 
+#include <stddef.h>
+#include <stdio.h>
+#include <stdbool.h>
+#include "lexer.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-int schema_field_count(const char*, size_t);
+
+
+typedef enum {
+	SCHEMA_I32,
+	SCHEMA_U32
+} SchemaType;
+
+typedef struct {
+	SchemaType type;
+	Token name;
+} FieldDecl;
+
+typedef struct {
+	Token name;
+	size_t field_count;
+	FieldDecl fields[32];
+} StructDecl;
+
+typedef struct {
+	Lexer lex;
+	Token current;
+} Parser;
+
+
+bool parse_schema(const char* source, size_t length, StructDecl* out);
+
+void parser_init(Parser* p, const char* source, size_t length);
+
+bool take(Parser* p, TokenKind kind, Token* out);
+
+bool spelling_is(const char* source, Token t, const char* word);
+
+bool parse_field(Parser* p, FieldDecl* out);
 
 #ifdef __cplusplus
 }

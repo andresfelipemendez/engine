@@ -293,11 +293,115 @@ TEST(LiveLayout, FindsHpAfterGameMoves)
 
 TEST(SchemaParser, ParsesOneField) {
 	const char text[] = "struct Player { i32 hp}";
-	EXPECT_EQ(1, schema_field_count(text, sizeof(text) - 1));
+	StructDecl decl = {};
+	EXPECT_EQ(1, parse_schema(text, sizeof(text) - 1, &decl));
+	EXPECT_EQ(1u, decl.field_count);
 }
 
 
 TEST(SchemaParser, ParsesTwoField) {
 	const char text[] = "struct Player { i32 hp i32 hp}";
-	EXPECT_EQ(2, schema_field_count(text, sizeof(text) - 1));
+	StructDecl decl = {};
+	EXPECT_EQ(1, parse_schema(text, sizeof(text) - 1, &decl));
+	EXPECT_EQ(2u, decl.field_count);
+}
+
+TEST(ParserInit, LoadsTheFirstToken) {
+	const char text[] = "struct Player";
+	Parser p = {};
+	parser_init(&p, text, sizeof(text) - 1);
+	EXPECT_EQ(TOK_KW_STRUCT, p.current.kind);
+	EXPECT_EQ(0u, p.current.start);
+	EXPECT_EQ(6u, p.current.length);
+}
+
+
+TEST(ParserInit, SkipsLeadingSpacesLikeTheLexer) {
+	const char text[] = "  hp";
+	Parser p = {};
+	parser_init(&p, text, sizeof(text) - 1);
+	EXPECT_EQ(TOK_IDENTIFIER, p.current.kind);
+	EXPECT_EQ(2u, p.current.start);
+	EXPECT_EQ(2u, p.current.length);
+}
+
+TEST(Take, AcceptsTheExpectedKind)
+{
+	const char text[] = "{ hp";
+	Parser p = {};
+	parser_init(&p, text, sizeof(text) - 1);
+	EXPECT_TRUE(take(&p,TOK_LBRACE,NULL));
+}
+
+TEST(Take, RefusesADifferentKind)
+{
+	const char text[] = "{ hp";
+	Parser p = {};
+	parser_init(&p, text, sizeof(text) - 1);
+	EXPECT_FALSE(take(&p, TOK_RBRACE, NULL));
+}
+
+
+TEST(Take, MovesToTheNextToken)
+{
+	const char text[] = "{ hp";
+	Parser p = {};
+	parser_init(&p, text, sizeof(text) - 1);
+	ASSERT_TRUE(take(&p, TOK_LBRACE, NULL));
+	EXPECT_EQ(TOK_IDENTIFIER,p.current.kind);
+	EXPECT_EQ(2u, p.current.start);
+}
+
+TEST(Take, StaysOnTheTokenItRefused)
+{
+	const char text[] = "{ hp";
+	Parser p = {};
+	parser_init(&p, text, sizeof(text) - 1);
+	ASSERT_FALSE(take(&p, TOK_RBRACE, NULL));
+	EXPECT_EQ(TOK_LBRACE, p.current.kind);
+	EXPECT_EQ(0u, p.current.start);
+}
+
+TEST(Take, CopiesTheTokenItConsumed)
+{
+	const char text[] = "{ hp";
+	Parser p = {};
+	parser_init(&p, text, sizeof(text) - 1);
+	Token got = {};
+	ASSERT_TRUE(take(&p, TOK_LBRACE, &got));
+	EXPECT_EQ(TOK_LBRACE, got.kind);
+	EXPECT_EQ(0u, got.start);
+	EXPECT_EQ(1u, got.length);
+}
+
+TEST(SpellingIs, MatchesTheSameWord) {
+	const Token t = { .kind = TOK_IDENTIFIER,.start = 0,.length = 3 };
+	EXPECT_TRUE(spelling_is("i32", t, "i32"));
+}
+
+TEST(SpellingIs, RejectsADifferentWord) {
+	const Token t = { .kind = TOK_IDENTIFIER,.start = 0,.length = 3 };
+	EXPECT_FALSE(spelling_is("i23", t, "i32"));
+}
+
+TEST(SpellingIs, ReadsTheTokensOwnBytes) {
+	const Token t = { .kind = TOK_IDENTIFIER,.start = 4, .length = 3 };
+	EXPECT_TRUE(spelling_is("u32 i32", t, "i32"));
+}
+
+TEST(SpellingIs, RejectsALongerTokenWithTheSamePrefix) {
+	const Token t = { .kind = TOK_IDENTIFIER,.start = 0, .length = 4 };
+	EXPECT_FALSE(spelling_is("i320", t, "i32"));
+}
+
+TEST(ParseField, ParsesAnI32Field)
+{
+	const char text[] = "i32 hp }";
+	Parser p = {};;
+	parser_init(&p, text, sizeof(text) - 1);
+	FieldDecl field = {};
+	EXPECT_TRUE(parse_field(&p, &field));
+	EXPECT_EQ(SCHEMA_I32, field.type);
+	EXPECT_EQ(4u, field.name.start);
+	EXPECT_EQ(2u, field.name.length);
 }

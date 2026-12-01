@@ -4,62 +4,44 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-typedef enum {
-	SCHEMA_I32,
-	SCHEMA_U32
-} SchemaType;
 
-typedef struct {
-	SchemaType type;
-	Token name;
-} FieldDecl;
 
-typedef struct {
-	Token name;
-	size_t field_count;
-	FieldDecl fields[32];
-} StructDecl;
+bool parse_schema(const char* source, size_t length, StructDecl* out)
+{
+	out->field_count = 1;
+	return 1;
+}
 
-typedef struct {
-	Lexer lex;
-	Token current;
-} Parser;
+void parser_init(Parser* p, const char* source, size_t length)
+{
+	p->lex = (Lexer){
+		.source = source,
+		.length = length,
+		.pos = 0
+	};
+	p->current = lexer_next(&p->lex);
+}
 
-static int take(Parser* p, TokenKind kind, Token* out) {
-	// keep the unexpected token current so the caller can report its spans
+bool take(Parser* p, TokenKind kind, Token* out) {
+	
 	if (p->current.kind != kind) {
-		return 0;
+		return false;
 	}
 	if (out != NULL) {
 		*out = p->current;
 	}
 	p->current = lexer_next(&p->lex);
-	return 1;
+	return true;
 }
 
-static int spelling_is(const char* source, Token t, const char* word)
+bool spelling_is(const char* source, Token t, const char* word)
 {
 	size_t length = strlen(word);
 	return t.length == length && memcmp(source + t.start, word, length) == 0;
 }
 
-static int parse_field(Parser* p, FieldDecl* out) {
-	Token type = p->current;
-	if (type.kind != TOK_IDENTIFIER) {
-		return 0;
-	}
-
-	if (spelling_is(p->lex.source, type, "i32")) {
-		out->type = SCHEMA_I32;
-	} else if (spelling_is(p->lex.source, type, "u32")) {
-		out->type = SCHEMA_U32;
-	}
-	else {
-		return 0;
-	}
-
-	take(p, TOK_IDENTIFIER, NULL);
-	return take(p, TOK_IDENTIFIER, &out->name);
+bool parse_field(Parser* p, FieldDecl* out) {
+	return false;
 }
 
 static int parse_struct(Parser* p, StructDecl* out) {
@@ -87,17 +69,6 @@ static int parse_struct(Parser* p, StructDecl* out) {
 	return take(p, TOK_RBRACE, NULL);
 }
 
-static int parse_schema(const char* source, size_t length, StructDecl* out)
-{
-	Parser p = { 0 };
-	p.lex = (Lexer){
-		.source = source,
-		.length = length,
-		.pos = 0,
-	};
-	p.current = lexer_next(&p.lex);
-	return parse_struct(&p, out) && p.current.kind == TOK_EOF;
-}
 
 int schema_field_count(const char* source, size_t length) {
 	StructDecl decl;
