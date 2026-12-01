@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="530" viewBox="0 0 760 530" role="img" aria-labelledby="title desc">
+  <title id="title">valid_layout checks the layout, then each region, then each field</title>
+  <desc id="desc">Three nested levels of rules. The layout: block size fits in size_t and a region count has an array. Each region: a name, fits in the block, unique name, a field count has an array. Each field: a name, a known kind, size equal to the kind's size, fits in its region, unique name.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="760" height="530" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">valid_layout · eleven rules, three levels</text>
+    
+    <rect x="28" y="56" width="704" height="88" rx="8" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="42" y="82" font-size="15" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">EngineLayout</text>
+    <text x="58" y="106" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">✓ block_size fits in size_t</text>
+    <text x="58" y="130" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">✓ region_count &gt; 0 ⇒ regions != NULL</text>
+    <rect x="56" y="158" width="676" height="136" rx="8" fill="#DCE7FB" stroke="#536B82" stroke-width="1"/>
+    <text x="70" y="184" font-size="15" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">each RegionLayout</text>
+    <text x="86" y="208" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">✓ name != NULL</text>
+    <text x="86" y="232" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">✓ range_fits(offset, size, block_size)</text>
+    <text x="86" y="256" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">✓ name unique among regions</text>
+    <text x="86" y="280" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">✓ field_count &gt; 0 ⇒ fields != NULL</text>
+    <rect x="84" y="308" width="648" height="160" rx="8" fill="#E4F6EE" stroke="#536B82" stroke-width="1"/>
+    <text x="98" y="334" font-size="15" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">each FieldLayout</text>
+    <text x="114" y="358" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">✓ name != NULL</text>
+    <text x="114" y="382" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">✓ storage_size(kind) != 0</text>
+    <text x="114" y="406" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">✓ size == storage_size(kind)</text>
+    <text x="114" y="430" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">✓ range_fits(offset, size, region.size)</text>
+    <text x="114" y="454" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">✓ name unique in its region</text>
+    <text x="28" y="492" font-size="14">Order matters: a pointer is checked before anything follows it, and a name before strcmp reads it.</text>
+    <text x="28" y="512" font-size="14">Once a layout passes, every region + field offset is inside its block, so the planner's casts are safe.</text>
+  </g>
+</svg>

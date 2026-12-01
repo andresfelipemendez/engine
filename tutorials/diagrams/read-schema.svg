@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="368" viewBox="0 0 760 368" role="img" aria-labelledby="title desc">
+  <title id="title">read_schema uses one spare byte to detect files that are too large</title>
+  <desc id="desc">Byte grid with capacity 5. A 4-byte file fills offsets 0 to 3; fread returns 4, less than 5, so the whole file fit. A 6-byte file fills all 5 cells; fread returns 5, equal to capacity, so the file may be larger and read_schema returns 0.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="760" height="368" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">read_schema · one spare byte answers "did it fit?"</text>
+    <text x="732" y="30" font-size="14" text-anchor="end">one cell = one byte</text>
+    <text x="28" y="66" font-size="16" font-weight="700">read_schema(path, buffer, capacity = 5, &amp;length)   ·   fread asks for 5 bytes</text>
+    <text x="28" y="98" font-size="14" font-weight="700">File "abcd" (4 bytes)</text>
+    <rect x="28" y="110" width="44" height="36" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="50.0" y="133" font-size="12" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x00</text>
+    <text x="50.0" y="166" font-size="14" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">'a'</text>
+    <rect x="72" y="110" width="44" height="36" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="94.0" y="133" font-size="12" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x01</text>
+    <text x="94.0" y="166" font-size="14" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">'b'</text>
+    <rect x="116" y="110" width="44" height="36" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="138.0" y="133" font-size="12" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x02</text>
+    <text x="138.0" y="166" font-size="14" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">'c'</text>
+    <rect x="160" y="110" width="44" height="36" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="182.0" y="133" font-size="12" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x03</text>
+    <text x="182.0" y="166" font-size="14" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">'d'</text>
+    <rect x="204" y="110" width="44" height="36" rx="0" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="226.0" y="133" font-size="12" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x04</text>
+    <text x="226" y="166" font-size="12" text-anchor="middle">unused</text>
+    <text x="270" y="124" font-size="14" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">n = 4 &lt; capacity 5</text>
+    <text x="270" y="144" font-size="14">fread stopped early: the file ended → whole file read, returns 1</text>
+    <text x="28" y="210" font-size="14" font-weight="700">File "abcdef" (6 bytes)</text>
+    <rect x="28" y="222" width="44" height="36" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="50.0" y="245" font-size="12" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x00</text>
+    <text x="50.0" y="278" font-size="14" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">'a'</text>
+    <rect x="72" y="222" width="44" height="36" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="94.0" y="245" font-size="12" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x01</text>
+    <text x="94.0" y="278" font-size="14" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">'b'</text>
+    <rect x="116" y="222" width="44" height="36" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="138.0" y="245" font-size="12" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x02</text>
+    <text x="138.0" y="278" font-size="14" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">'c'</text>
+    <rect x="160" y="222" width="44" height="36" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="182.0" y="245" font-size="12" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x03</text>
+    <text x="182.0" y="278" font-size="14" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">'d'</text>
+    <rect x="204" y="222" width="44" height="36" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="226.0" y="245" font-size="12" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x04</text>
+    <text x="226.0" y="278" font-size="14" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">'e'</text>
+    <text x="270" y="236" font-size="14" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">n = 5 == capacity 5</text>
+    <text x="270" y="256" font-size="14">buffer full: maybe more bytes follow ('f') → returns 0</text>
+    <rect x="28" y="300" width="704" height="52" rx="5" fill="#E4F6EE" stroke="#B9EBDD" stroke-width="1"/>
+    <text x="40" y="322" font-size="14" font-weight="600">The real call uses capacity 4097 for a 4096-byte limit: the spare byte makes</text>
+    <text x="40" y="340" font-size="14" font-weight="600">"exactly at the limit" (n = 4096) and "too big" (n = 4097) give different answers.</text>
+  </g>
+</svg>

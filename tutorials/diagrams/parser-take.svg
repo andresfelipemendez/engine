@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="398" viewBox="0 0 760 398" role="img" aria-labelledby="title desc">
+  <title id="title">take consumes a token only when its kind matches</title>
+  <desc id="desc">Two calls on the text '{ hp'. Taking TOK_LBRACE matches: the token is copied to got and current moves to hp; it returns 1. Taking TOK_RBRACE does not match: current stays on the brace and it returns 0.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="760" height="398" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">take · expect a kind, then consume it</text>
+    <text x="732" y="30" font-size="14" text-anchor="end">text = "{ hp"</text>
+    <rect x="24" y="52" width="352" height="330" rx="8" fill="#FFFFFF" stroke="#CDDAEA" stroke-width="1"/>
+    <rect x="384" y="52" width="352" height="330" rx="8" fill="#FFFFFF" stroke="#CDDAEA" stroke-width="1"/>
+    <text x="40" y="78" font-size="16" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">take(&amp;p, TOK_LBRACE, &amp;got)</text>
+    <text x="400" y="78" font-size="16" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">take(&amp;p, TOK_RBRACE, NULL)</text>
+    <text x="40" y="106" font-size="14" font-weight="700">Before</text>
+    <rect x="110" y="126" width="44" height="40" rx="6" fill="#C9DEFF" stroke="#365CC7" stroke-width="2.5"/>
+    <text x="132.0" y="152" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">{</text>
+    <rect x="162" y="126" width="52" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="188.0" y="152" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">hp</text>
+    <rect x="222" y="126" width="60" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="252.0" y="152" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">EOF</text>
+    <text x="132.0" y="104" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">current</text>
+    <path d="M132.0 108V123" fill="none" stroke="#365CC7" stroke-width="2.5" marker-end="url(#tip)"/>
+    <text x="40" y="196" font-size="14" font-weight="700">After</text>
+    <text x="400" y="106" font-size="14" font-weight="700">Before</text>
+    <rect x="470" y="126" width="44" height="40" rx="6" fill="#C9DEFF" stroke="#365CC7" stroke-width="2.5"/>
+    <text x="492.0" y="152" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">{</text>
+    <rect x="522" y="126" width="52" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="548.0" y="152" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">hp</text>
+    <rect x="582" y="126" width="60" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="612.0" y="152" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">EOF</text>
+    <text x="492.0" y="104" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">current</text>
+    <path d="M492.0 108V123" fill="none" stroke="#365CC7" stroke-width="2.5" marker-end="url(#tip)"/>
+    <text x="400" y="196" font-size="14" font-weight="700">After</text>
+    <rect x="110" y="216" width="44" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="132.0" y="242" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">{</text>
+    <rect x="162" y="216" width="52" height="40" rx="6" fill="#C9DEFF" stroke="#365CC7" stroke-width="2.5"/>
+    <text x="188.0" y="242" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">hp</text>
+    <rect x="222" y="216" width="60" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="252.0" y="242" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">EOF</text>
+    <text x="188.0" y="194" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">current</text>
+    <path d="M188.0 198V213" fill="none" stroke="#365CC7" stroke-width="2.5" marker-end="url(#tip)"/>
+    <text x="40" y="286" font-size="14">kind matches → copy it, then advance</text>
+    <rect x="40" y="298" width="320" height="34" rx="6" fill="#E4F6EE" stroke="#B9EBDD" stroke-width="1"/>
+    <text x="52" y="320" font-size="14" font-weight="600" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">got = '{'  span [0,1)</text>
+    <text x="40" y="360" font-size="16" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">returns 1</text>
+    <rect x="470" y="216" width="44" height="40" rx="6" fill="#C9DEFF" stroke="#365CC7" stroke-width="2.5"/>
+    <text x="492.0" y="242" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">{</text>
+    <rect x="522" y="216" width="52" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="548.0" y="242" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">hp</text>
+    <rect x="582" y="216" width="60" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="612.0" y="242" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">EOF</text>
+    <text x="492.0" y="194" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">current</text>
+    <path d="M492.0 198V213" fill="none" stroke="#365CC7" stroke-width="2.5" marker-end="url(#tip)"/>
+    <text x="652" y="241" font-size="14" font-weight="700" fill="#365CC7">unchanged</text>
+    <text x="400" y="286" font-size="14">kind differs → touch nothing</text>
+    <rect x="400" y="298" width="320" height="34" rx="6" fill="#FFF3D6" stroke="#F6D58E" stroke-width="1"/>
+    <text x="412" y="320" font-size="14" font-weight="600">'{' stays current: an error can point here</text>
+    <text x="400" y="360" font-size="16" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">returns 0</text>
+  </g>
+</svg>

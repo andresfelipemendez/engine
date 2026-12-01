@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="440" viewBox="0 0 760 440" role="img" aria-labelledby="title desc">
+  <title id="title">skip_trivia loops over spaces and comments until real input starts</title>
+  <desc id="desc">Two line comments separated by newlines are skipped in two passes of the loop, stopping at x at offset 10. An unterminated block comment from offset 2 to the end produces an error token of length 15.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#FFF3D6"/><path d="M0 0V6" stroke="#C9A24A" stroke-width="2"/></pattern></defs>
+  <rect width="760" height="440" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">skip_trivia · repeat until something real</text>
+    <text x="732" y="30" font-size="14" text-anchor="end">cells: byte offsets</text>
+    <text x="28" y="66" font-size="16" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">skip_trivia on "// a\n// b\nx"</text>
+    <rect x="40" y="90" width="44" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="62.0" y="106" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0</text>
+    <text x="62.0" y="124" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">/</text>
+    <rect x="84" y="90" width="44" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="106.0" y="106" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">1</text>
+    <text x="106.0" y="124" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">/</text>
+    <rect x="128" y="90" width="44" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="150.0" y="106" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">2</text>
+    <text x="150.0" y="124" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">␣</text>
+    <rect x="172" y="90" width="44" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="194.0" y="106" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">3</text>
+    <text x="194.0" y="124" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">a</text>
+    <rect x="216" y="90" width="44" height="40" rx="0" fill="url(#hatch)" stroke="#536B82" stroke-width="1"/>
+    <text x="238.0" y="106" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">4</text>
+    <text x="238.0" y="124" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">\n</text>
+    <rect x="260" y="90" width="44" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="282.0" y="106" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">5</text>
+    <text x="282.0" y="124" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">/</text>
+    <rect x="304" y="90" width="44" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="326.0" y="106" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">6</text>
+    <text x="326.0" y="124" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">/</text>
+    <rect x="348" y="90" width="44" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="370.0" y="106" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">7</text>
+    <text x="370.0" y="124" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">␣</text>
+    <rect x="392" y="90" width="44" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="414.0" y="106" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">8</text>
+    <text x="414.0" y="124" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">b</text>
+    <rect x="436" y="90" width="44" height="40" rx="0" fill="url(#hatch)" stroke="#536B82" stroke-width="1"/>
+    <text x="458.0" y="106" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">9</text>
+    <text x="458.0" y="124" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">\n</text>
+    <rect x="480" y="90" width="44" height="40" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="502.0" y="106" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">A</text>
+    <text x="502.0" y="124" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">x</text>
+    <path d="M40 138V146H216V138" fill="none" stroke="#536B82" stroke-width="2"/><text x="128.0" y="164" font-size="12" text-anchor="middle">pass 1: line comment</text>
+    <path d="M216 178V186H260V178" fill="none" stroke="#536B82" stroke-width="2"/><text x="238.0" y="204" font-size="12" text-anchor="middle">space</text>
+    <path d="M260 138V146H436V138" fill="none" stroke="#536B82" stroke-width="2"/><text x="348.0" y="164" font-size="12" text-anchor="middle">pass 2: line comment</text>
+    <path d="M436 178V186H480V178" fill="none" stroke="#536B82" stroke-width="2"/><text x="458.0" y="204" font-size="12" text-anchor="middle">space</text>
+    <text x="502.0" y="160" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">pos = 10 = 0x0A</text>
+    <text x="28" y="236" font-size="14">Each pass: skip spaces; if the next two bytes start a comment, skip it and go round again;</text>
+    <text x="28" y="256" font-size="14">anything else (a word, or a lone '/') ends the loop and returns 1.</text>
+    <text x="28" y="300" font-size="16" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">Unterminated: "x /* never closed" with pos = 2</text>
+    <rect x="40" y="316" width="38" height="40" rx="0" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="59.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0</text>
+    <text x="59.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">x</text>
+    <rect x="78" y="316" width="38" height="40" rx="0" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="97.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">1</text>
+    <text x="97.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">␣</text>
+    <rect x="116" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="135.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">2</text>
+    <text x="135.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">/</text>
+    <rect x="154" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="173.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">3</text>
+    <text x="173.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">*</text>
+    <rect x="192" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="211.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">4</text>
+    <text x="211.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">␣</text>
+    <rect x="230" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="249.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">5</text>
+    <text x="249.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">n</text>
+    <rect x="268" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="287.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">6</text>
+    <text x="287.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">e</text>
+    <rect x="306" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="325.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">7</text>
+    <text x="325.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">v</text>
+    <rect x="344" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="363.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">8</text>
+    <text x="363.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">e</text>
+    <rect x="382" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="401.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">9</text>
+    <text x="401.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">r</text>
+    <rect x="420" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="439.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">A</text>
+    <text x="439.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">␣</text>
+    <rect x="458" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="477.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">B</text>
+    <text x="477.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">c</text>
+    <rect x="496" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="515.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">C</text>
+    <text x="515.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">l</text>
+    <rect x="534" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="553.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">D</text>
+    <text x="553.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">o</text>
+    <rect x="572" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="591.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">E</text>
+    <text x="591.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">s</text>
+    <rect x="610" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="629.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">F</text>
+    <text x="629.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">e</text>
+    <rect x="648" y="316" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="667.0" y="332" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">10</text>
+    <text x="667.0" y="350" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">d</text>
+    <path d="M116 364V372H686V364" fill="none" stroke="#536B82" stroke-width="2"/><text x="401.0" y="390" font-size="12" text-anchor="middle">error token: start 2, length 15, then return 0</text>
+    <text x="28" y="420" font-size="14">The loop checks for end of input before skipping the closing two bytes, so pos stops at 17 = 0x11 = length.</text>
+  </g>
+</svg>

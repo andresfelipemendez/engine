@@ -85,7 +85,7 @@ TEST(LiveLayout, DescribesOneGame)
 Replace the stub in `memorymigration/memory/memory.c`. This is an **engine-side** helper for already initialized blocks, not a new operation the host performs on arbitrary bytes.
 
 ```c file:memorymigration/memory/memory.c
-// ... (keep the planner and fits; replace the describe_game stub)
+// ... (keep the planner and range_fits; replace the describe_game stub)
 
 bool describe_game(MemoryBlock block, const FieldLayout *fields,
                    uint32_t count, RegionLayout *region, EngineLayout *layout)
@@ -96,7 +96,7 @@ bool describe_game(MemoryBlock block, const FieldLayout *fields,
     const Memory *index = (const Memory *)block.base;
     const Region *game = &index->regions[REGION_GAME];
     if (game->offset < sizeof(Memory) ||
-        !fits(game->offset, game->size, block.capacity)) {
+        !range_fits(game->offset, game->size, block.capacity)) {
         return false;
     }
 

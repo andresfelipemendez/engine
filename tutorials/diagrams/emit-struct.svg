@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="352" viewBox="0 0 760 352" role="img" aria-labelledby="title desc">
+  <title id="title">emit_struct turns stored spans back into C text</title>
+  <desc id="desc">Three span boxes: name 7 length 6, field 0 name 20 length 4, field 1 name 29 length 2. Arrows lead to output lines: the field spans to the two int32_t member lines and the name span to the closing '} Player;' line. %.*s prints exactly length bytes from source plus start.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="760" height="352" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">emit_struct · spans in, C text out</text>
+    
+    <text x="28" y="66" font-size="16" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">source = "struct Player { i32 ammo i32 hp }"</text>
+    <text x="28" y="98" font-size="14" font-weight="700">StructDecl spans</text>
+    <rect x="28" y="110" width="230" height="40" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="136" font-size="14" font-weight="600" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">fields[0].name = {20, 4}</text>
+    <rect x="28" y="162" width="230" height="40" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="188" font-size="14" font-weight="600" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">fields[1].name = {29, 2}</text>
+    <rect x="28" y="214" width="230" height="40" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="240" font-size="14" font-weight="600" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">name = {7, 6}</text>
+    <text x="470" y="98" font-size="14" font-weight="700">Emitted text (memory.h)</text>
+    <rect x="470" y="110" width="262" height="32" rx="4" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="482" y="131" font-size="14" font-weight="600" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">typedef struct {</text>
+    <rect x="470" y="150" width="262" height="32" rx="4" fill="#E4F6EE" stroke="#536B82" stroke-width="1"/>
+    <text x="482" y="171" font-size="14" font-weight="600" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">    int32_t ammo;</text>
+    <rect x="470" y="190" width="262" height="32" rx="4" fill="#E4F6EE" stroke="#536B82" stroke-width="1"/>
+    <text x="482" y="211" font-size="14" font-weight="600" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">    int32_t hp;</text>
+    <rect x="470" y="230" width="262" height="32" rx="4" fill="#E4F6EE" stroke="#536B82" stroke-width="1"/>
+    <text x="482" y="251" font-size="14" font-weight="600" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">} Player;</text>
+    <path d="M258 130C360 130 360 166 466 166" fill="none" stroke="#365CC7" stroke-width="2" marker-end="url(#tip)"/>
+    <path d="M258 182C360 182 360 206 466 206" fill="none" stroke="#365CC7" stroke-width="2" marker-end="url(#tip)"/>
+    <path d="M258 234C360 234 360 246 466 246" fill="none" stroke="#365CC7" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="28" y="290" font-size="14" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">fprintf(out, "    %s %.*s;\n", c_type, (int)length, source + start)</text>
+    <text x="28" y="314" font-size="14">%.*s prints exactly length bytes starting at source + start. A plain %s would keep going</text>
+    <text x="28" y="334" font-size="14">until the next zero byte: "ammo i32 hp }". c_type comes from schema_types[SCHEMA_I32] = "int32_t".</text>
+  </g>
+</svg>

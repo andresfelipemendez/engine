@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="352" viewBox="0 0 760 352" role="img" aria-labelledby="title desc">
+  <title id="title">parser_init primes the cursor</title>
+  <desc id="desc">Before parser_init, the parser's current token is zeroed, which reads as TOK_EOF. After parser_init, current is the struct token at bytes 0 to 6 and the lexer position is 6. From then on current is always the first unconsumed token.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="760" height="352" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">parser_init · prime the cursor</text>
+    <text x="732" y="30" font-size="14" text-anchor="end">text = "struct Player { i32 hp }"</text>
+    <text x="28" y="66" font-size="16" font-weight="700">Before: Parser p;  (or Parser p = {0};)</text>
+    <rect x="28" y="82" width="82" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="69.0" y="108" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">struct</text>
+    <rect x="118" y="82" width="82" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="159.0" y="108" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">Player</text>
+    <rect x="208" y="82" width="40" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="228.0" y="108" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">{</text>
+    <rect x="256" y="82" width="56" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="284.0" y="108" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">i32</text>
+    <rect x="320" y="82" width="48" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="344.0" y="108" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">hp</text>
+    <rect x="376" y="82" width="40" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="396.0" y="108" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">}</text>
+    <rect x="424" y="82" width="56" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="452.0" y="108" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">EOF</text>
+    <rect x="500" y="82" width="232" height="40" rx="6" fill="#FFF3D6" stroke="#536B82" stroke-width="1" stroke-dasharray="5 4"/>
+    <text x="512" y="100" font-size="14" font-weight="700">current = zeroed token</text>
+    <text x="512" y="116" font-size="14">kind 0 = TOK_EOF, not struct</text>
+    <text x="28" y="150" font-size="14">Nothing has been read yet: lex.pos = 0, and current describes no real token.</text>
+    <text x="28" y="190" font-size="16" font-weight="700">After: parser_init(&amp;p, text, length);</text>
+    <rect x="28" y="226" width="82" height="40" rx="6" fill="#C9DEFF" stroke="#365CC7" stroke-width="2.5"/>
+    <text x="69.0" y="252" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">struct</text>
+    <rect x="118" y="226" width="82" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="159.0" y="252" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">Player</text>
+    <rect x="208" y="226" width="40" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="228.0" y="252" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">{</text>
+    <rect x="256" y="226" width="56" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="284.0" y="252" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">i32</text>
+    <rect x="320" y="226" width="48" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="344.0" y="252" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">hp</text>
+    <rect x="376" y="226" width="40" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="396.0" y="252" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">}</text>
+    <rect x="424" y="226" width="56" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="452.0" y="252" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">EOF</text>
+    <text x="69.0" y="204" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">current</text>
+    <path d="M69.0 208V223" fill="none" stroke="#365CC7" stroke-width="2.5" marker-end="url(#tip)"/>
+    <path d="M114 274V286" stroke="#15283F" stroke-width="2"/>
+    <text x="120" y="290" font-size="14">lex.pos = 6: the lexer stopped right after 'struct'</text>
+    <rect x="28" y="306" width="704" height="30" rx="5" fill="#E4F6EE" stroke="#B9EBDD" stroke-width="1"/>
+    <text x="40" y="326" font-size="14" font-weight="600">Invariant from now on: current is the first token nobody has consumed yet.</text>
+  </g>
+</svg>

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="418" viewBox="0 0 760 418" role="img" aria-labelledby="title desc">
+  <title id="title">parse_field looks at the type, then takes two identifiers</title>
+  <desc id="desc">Three rows on the tokens i32, hp, close brace. First the parser looks at i32 without consuming it and sets the type. Then it takes the type word, moving current to hp. Then it takes hp into out-&gt;name, moving current to the close brace. For i23 the first step fails and the cursor stays on i23.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="760" height="418" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">parse_field · look, then take two words</text>
+    <text x="732" y="30" font-size="14" text-anchor="end">highlighted box = current</text>
+    <text x="28" y="66" font-size="16" font-weight="700">parse_field on "i32 hp }"   ·   field = type_name name</text>
+    <rect x="40" y="104" width="64" height="40" rx="6" fill="#C9DEFF" stroke="#365CC7" stroke-width="2.5"/>
+    <text x="72.0" y="130" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">i32</text>
+    <rect x="112" y="104" width="56" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="140.0" y="130" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">hp</text>
+    <rect x="176" y="104" width="44" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="198.0" y="130" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">}</text>
+    <text x="72.0" y="82" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">current</text>
+    <path d="M72.0 86V101" fill="none" stroke="#365CC7" stroke-width="2.5" marker-end="url(#tip)"/>
+    <text x="260" y="120" font-size="14" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">① look, don't consume</text>
+    <text x="260" y="140" font-size="14">spelling_is(current, "i32") → out-&gt;type = SCHEMA_I32</text>
+    <rect x="40" y="188" width="64" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="72.0" y="214" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">i32</text>
+    <rect x="112" y="188" width="56" height="40" rx="6" fill="#C9DEFF" stroke="#365CC7" stroke-width="2.5"/>
+    <text x="140.0" y="214" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">hp</text>
+    <rect x="176" y="188" width="44" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="198.0" y="214" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">}</text>
+    <text x="140.0" y="166" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">current</text>
+    <path d="M140.0 170V185" fill="none" stroke="#365CC7" stroke-width="2.5" marker-end="url(#tip)"/>
+    <text x="260" y="204" font-size="14" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">② take(p, TOK_IDENTIFIER, NULL)</text>
+    <text x="260" y="224" font-size="14">type word consumed; current → hp</text>
+    <rect x="40" y="272" width="64" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="72.0" y="298" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">i32</text>
+    <rect x="112" y="272" width="56" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="140.0" y="298" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">hp</text>
+    <rect x="176" y="272" width="44" height="40" rx="6" fill="#C9DEFF" stroke="#365CC7" stroke-width="2.5"/>
+    <text x="198.0" y="298" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">}</text>
+    <text x="198.0" y="250" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">current</text>
+    <path d="M198.0 254V269" fill="none" stroke="#365CC7" stroke-width="2.5" marker-end="url(#tip)"/>
+    <text x="260" y="288" font-size="14" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">③ take(p, TOK_IDENTIFIER, &amp;out-&gt;name)</text>
+    <text x="260" y="308" font-size="14">out-&gt;name = 'hp' span [4,6); current → }</text>
+    <rect x="28" y="346" width="704" height="56" rx="5" fill="#FFF3D6" stroke="#F6D58E" stroke-width="1"/>
+    <text x="40" y="368" font-size="14" font-weight="700">Failure "i23 hp }": step ① finds no matching type → return 0.</text>
+    <text x="40" y="388" font-size="14">Nothing was consumed, so current still points at i23 for the error message.</text>
+  </g>
+</svg>

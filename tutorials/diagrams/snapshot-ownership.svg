@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="368" viewBox="0 0 760 368" role="img" aria-labelledby="title desc">
+  <title id="title">A shallow copy still points into the DLL; a deep copy points into the host arena</title>
+  <desc id="desc">Left: the output layout's regions pointer leads into the DLL image, which becomes unmapped after FreeLibrary. Right: the regions pointer leads into a host arena that also holds the names.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#FFF3D6"/><path d="M0 0V6" stroke="#C9A24A" stroke-width="2"/></pattern></defs>
+  <rect width="760" height="368" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">Who owns the rows and names?</text>
+    
+    <rect x="24" y="52" width="352" height="300" rx="8" fill="#FFFFFF" stroke="#CDDAEA" stroke-width="1"/>
+    <text x="40" y="78" font-size="16" font-weight="700">Shallow copy (the fakes)</text>
+    <text x="40" y="98" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">*out = *layout;</text>
+    <rect x="384" y="52" width="352" height="300" rx="8" fill="#FFFFFF" stroke="#CDDAEA" stroke-width="1"/>
+    <text x="400" y="78" font-size="16" font-weight="700">Deep copy (snapshot_layout)</text>
+    <text x="400" y="98" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">pack_layout into the host arena</text>
+    <rect x="40" y="118" width="150" height="60" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="52" y="140" font-size="14" font-weight="700">EngineLayout out</text>
+    <text x="52" y="160" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">.regions</text>
+    <rect x="220" y="112" width="140" height="170" rx="6" fill="#FFF3D6" stroke="#536B82" stroke-width="1" stroke-dasharray="5 4"/>
+    <text x="290" y="132" font-size="14" font-weight="700" text-anchor="middle">DLL image</text>
+    <text x="290" y="150" font-size="13" text-anchor="middle">rows + names</text>
+    <rect x="236" y="166" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="290" y="185" font-size="13" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">regions[]</text>
+    <rect x="236" y="204" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="290" y="223" font-size="13" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">"Player"</text>
+    <rect x="236" y="242" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="290" y="261" font-size="13" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">"hp"</text>
+    <path d="M190 155C210 155 215 180 234 180" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="40" y="300" font-size="13" font-weight="700">After FreeLibrary these addresses are unmapped:</text>
+    <text x="40" y="318" font-size="13">reading out.regions[0].name may crash or read garbage.</text>
+    <text x="40" y="338" font-size="13" font-weight="700" fill="#365CC7">InArena(...) fails before the unload, safely.</text>
+    <rect x="400" y="118" width="150" height="60" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="412" y="140" font-size="14" font-weight="700">EngineLayout out</text>
+    <text x="412" y="160" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">.regions</text>
+    <rect x="580" y="112" width="140" height="170" rx="6" fill="#E4F6EE" stroke="#B9EBDD" stroke-width="1"/>
+    <text x="650" y="132" font-size="14" font-weight="700" text-anchor="middle">host arena</text>
+    <text x="650" y="150" font-size="13" text-anchor="middle">owned by the host</text>
+    <rect x="596" y="166" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="650" y="185" font-size="13" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">regions[]</text>
+    <rect x="596" y="204" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="650" y="223" font-size="13" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">"Player"</text>
+    <rect x="596" y="242" width="108" height="28" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="650" y="261" font-size="13" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">"hp"</text>
+    <path d="M550 155C570 155 575 180 594 180" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="400" y="300" font-size="13" font-weight="700">Every pointer lands inside the arena's used bytes.</text>
+    <text x="400" y="318" font-size="13">The DLL can unload; the host frees the arena</text>
+    <text x="400" y="338" font-size="13">when it no longer needs the layout.</text>
+  </g>
+</svg>

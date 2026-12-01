@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="350" viewBox="0 0 760 350" role="img" aria-labelledby="title desc">
+  <title id="title">A word is consumed byte by byte until the next byte can't continue it</title>
+  <desc id="desc">lexer_next on integer star. start is 0; the loop advances pos while the byte is a letter, digit or underscore and stops at 7 on the star without consuming it. The token spans 0 to 7. name_kind sees length 7, not 3, so the word is an identifier, not the int keyword.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#FFF3D6"/><path d="M0 0V6" stroke="#C9A24A" stroke-width="2"/></pattern></defs>
+  <rect width="760" height="350" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">Scan the whole word, then classify it</text>
+    <text x="732" y="30" font-size="14" text-anchor="end">cells: byte offsets</text>
+    <text x="28" y="66" font-size="16" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">lexer_next on "integer*"</text>
+    <rect x="40" y="100" width="52" height="40" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="66.0" y="116" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0</text>
+    <text x="66.0" y="134" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">i</text>
+    <rect x="92" y="100" width="52" height="40" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="118.0" y="116" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">1</text>
+    <text x="118.0" y="134" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">n</text>
+    <rect x="144" y="100" width="52" height="40" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="170.0" y="116" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">2</text>
+    <text x="170.0" y="134" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">t</text>
+    <rect x="196" y="100" width="52" height="40" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="222.0" y="116" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">3</text>
+    <text x="222.0" y="134" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">e</text>
+    <rect x="248" y="100" width="52" height="40" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="274.0" y="116" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">4</text>
+    <text x="274.0" y="134" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">g</text>
+    <rect x="300" y="100" width="52" height="40" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="326.0" y="116" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">5</text>
+    <text x="326.0" y="134" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">e</text>
+    <rect x="352" y="100" width="52" height="40" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="378.0" y="116" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">6</text>
+    <text x="378.0" y="134" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">r</text>
+    <rect x="404" y="100" width="52" height="40" rx="0" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="430.0" y="116" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">7</text>
+    <text x="430.0" y="134" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">*</text>
+    <text x="66.0" y="78" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">start</text>
+    <path d="M66.0 82V97" fill="none" stroke="#365CC7" stroke-width="2.5" marker-end="url(#tip)"/>
+    <path d="M66.0 152C144 186 326.0 186 408 152" fill="none" stroke="#365CC7" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="227.20000000000002" y="196" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">do { pos++; } while (is_name_start(c) || is_digit(c))</text>
+    <text x="430.0" y="92" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">pos = 7</text>
+    <text x="430.0" y="78" font-size="12" text-anchor="middle">stops here</text>
+    <path d="M40 224V232H404V224" fill="none" stroke="#536B82" stroke-width="2"/><text x="222.0" y="250" font-size="14" text-anchor="middle">token(&amp;lex, …, start = 0): span [0, 7), length 7</text>
+    <text x="28" y="290" font-size="14" font-weight="700">name_kind("integer", 7): length 7 ≠ 3, so not "int" → TOK_IDENTIFIER</text>
+    <text x="28" y="312" font-size="14">The '*' was looked at but not consumed: the next call starts at pos 7 and returns TOK_STAR [7, 8).</text>
+    <text x="28" y="332" font-size="14">Classifying before the whole word is read would split it into int + eger.</text>
+  </g>
+</svg>

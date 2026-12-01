@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="400" viewBox="0 0 760 400" role="img" aria-labelledby="title desc">
+  <title id="title">pack_layout puts rows first, then names, all inside one arena</title>
+  <desc id="desc">The V1 snapshot: a 48-byte RegionLayout row at 0x00, a 40-byte FieldLayout row at 0x30, then the bytes of Player and a terminator at 0x58 and hp and a terminator at 0x5F, ending at 0x62, 98 bytes. Arrows show region.fields pointing to 0x30, region.name to 0x58 and field.name to 0x5F.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#FFF3D6"/><path d="M0 0V6" stroke="#C9A24A" stroke-width="2"/></pattern></defs>
+  <rect width="760" height="400" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">pack_layout · one arena, every pointer inside it</text>
+    <text x="732" y="30" font-size="14" text-anchor="end">offsets from arena base</text>
+    <text x="28" y="66" font-size="16" font-weight="700">V1 snapshot in a fresh arena (x64): 98 bytes = 0x62</text>
+    <rect x="28" y="110" width="170" height="40" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="113" y="128" font-size="14" font-weight="700" text-anchor="middle">RegionLayout row</text>
+    <text x="113" y="144" font-size="12" text-anchor="middle">48 B · cells omitted</text>
+    <rect x="198" y="110" width="150" height="40" rx="0" fill="#B9EBDD" stroke="#536B82" stroke-width="1"/>
+    <text x="273" y="128" font-size="14" font-weight="700" text-anchor="middle">FieldLayout row</text>
+    <text x="273" y="144" font-size="12" text-anchor="middle">40 B · cells omitted</text>
+    <rect x="348" y="110" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="367" y="128" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">58</text>
+    <text x="367" y="144" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">P</text>
+    <rect x="386" y="110" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="405" y="128" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">59</text>
+    <text x="405" y="144" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">l</text>
+    <rect x="424" y="110" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="443" y="128" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">5A</text>
+    <text x="443" y="144" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">a</text>
+    <rect x="462" y="110" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="481" y="128" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">5B</text>
+    <text x="481" y="144" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">y</text>
+    <rect x="500" y="110" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="519" y="128" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">5C</text>
+    <text x="519" y="144" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">e</text>
+    <rect x="538" y="110" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="557" y="128" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">5D</text>
+    <text x="557" y="144" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">r</text>
+    <rect x="576" y="110" width="38" height="40" rx="0" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="595" y="128" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">5E</text>
+    <text x="595" y="144" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">\0</text>
+    <rect x="614" y="110" width="38" height="40" rx="0" fill="#FDE7C2" stroke="#536B82" stroke-width="1"/>
+    <text x="633" y="128" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">5F</text>
+    <text x="633" y="144" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">h</text>
+    <rect x="652" y="110" width="38" height="40" rx="0" fill="#FDE7C2" stroke="#536B82" stroke-width="1"/>
+    <text x="671" y="128" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">60</text>
+    <text x="671" y="144" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">p</text>
+    <rect x="690" y="110" width="38" height="40" rx="0" fill="#FDE7C2" stroke="#536B82" stroke-width="1"/>
+    <text x="709" y="128" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">61</text>
+    <text x="709" y="144" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">\0</text>
+    <path d="M28 154V166" stroke="#15283F" stroke-width="1.5"/>
+    <text x="28" y="182" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x00</text>
+    <path d="M198 154V166" stroke="#15283F" stroke-width="1.5"/>
+    <text x="198" y="182" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x30</text>
+    <path d="M348 154V166" stroke="#15283F" stroke-width="1.5"/>
+    <text x="348" y="182" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x58</text>
+    <path d="M614 154V166" stroke="#15283F" stroke-width="1.5"/>
+    <text x="614" y="182" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x5F</text>
+    <path d="M728 154V166" stroke="#15283F" stroke-width="1.5"/>
+    <text x="728" y="182" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0x62</text>
+    <path d="M348 108V100H614V108" fill="none" stroke="#536B82" stroke-width="2"/><text x="481.0" y="92" font-size="13" text-anchor="middle">"Player" + NUL = 7 B</text>
+    <path d="M614 108V100H728V108" fill="none" stroke="#536B82" stroke-width="2"/><text x="671.0" y="92" font-size="13" text-anchor="middle">"hp" + NUL</text>
+    <path d="M198 226V190" fill="none" stroke="#365CC7" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="198" y="240" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">region.fields → 0x30</text>
+    <path d="M348 256V190" fill="none" stroke="#365CC7" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="348" y="270" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">region.name → 0x58</text>
+    <path d="M614 286V190" fill="none" stroke="#365CC7" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="614" y="300" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">fields[0].name → 0x5F</text>
+    <text x="28" y="336" font-size="14">The pointers live in the rows at 0x00 and 0x30; every target is inside the same arena.</text>
+    <text x="28" y="362" font-size="14">48 + 40 = 88 = 0x58: both row sizes are multiples of 8, so no padding before the names.</text>
+    <text x="28" y="382" font-size="14">A second region's field rows would follow the names and need padding back to an 8-byte boundary.</text>
+  </g>
+</svg>

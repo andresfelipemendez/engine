@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="290" viewBox="0 0 760 290" role="img" aria-labelledby="title desc">
+  <title id="title">capture_layout measures, allocates a scratch arena, fills it, then hands it over</title>
+  <desc id="desc">Flow: measure returns a byte count; zero is an error with nothing allocated. Otherwise malloc a scratch arena and call fill. On success the scratch arena becomes the caller's; on failure it is freed and the caller's arena stays untouched.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#FFF3D6"/><path d="M0 0V6" stroke="#C9A24A" stroke-width="2"/></pattern></defs>
+  <rect width="760" height="290" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">capture_layout · size, then fill, then hand over</text>
+    
+    <rect x="28" y="60" width="150" height="50" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="103.0" y="82" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">measure()</text>
+    <text x="103.0" y="100" font-size="14" text-anchor="middle">bytes the DLL needs</text>
+    <rect x="204" y="60" width="160" height="50" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="284.0" y="82" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">malloc(bytes)</text>
+    <text x="284.0" y="100" font-size="14" text-anchor="middle">scratch arena</text>
+    <rect x="390" y="60" width="200" height="50" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="490.0" y="82" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">fill(…, &amp;scratch, …)</text>
+    <text x="490.0" y="100" font-size="14" text-anchor="middle">DLL copies into it</text>
+    <path d="M178 85H200" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <path d="M364 85H386" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <rect x="600" y="150" width="136" height="64" rx="6" fill="#E4F6EE" stroke="#536B82" stroke-width="1"/>
+    <text x="668.0" y="172" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">*arena = scratch</text>
+    <text x="668.0" y="190" font-size="14" text-anchor="middle">caller owns it</text>
+    <text x="668.0" y="208" font-size="14" text-anchor="middle">returns true</text>
+    <path d="M590 85C660 85 668 110 668 146" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="684" y="122" font-size="13" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">true</text>
+    <rect x="360" y="150" width="210" height="64" rx="6" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="465.0" y="172" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">free(scratch.base)</text>
+    <text x="465.0" y="190" font-size="14" text-anchor="middle">caller arena untouched</text>
+    <text x="465.0" y="208" font-size="14" text-anchor="middle">err from fill · false</text>
+    <path d="M507 110C507 125 465 130 465 146" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="520" y="134" font-size="13" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">false</text>
+    <rect x="28" y="150" width="250" height="64" rx="6" fill="#FFF3D6" stroke="#536B82" stroke-width="1"/>
+    <text x="153.0" y="172" font-size="13" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">bytes == 0</text>
+    <text x="153.0" y="190" font-size="13" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">"invalid layout arena size"</text>
+    <text x="153.0" y="208" font-size="14" text-anchor="middle">nothing allocated</text>
+    <path d="M103 110V146" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="28" y="250" font-size="14">The caller's Arena changes only on success, so a failed capture never leaves a half-owned buffer behind.</text>
+    <text x="28" y="270" font-size="14">malloc's result is aligned for any ordinary C type, so snapshot_layout's alignment check passes.</text>
+  </g>
+</svg>

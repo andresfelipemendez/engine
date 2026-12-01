@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="406" viewBox="0 0 760 406" role="img" aria-labelledby="title desc">
+  <title id="title">lexer_next tries each kind of token in a fixed order</title>
+  <desc id="desc">Decision chain: skip trivia, returning an error token for an unterminated comment; at the end of input return EOF without moving; a name start scans a word and classifies it; a digit scans a decimal; anything else consumes one byte and maps it to a punctuation kind or an error token.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#FFF3D6"/><path d="M0 0V6" stroke="#C9A24A" stroke-width="2"/></pattern></defs>
+  <rect width="760" height="406" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">lexer_next · one decision per byte class</text>
+    
+    <rect x="28" y="60" width="300" height="40" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="85" font-size="13" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">skip_trivia(lex, &amp;error)</text>
+    <rect x="420" y="60" width="316" height="40" rx="6" fill="#FFF3D6" stroke="#F6D58E" stroke-width="1"/>
+    <text x="432" y="85" font-size="13">return error  (unterminated /* … )</text>
+    <path d="M328 80H416" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="372" y="74" font-size="11" font-weight="700" text-anchor="middle">returns 0</text>
+    <path d="M120 100V116" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="132" y="112" font-size="12" font-weight="700">returns 1</text>
+    <rect x="28" y="120" width="300" height="40" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="145" font-size="13" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">c = peek(lex, 0) == -1</text>
+    <rect x="420" y="120" width="316" height="40" rx="6" fill="#E4F6EE" stroke="#B9EBDD" stroke-width="1"/>
+    <text x="432" y="145" font-size="13">return TOK_EOF; pos does not move</text>
+    <path d="M328 140H416" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="372" y="134" font-size="11" font-weight="700" text-anchor="middle">yes</text>
+    <path d="M120 160V176" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="132" y="172" font-size="12" font-weight="700">no</text>
+    <rect x="28" y="180" width="300" height="40" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="205" font-size="13" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">is_name_start(c)</text>
+    <rect x="420" y="180" width="316" height="40" rx="6" fill="#E4F6EE" stroke="#B9EBDD" stroke-width="1"/>
+    <text x="432" y="205" font-size="13">scan word → name_kind → KW_* or IDENTIFIER</text>
+    <path d="M328 200H416" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="372" y="194" font-size="11" font-weight="700" text-anchor="middle">yes</text>
+    <path d="M120 220V236" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="132" y="232" font-size="12" font-weight="700">no</text>
+    <rect x="28" y="240" width="300" height="40" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="265" font-size="13" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">is_digit(c)</text>
+    <rect x="420" y="240" width="316" height="40" rx="6" fill="#E4F6EE" stroke="#B9EBDD" stroke-width="1"/>
+    <text x="432" y="265" font-size="13">scan digits → TOK_DECIMAL</text>
+    <path d="M328 260H416" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="372" y="254" font-size="11" font-weight="700" text-anchor="middle">yes</text>
+    <path d="M120 280V296" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="132" y="292" font-size="12" font-weight="700">no</text>
+    <rect x="28" y="300" width="300" height="40" rx="6" fill="#E4F6EE" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="325" font-size="13" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">pos++  (always one byte)</text>
+    <rect x="420" y="300" width="316" height="40" rx="6" fill="#E4F6EE" stroke="#B9EBDD" stroke-width="1"/>
+    <text x="432" y="325" font-size="13">* ; , ( ) [ ] → its kind, else TOK_ERROR</text>
+    <path d="M328 320H416" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="372" y="314" font-size="11" font-weight="700" text-anchor="middle">switch (c)</text>
+    <text x="28" y="368" font-size="14">Every path either returns EOF without moving or consumes at least one byte,</text>
+    <text x="28" y="388" font-size="14">so a caller that loops until TOK_EOF always finishes, even on garbage input.</text>
+  </g>
+</svg>

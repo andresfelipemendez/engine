@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="386" viewBox="0 0 760 386" role="img" aria-labelledby="title desc">
+  <title id="title">parse_struct takes the header, loops over fields, then takes the closing brace</title>
+  <desc id="desc">Token row: struct, Player, open brace, i32, ammo, i32, hp, close brace, EOF. The first three are the header, taken one by one. A loop calls parse_field while current is not the close brace, filling fields 0 and 1. Then the brace is taken. The resulting StructDecl stores only spans: name at 7 length 6, ammo at 20 length 4, hp at 29 length 2.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="760" height="386" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">parse_struct · header, loop, close</text>
+    
+    <text x="28" y="66" font-size="16" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">parse_struct on "struct Player { i32 ammo i32 hp }"</text>
+    <rect x="40" y="110" width="74" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="77.0" y="136" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">struct</text>
+    <rect x="124" y="110" width="74" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="161.0" y="136" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">Player</text>
+    <rect x="208" y="110" width="34" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="225.0" y="136" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">{</text>
+    <rect x="252" y="110" width="50" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="277.0" y="136" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">i32</text>
+    <rect x="312" y="110" width="58" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="341.0" y="136" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">ammo</text>
+    <rect x="380" y="110" width="50" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="405.0" y="136" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">i32</text>
+    <rect x="440" y="110" width="42" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="461.0" y="136" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">hp</text>
+    <rect x="492" y="110" width="34" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="509.0" y="136" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">}</text>
+    <rect x="536" y="110" width="50" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="561.0" y="136" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">EOF</text>
+    <path d="M40 152V160H242V152" fill="none" stroke="#536B82" stroke-width="2"/><text x="141.0" y="178" font-size="14" text-anchor="middle">header: 3 takes</text>
+    <path d="M252 152V160H370V152" fill="none" stroke="#536B82" stroke-width="2"/><text x="311.0" y="178" font-size="14" text-anchor="middle">fields[0]</text>
+    <path d="M380 152V160H482V152" fill="none" stroke="#536B82" stroke-width="2"/><text x="431.0" y="178" font-size="14" text-anchor="middle">fields[1]</text>
+    <path d="M492 152V160H526V152" fill="none" stroke="#536B82" stroke-width="2"/><text x="509.0" y="178" font-size="14" text-anchor="middle">take }</text>
+    <text x="367.0" y="90" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">while (current != '}')  → parse_field</text>
+    <path d="M461.0 107Q369.0 98 277.0 105" fill="none" stroke="#365CC7" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="40" y="220" font-size="14">Each loop pass consumes exactly two tokens, so current always lands on a field's type word or on '}'.</text>
+    <text x="40" y="240" font-size="14">The loop stops by looking at current, not by counting fields in advance.</text>
+    <rect x="40" y="262" width="692" height="108" rx="8" fill="#E4F6EE" stroke="#B9EBDD" stroke-width="1"/>
+    <text x="56" y="288" font-size="14" font-weight="700">Result: StructDecl, only numbers that point back into the source</text>
+    <text x="56" y="310" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">name        = {start 7,  length 6}   → "Player"</text>
+    <text x="56" y="326" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">field_count = 2</text>
+    <text x="56" y="342" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">fields[0]   = {SCHEMA_I32, {20, 4}}  → "ammo"</text>
+    <text x="56" y="358" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">fields[1]   = {SCHEMA_I32, {29, 2}}  → "hp"</text>
+  </g>
+</svg>

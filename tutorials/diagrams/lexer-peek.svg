@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="384" viewBox="0 0 760 384" role="img" aria-labelledby="title desc">
+  <title id="title">peek returns a byte, or -1 once the look would leave the input</title>
+  <desc id="desc">A lexer over the two bytes a and b with pos 0. bytes_remaining is 2. peek at 0 and 1 return the bytes; peek at 2 is past the end and returns -1. A note explains that casting to unsigned char keeps byte 0xFF from looking like -1.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#FFF3D6"/><path d="M0 0V6" stroke="#C9A24A" stroke-width="2"/></pattern></defs>
+  <rect width="760" height="384" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">peek · look without moving</text>
+    <text x="732" y="30" font-size="14" text-anchor="end">cells: byte offsets</text>
+    <text x="28" y="66" font-size="16" font-weight="700">Lexer over "ab": length = 2, pos = 0</text>
+    <rect x="60" y="110" width="56" height="40" rx="0" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="88.0" y="126" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">0</text>
+    <text x="88.0" y="144" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">a</text>
+    <rect x="116" y="110" width="56" height="40" rx="0" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="144.0" y="126" font-size="11" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">1</text>
+    <text x="144.0" y="144" font-size="15" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">b</text>
+    <rect x="172" y="110" width="56" height="40" rx="0" fill="#F5F9FF" stroke="#536B82" stroke-width="1" stroke-dasharray="5 4"/>
+    <text x="200.0" y="136" font-size="11" text-anchor="middle">past</text>
+    <text x="88.0" y="88" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">pos</text>
+    <path d="M88.0 92V107" fill="none" stroke="#365CC7" stroke-width="2.5" marker-end="url(#tip)"/>
+    <path d="M60 158V166H172V158" fill="none" stroke="#536B82" stroke-width="2"/><text x="116.0" y="184" font-size="14" text-anchor="middle"></text>
+    <text x="252" y="140" font-size="14" font-weight="700">bytes_remaining = length − pos = 2 − 0 = 2</text>
+    <text x="40" y="216" font-size="15" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">peek(&amp;lex, 0)</text>
+    <text x="220" y="216" font-size="14">0 &lt; 2 → source[0]</text>
+    <text x="520" y="216" font-size="15" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#15283F">'a' = 97</text>
+    <text x="40" y="244" font-size="15" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">peek(&amp;lex, 1)</text>
+    <text x="220" y="244" font-size="14">1 &lt; 2 → source[1]</text>
+    <text x="520" y="244" font-size="15" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#15283F">'b' = 98</text>
+    <text x="40" y="272" font-size="15" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">peek(&amp;lex, 2)</text>
+    <text x="220" y="272" font-size="14">2 &gt;= 2 → past the end</text>
+    <text x="520" y="272" font-size="15" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">-1</text>
+    <rect x="28" y="304" width="704" height="64" rx="5" fill="#FFF3D6" stroke="#F6D58E" stroke-width="1"/>
+    <text x="40" y="326" font-size="14" font-weight="700">Why the (unsigned char) cast: on MSVC, char is signed.</text>
+    <text x="40" y="346" font-size="14">Byte 0xFF read as char is -1, the same value peek uses for “end of input”.</text>
+    <text x="40" y="362" font-size="14">Cast first, and every real byte comes back as 0..255.</text>
+  </g>
+</svg>

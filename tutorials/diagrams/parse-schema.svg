@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="404" viewBox="0 0 760 404" role="img" aria-labelledby="title desc">
+  <title id="title">parse_schema requires EOF after the struct</title>
+  <desc id="desc">Two token rows. In the valid text, parse_struct consumes everything up to the close brace and current is EOF, so it returns 1. In the text with an extra close brace, parse_struct also succeeds but current is the extra brace, not EOF, so it returns 0.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="760" height="404" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">parse_schema · the whole file, not a prefix</text>
+    
+    <text x="28" y="66" font-size="16" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">file = struct_definition EOF</text>
+    <text x="28" y="96" font-size="14" font-weight="700">Valid: "struct Player { i32 hp }"</text>
+    <rect x="40" y="132" width="74" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="77.0" y="158" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">struct</text>
+    <rect x="122" y="132" width="74" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="159.0" y="158" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">Player</text>
+    <rect x="204" y="132" width="34" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="221.0" y="158" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">{</text>
+    <rect x="246" y="132" width="50" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="271.0" y="158" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">i32</text>
+    <rect x="304" y="132" width="42" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="325.0" y="158" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">hp</text>
+    <rect x="354" y="132" width="34" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="371.0" y="158" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">}</text>
+    <rect x="396" y="132" width="50" height="40" rx="6" fill="#C9DEFF" stroke="#365CC7" stroke-width="2.5"/>
+    <text x="421.0" y="158" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">EOF</text>
+    <text x="421.0" y="110" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">current after parse_struct</text>
+    <path d="M421.0 114V129" fill="none" stroke="#365CC7" stroke-width="2.5" marker-end="url(#tip)"/>
+    <path d="M40 174V182H388V174" fill="none" stroke="#536B82" stroke-width="2"/><text x="214.0" y="200" font-size="14" text-anchor="middle">consumed by parse_struct</text>
+    <text x="462" y="158" font-size="14" font-weight="700">EOF → returns 1</text>
+    <text x="28" y="240" font-size="14" font-weight="700">Valid prefix: "struct Player { i32 hp } }"</text>
+    <rect x="40" y="276" width="74" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="77.0" y="302" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">struct</text>
+    <rect x="122" y="276" width="74" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="159.0" y="302" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">Player</text>
+    <rect x="204" y="276" width="34" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="221.0" y="302" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">{</text>
+    <rect x="246" y="276" width="50" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="271.0" y="302" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">i32</text>
+    <rect x="304" y="276" width="42" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="325.0" y="302" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">hp</text>
+    <rect x="354" y="276" width="34" height="40" rx="6" fill="#E2EAF4" stroke="#536B82" stroke-width="1"/>
+    <text x="371.0" y="302" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">}</text>
+    <rect x="396" y="276" width="34" height="40" rx="6" fill="#C9DEFF" stroke="#365CC7" stroke-width="2.5"/>
+    <text x="413.0" y="302" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">}</text>
+    <rect x="438" y="276" width="50" height="40" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-width="1"/>
+    <text x="463.0" y="302" font-size="16" font-weight="600" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">EOF</text>
+    <text x="413.0" y="254" font-size="14" font-weight="700" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre" fill="#365CC7">current after parse_struct</text>
+    <path d="M413.0 258V273" fill="none" stroke="#365CC7" stroke-width="2.5" marker-end="url(#tip)"/>
+    <path d="M40 318V326H388V318" fill="none" stroke="#536B82" stroke-width="2"/><text x="214.0" y="344" font-size="14" text-anchor="middle">parse_struct succeeds here too</text>
+    <text x="504" y="302" font-size="14" font-weight="700">not EOF → returns 0</text>
+    <rect x="28" y="360" width="704" height="30" rx="5" fill="#E4F6EE" stroke="#B9EBDD" stroke-width="1"/>
+    <text x="40" y="380" font-size="14" font-weight="600">Without the EOF check, any file that merely starts with a valid struct would be accepted.</text>
+  </g>
+</svg>
