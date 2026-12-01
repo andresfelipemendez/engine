@@ -103,3 +103,27 @@ int schema_field_count(const char* source, size_t length) {
 	StructDecl decl;
 	return parse_schema(source, length, &decl) ? (int)decl.field_count : -1;
 }
+
+static const struct {
+	const char* c_type;
+	const char* storage_kind;
+} schema_types[] = {
+	[SCHEMA_I32] = {
+		.c_type = "int32_t",
+		.storage_kind = "STORAGE_I32"
+	},
+	[SCHEMA_U32] = {
+		.c_type="uint32_t",
+		.storage_kind="STORAGE_U32"
+	}
+};
+
+static void emit_struct(FILE* out, const char* source, const StructDecl* decl) {
+	fputs("typedef struct {\n", out);
+	for (size_t i = 0; i < decl->field_count; ++i) {
+		FieldDecl field = decl->fields[i];
+		fprintf(out, "\t%s %.*s;\n", schema_types[field.type].c_type,
+			(int)field.name.length, source + field.name.start);
+	}
+	fprintf(out, "} %.*s;\n\n", (int)decl->name.length, source + decl->name.start);
+}

@@ -96,7 +96,7 @@ Test `struct Player { i23 hp }` too. That is valid **tokenization**; `i23` is ju
 
 ## 3. Parse one struct in generate_memory.c
 
-Open `memorymigration/memory/generate_memory.c` beside `lexer.c`. It builds as C into `memory.lib` and includes the same `lexer.h`. Keep `main` out of this file. In §6 the development host will call the generator as a library; there is no generator executable. Copy the includes, types, `take`, `spelling_is`, and `parse_field` below. For now, give `parse_struct` the shown signature but a stub body: `(void)p; (void)out; return 0;`. Save the full loop for the second test.
+Open `memorymigration/memory/generate_memory.c` beside `lexer.c`. It builds as C into `memory.lib` and includes the same `lexer.h`. Keep `main` out of this file. In §6 the development host will call the generator as a library; there is no generator executable. Add the types and helper functions below. The first `parse_struct` is a compiling stub. Leave it as written until you see the first assertion fail.
 
 The AST can be two nested arrays. Store name tokens as byte spans into the source buffer, and keep that buffer alive until you finish writing the output. A fixed limit is fine for a first tool; diagnose exceeding it rather than writing past the array.
 
@@ -163,27 +163,9 @@ static int parse_field(Parser *p, FieldDecl *out)
 
 static int parse_struct(Parser *p, StructDecl *out)
 {
-    out->field_count = 0;
-    if (!take(p, TOK_KW_STRUCT, NULL) ||
-        !take(p, TOK_IDENTIFIER, &out->name) ||
-        !take(p, TOK_LBRACE, NULL)) {
-        return 0;
-    }
-
-    while (p->current.kind != TOK_RBRACE) {
-        /* Stop at a missing closing brace or before indexing past fields[]. */
-        if (p->current.kind == TOK_EOF || out->field_count == 32) {
-            return 0;
-        }
-        if (!parse_field(p, &out->fields[out->field_count])) {
-            return 0;
-        }
-        out->field_count++;
-    }
-    if (out->field_count == 0) {
-        return 0;
-    }
-    return take(p, TOK_RBRACE, NULL);
+    (void)p;
+    (void)out;
+    return 0;
 }
 ```
 
@@ -211,12 +193,33 @@ int schema_field_count(const char *source, size_t length)
 }
 ```
 
+Create `memorymigration/memory/generate_memory.h`, then include it in `generate_memory.c` so the library and test agree on the signature.
+
+```c file:memorymigration/memory/generate_memory.h
+#ifndef GENERATE_MEMORY_H
+#define GENERATE_MEMORY_H
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+int schema_field_count(const char *source, size_t length);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
+```
+
 The test can call `schema_field_count` through the same `memory.lib` it already links. If `generate_memory.c` isn't already in the `memory` project, add it there once; don't also add it to `memory_tests`. The helper is compiled unconditionally, so there's no per-file define to set. Append to `memorymigration/memory_test/test.cpp`:
 
 ```c file:memorymigration/memory_test/test.cpp
+// ... (keep pch.h first)
+#include "generate_memory.h"
 // ... (your existing LiveLayout and copy tests)
-
-extern "C" int schema_field_count(const char *, size_t);
 
 TEST(SchemaParser, ParsesOneField)
 {
@@ -229,13 +232,17 @@ TEST(SchemaParser, ParsesOneField)
 > Build and run `SchemaParser.ParsesOneField`. Expect `-1` instead of `1`.
 
 > [!success] Green
-> Copy the full `parse_struct` signature and its opening checks through the first `if` block above. For the remainder of its body, read one field directly and then require the closing brace. No loop and no second field yet:
+> Replace the entire stub with the one-field implementation below. No loop yet.
 
 ```c file:memorymigration/memory/generate_memory.c
 static int parse_struct(Parser *p, StructDecl *out)
 {
-    // ... (keep the opening checks through the opening brace token)
-
+    out->field_count = 0;
+    if (!take(p, TOK_KW_STRUCT, NULL) ||
+        !take(p, TOK_IDENTIFIER, &out->name) ||
+        !take(p, TOK_LBRACE, NULL)) {
+        return 0;
+    }
     if (!parse_field(p, &out->fields[0])) {
         return 0;
     }
@@ -260,7 +267,26 @@ TEST(SchemaParser, ParsesTwoFields)
 > The parser expects `}` immediately after `ammo`, so it rejects the second field.
 
 > [!success] Green
-> Replace `parse_struct` with the full version above. Its loop runs the same field rule until `}`. Check for EOF before trying another field so a missing brace doesn't look like a valid end. Add regression cases for an unknown type (`i23 hp`) and a missing closing brace: both should return `-1`. Rerun `SchemaParser` and the earlier `Lexer` cases. If valid input is rejected at byte zero, inspect the first token: it should be `TOK_KW_STRUCT`, not `TOK_IDENTIFIER`. Keep this narrow parser until the one-struct file fixture works. Before accepting general schemas, add validation for duplicate names, reserved identifiers, generated-symbol collisions, and names beyond your chosen limit.
+> Keep the opening checks through `{`. In `parse_struct`, replace everything from the one-off `parse_field` call through `return take(p, TOK_RBRACE, NULL);` with this block. Do not keep the old one-field code after the loop: the loop stops with `}` already under the cursor.
+
+```c file:memorymigration/memory/generate_memory.c
+    // ... (keep the opening checks through `{` above this block)
+    while (p->current.kind != TOK_RBRACE) {
+        if (p->current.kind == TOK_EOF || out->field_count == 32) {
+            return 0;
+        }
+        if (!parse_field(p, &out->fields[out->field_count])) {
+            return 0;
+        }
+        ++out->field_count;
+    }
+    if (out->field_count == 0) {
+        return 0;
+    }
+    return take(p, TOK_RBRACE, NULL);
+```
+
+Rerun both `SchemaParser` cases and the earlier `Lexer` cases. Also check that an unknown type (`i23 hp`) and a missing closing brace both return `-1`. If valid input is rejected at byte zero, inspect the first token: it should be `TOK_KW_STRUCT`, not `TOK_IDENTIFIER`.
 
 ## 4. Emit memory.h one line at a time
 
@@ -279,12 +305,90 @@ typedef struct {
 } EngineMemory;
 ```
 
-In `memorymigration/memory/generate_memory.c`, insert `emit_struct` below `schema_field_count` (`<stdio.h>` is already included). Once you validate the name length, use `%.*s` with the token's length to print its spelling without allocating a NUL-terminated copy. The generator calls it once per struct and emits `EngineMemory` from the same struct list:
+### Checkpoint 1: Make one member line appear
+
+Write the test first. Append this case to `memorymigration/memory_test/test.cpp`. The test owns the temporary stream and reads the bytes itself. The library only writes; there is no `schema_emits_member` helper that searches for the answer.
+
+```c file:memorymigration/memory_test/test.cpp
+// ... (your existing SchemaParser tests)
+
+TEST(SchemaEmitter, EmitsOneMember)
+{
+    const char text[] = "struct Player { i32 hp }";
+    FILE *out = tmpfile();
+    ASSERT_NE(nullptr, out);
+    int ok = schema_emit_struct(out, text, sizeof(text) - 1);
+    rewind(out);
+    char line[128] = {0};
+    fgets(line, sizeof(line), out);
+    fclose(out);
+
+    EXPECT_EQ(1, ok);
+    EXPECT_STREQ("    int32_t hp;\n", line);
+}
+```
+
+To make the test compile, add `#include <stdio.h>` beside `<stddef.h>` in `memorymigration/memory/generate_memory.h`, and add this declaration inside the existing C-linkage block:
+
+```c file:memorymigration/memory/generate_memory.h
+// ... (next to schema_field_count)
+int schema_emit_struct(FILE *out, const char *source, size_t length);
+```
+
+Add only this stub below `schema_field_count` in `memorymigration/memory/generate_memory.c`:
 
 ```c file:memorymigration/memory/generate_memory.c
-// ... (keep parse_schema and schema_field_count above these additions)
+int schema_emit_struct(FILE *out, const char *source, size_t length)
+{
+    (void)out;
+    (void)source;
+    (void)length;
+    return 0;
+}
+```
 
-/* Keep the spelling and the migration kind together so both emitters agree. */
+> [!failure] Red
+> Build and run `SchemaEmitter.EmitsOneMember`. Expect `0` instead of `1` and an empty string instead of the member line. No parser or emitter implementation is needed to get this failure.
+
+> [!success] Green
+> Replace the stub's `(void)out;` and `return 0;` with `return fputs("    int32_t hp;\n", out) != EOF;` (keep the `source` and `length` casts before the return). Rerun `EmitsOneMember`; it should pass. Don't parse the input or add a loop yet.
+
+### Checkpoint 2: Make a second field necessary
+
+Append this test. It changes both member names and asks for two lines. A writer that always emits `hp`, or one that only reads the first field, cannot pass both assertions.
+
+```c file:memorymigration/memory_test/test.cpp
+// ... (your existing SchemaEmitter.EmitsOneMember test)
+
+TEST(SchemaEmitter, EmitsBothParsedMembers)
+{
+    const char text[] = "struct Player { i32 ammo u32 score }";
+    FILE *out = tmpfile();
+    ASSERT_NE(nullptr, out);
+    int ok = schema_emit_struct(out, text, sizeof(text) - 1);
+    rewind(out);
+    char first[128] = {0};
+    char second[128] = {0};
+    fgets(first, sizeof(first), out);
+    fgets(second, sizeof(second), out);
+    fclose(out);
+
+    EXPECT_EQ(1, ok);
+    EXPECT_STREQ("    int32_t ammo;\n", first);
+    EXPECT_STREQ("    uint32_t score;\n", second);
+}
+```
+
+> [!failure] Red
+> Run `SchemaEmitter.*`. `EmitsOneMember` should still pass; the two line comparisons in `EmitsBothParsedMembers` should fail: the first line is `hp` and the second is empty. If `SchemaParser.ParsesTwoFields` fails too, finish the parser checkpoint first.
+
+> [!success] Green
+> Replace the literal writer with this version. Each iteration maps one parsed kind to its C type and prints the member's token span. `%.*s` limits the print to that span without needing a NUL-terminated copy. The file reader in §6 caps schema input at 4096 bytes, so its token lengths fit the `int` precision parameter; keep string fixtures within that limit too.
+
+```c file:memorymigration/memory/generate_memory.c
+// ... (your existing schema_field_count function)
+
+/* Share the type mapping with the layout emitter in §5. */
 static const struct {
     const char *c_type;
     const char *storage_kind;
@@ -295,73 +399,73 @@ static const struct {
 
 static void emit_struct(FILE *out, const char *source, const StructDecl *decl)
 {
-    fputs("typedef struct {\n", out);
     for (size_t i = 0; i < decl->field_count; ++i) {
         FieldDecl field = decl->fields[i];
         fprintf(out, "    %s %.*s;\n", schema_types[field.type].c_type,
                 (int)field.name.length, source + field.name.start);
     }
-    fprintf(out, "} %.*s;\n\n", (int)decl->name.length,
-            source + decl->name.start);
 }
-```
 
-Use `emit_struct` on one member before taking on complete files. In `generate_memory.c`, keep the function signature above but start with a stub body that casts all three arguments to `void` and writes nothing. Append this test helper below it; like `schema_field_count`, it is compiled normally. It captures text in a temporary stream so the test doesn't depend on a working directory.
-
-```c file:memorymigration/memory/generate_memory.c
-// ... (your existing emit_struct function)
-
-int schema_emits_member(const char *source, size_t length, const char *member)
+int schema_emit_struct(FILE *out, const char *source, size_t length)
 {
     StructDecl decl;
     if (!parse_schema(source, length, &decl)) {
         return 0;
     }
-    FILE *file = tmpfile();
-    if (!file) {
-        return 0;
-    }
-    emit_struct(file, source, &decl);
-    rewind(file);
-    char line[128];
-    int found = 0;
-    while (fgets(line, sizeof(line), file)) {
-        if (strcmp(line, member) == 0) {
-            found = 1;
-            break;
-        }
-    }
-    fclose(file);
-    return found;
+    emit_struct(out, source, &decl);
+    return !ferror(out);
 }
-
-// ... (keep any later header-emitter helpers below this adapter)
 ```
 
-Append to `test.cpp`:
+Rerun `SchemaEmitter.*`; expect both tests to pass. These tests check that member lines exist; they don't prove that the output is a complete C declaration.
+
+### Checkpoint 3: Wrap the member lines in a C struct
+
+Append a test for the opening and closing lines. Use a name other than `Player` so a hardcoded closing line won't pass.
 
 ```c file:memorymigration/memory_test/test.cpp
-// ... (your existing SchemaParser tests)
+// ... (your existing SchemaEmitter tests)
 
-extern "C" int schema_emits_member(const char *, size_t, const char *);
-
-TEST(SchemaEmitter, EmitsOneMember)
+TEST(SchemaEmitter, WrapsMembersInTheNamedStruct)
 {
-    const char text[] = "struct Player { i32 hp }";
-    EXPECT_TRUE(schema_emits_member(text, sizeof(text) - 1, "    int32_t hp;\n"));
+    const char text[] = "struct Enemy { i32 hp }";
+    FILE *out = tmpfile();
+    ASSERT_NE(nullptr, out);
+    int ok = schema_emit_struct(out, text, sizeof(text) - 1);
+    rewind(out);
+    char opening[128] = {0};
+    char member[128] = {0};
+    char closing[128] = {0};
+    fgets(opening, sizeof(opening), out);
+    fgets(member, sizeof(member), out);
+    fgets(closing, sizeof(closing), out);
+    fclose(out);
+
+    EXPECT_EQ(1, ok);
+    EXPECT_STREQ("typedef struct {\n", opening);
+    EXPECT_STREQ("    int32_t hp;\n", member);
+    EXPECT_STREQ("} Enemy;\n", closing);
 }
 ```
 
 > [!failure] Red
-> The empty writer emits no declaration.
+> Run `WrapsMembersInTheNamedStruct`. The first read gets the member instead of `typedef struct {`, and the next two reads are empty. Before changing the writer, also update the first two tests for the new output contract: just after `rewind(out);`, read the opening line into `char opening[128] = {0};` with `fgets(opening, sizeof(opening), out);`. Check `EXPECT_STREQ("typedef struct {\n", opening);` alongside the existing member assertions. Now all three tests should fail until the writer emits the wrapper.
 
 > [!success] Green
-> Implement the `emit_struct` body above with one field only: remove the `for` and use `decl->fields[0]` in the `fprintf` block. Run the case; it passes. Now add a second case with `struct Player { i32 ammo i32 hp }` and expect the same `hp` line. It fails because the first row is `ammo`. Restore the `for` from the complete implementation and run both cases. The emitter loop is now driven by a second member that must appear in the output.
+> Insert `fputs("typedef struct {\n", out);` **before** the loop in `emit_struct`. Insert the closing line **after** the loop, using the parsed struct name:
+
+```c file:memorymigration/memory/generate_memory.c
+    // ... (keep the loop that writes each field above this line)
+    fprintf(out, "} %.*s;\n\n", (int)decl->name.length,
+            source + decl->name.start);
+```
+
+Rerun `SchemaEmitter.*`; all three should pass. §7 checks that the resulting header actually compiles.
 
 Below `emit_struct`, add the wrapper that writes the entire header. Even for one parsed struct, pass `&decl, 1`; later pass the array of parsed structs and its count. The `region_` prefix must match the member name used by the metadata emitter in §5.
 
 ```c file:memorymigration/memory/generate_memory.c
-// ... (your existing emit_struct and schema_emits_member helpers)
+// ... (your existing emit_struct and schema_emit_struct functions)
 
 static int emit_memory_header(FILE *out, const char *source,
                               const StructDecl *decls, size_t count)
@@ -598,24 +702,12 @@ static int write_outputs(const char *dir, const char *source,
 }
 ```
 
-Create the public header below. Then include `generate_memory.h` in `memorymigration/memory/generate_memory.c` and append the file reader and `generate_memory_file` after `write_outputs`. The library returns nonzero on success, zero on failure; the host decides what that means for its build and process exit status. The lexer uses a byte count, not a terminating zero. The extra byte makes the size-limit check unambiguous: exactly 4096 bytes fit; 4097 do not. The source stays in scope through emission because each token stores a span into it. [`fread` counts items actually read](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fread); with item size 1 that count is bytes. Check `ferror` separately so a failed read is not mistaken for a short file.
+Extend the existing public header as shown below. Append the file reader and `generate_memory_file` to `memorymigration/memory/generate_memory.c` after `write_outputs`. The library returns nonzero on success, zero on failure; the host decides what that means for its build and process exit status. The lexer uses a byte count, not a terminating zero. The extra byte makes the size-limit check unambiguous: exactly 4096 bytes fit; 4097 do not. The source stays in scope through emission because each token stores a span into it. [`fread` counts items actually read](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/fread); with item size 1 that count is bytes. Check `ferror` separately so a failed read is not mistaken for a short file.
 
 ```c file:memorymigration/memory/generate_memory.h
-#ifndef GENERATE_MEMORY_H
-#define GENERATE_MEMORY_H
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
+// ... (inside the existing extern "C" block, below the test helpers)
 /* The caller creates output_dir before calling. */
 int generate_memory_file(const char *schema_path, const char *output_dir);
-
-#ifdef __cplusplus
-}
-#endif
-
-#endif
 ```
 
 ```c file:memorymigration/memory/generate_memory.c
