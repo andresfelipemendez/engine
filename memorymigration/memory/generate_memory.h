@@ -10,7 +10,7 @@
 extern "C" {
 #endif
 
-
+#define SCHEMA_MAX_FIELDS 32
 
 typedef enum {
 	SCHEMA_I32,
@@ -43,6 +43,8 @@ bool take(Parser* p, TokenKind kind, Token* out);
 bool spelling_is(const char* source, Token t, const char* word);
 
 bool parse_field(Parser* p, FieldDecl* out);
+
+bool parse_struct(Parser* p, StructDecl* out);
 
 #ifdef __cplusplus
 }

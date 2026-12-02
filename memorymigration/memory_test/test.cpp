@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "memory.h"
 #include "generate_memory.h"
+#include <string.h>
 
 static void CheckCursors(MemoryBlock block) 
 {
@@ -404,4 +405,145 @@ TEST(ParseField, ParsesAnI32Field)
 	EXPECT_EQ(SCHEMA_I32, field.type);
 	EXPECT_EQ(4u, field.name.start);
 	EXPECT_EQ(2u, field.name.length);
+}
+
+TEST(ParseField, TakesTheNameAndStopsAfterIt )
+{
+	const char text[] = "i32 ammo }";
+	Parser p = {};;
+	parser_init(&p, text, sizeof(text) - 1);
+	FieldDecl field = {};
+	EXPECT_TRUE(parse_field(&p, &field));
+	EXPECT_EQ(4u, field.name.length);
+	EXPECT_EQ(TOK_RBRACE, p.current.kind);
+}
+
+TEST(ParseField, RejectsAnUnknownType)
+{
+	const char text[] = "i23 hp }";
+	Parser p = {};;
+	parser_init(&p, text, sizeof(text) - 1);
+	FieldDecl field = {};
+	EXPECT_FALSE(parse_field(&p, &field));
+}
+
+TEST(ParseField, LeavesUnknownTypesUnderTheCursor)
+{
+	const char text[] = "i23 hp }";
+	Parser p = {};
+	parser_init(&p, text, sizeof(text) - 1);
+	FieldDecl field = {};
+	EXPECT_FALSE(parse_field(&p, &field));
+	EXPECT_EQ(0u, p.current.start);
+}
+
+TEST(ParseField, ParsesAU32Field)
+{
+	const char text[] = "u32 score }";
+	Parser p = {};
+	parser_init(&p, text, sizeof(text) - 1);
+	FieldDecl field = {};
+	EXPECT_TRUE(parse_field(&p, &field));
+	EXPECT_EQ(SCHEMA_U32, field.type);
+}
+
+TEST(ParseField, RejectsAFieldWithoutAName)
+{
+	const char text[] = "i32 }";
+	Parser p = {};
+	parser_init(&p, text, sizeof(text) - 1);
+	FieldDecl field = {};
+	EXPECT_FALSE(parse_field(&p, &field));
+}
+
+TEST(ParseStruct, ParsesOneFieldStruct) {
+	const char text[] = "struct Player { i32 hp }";
+	Parser p = {};
+	parser_init(&p, text, sizeof(text) - 1);
+	StructDecl decl = {};
+	EXPECT_TRUE(parse_struct(&p, &decl));
+	EXPECT_EQ(7u, decl.name.start);
+	EXPECT_EQ(6u, decl.name.length);
+	EXPECT_EQ(1u, decl.field_count);
+}
+
+TEST(ParseStruct, StoresTheNameAndTheField) {
+	const char text[] = "struct Enemy { i32 hp }";
+	Parser p = {};
+	parser_init(&p, text, sizeof(text) - 1);
+	StructDecl decl = {};
+	EXPECT_TRUE(parse_struct(&p, &decl));
+	EXPECT_EQ(5u, decl.name.length);
+	EXPECT_EQ(19u, decl.fields[0].name.start);
+}
+
+static bool ParsesStructText(const char* text, StructDecl* decl) {
+	Parser p = {};
+	parser_init(&p, text, strlen(text));
+	return parse_struct(&p, decl);
+}
+
+TEST(ParseStruct, RejectAMissingStructKeyword) {
+	StructDecl decl = {};
+	EXPECT_FALSE(ParsesStructText("Player { i32 hp }", &decl));
+}
+
+TEST(ParseStruct, RejectAMissingName) {
+	StructDecl decl = {};
+	EXPECT_FALSE(ParsesStructText("struct { i32 hp }", &decl));
+}
+
+TEST(ParseStruct, RejectAMissingOpeningBrace) {
+	StructDecl decl = {};
+	EXPECT_FALSE(ParsesStructText("struct Player i32 hp }", &decl));
+}
+
+TEST(ParseStruct, RejectAMissingClosingBrace) {
+	StructDecl decl = {};
+	EXPECT_FALSE(ParsesStructText("struct Player { i32 hp", &decl));
+}
+
+TEST(ParseStruct, RejectABadField) {
+	StructDecl decl = {};
+	EXPECT_FALSE(ParsesStructText("struct Player { i23 hp }", &decl));
+}
+
+TEST(ParseStruct, RejectAnEmptyStruct) {
+	StructDecl decl = {};
+	EXPECT_FALSE(ParsesStructText("struct Player {  }", &decl));
+}
+
+TEST(ParseStruct, ParseEveryField) {
+	StructDecl decl = {};
+	EXPECT_TRUE(ParsesStructText("struct Player { i32 ammo i32 hp }", &decl));
+	EXPECT_EQ(2u, decl.field_count);
+	EXPECT_EQ(20u, decl.fields[0].name.start);
+	EXPECT_EQ(29u, decl.fields[1].name.start);
+}
+
+bool ParseGeneratedFields(int count, StructDecl* decl) {
+	char text[512];
+	int used = snprintf(text, sizeof(text), "struct Big {");
+	for (int i = 0; i < count; ++i) {
+		used += snprintf(text + used, sizeof(text) - used, " i32 f%d", i);
+	}
+	used += snprintf(text + used, sizeof(text) - used, "}");
+	return ParsesStructText(text, decl);
+}
+
+TEST(ParseStruct, AcceptsTheFieldLimit) {
+	StructDecl decl = {};
+	EXPECT_TRUE(ParseGeneratedFields(SCHEMA_MAX_FIELDS, &decl));
+	EXPECT_EQ((size_t)SCHEMA_MAX_FIELDS, decl.field_count);
+}
+
+TEST(ParseStruct, RejectsOneOverTheLimit) {
+	StructDecl decl = {};
+	EXPECT_FALSE(ParseGeneratedFields(SCHEMA_MAX_FIELDS + 1, &decl));
+}
+
+TEST(ParseSchema, RejectsTextAfterTheStruct) {
+	const char text[] = "struct Player { i32 hp } }";
+	StructDecl decl = {};
+	EXPECT_FALSE(parse_schema(text, sizeof(text) - 1, &decl));
 }
