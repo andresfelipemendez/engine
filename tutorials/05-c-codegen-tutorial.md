@@ -56,7 +56,7 @@ Read each line as "the thing on the left is made of the things on the right, in 
 
 A field is exactly two words, so whitespace separates tokens, but newlines and semicolons aren't needed to end a field. `type_name` is a word the parser looks up in a small table. Start with `i32` and `u32`, which emit `int32_t` and `uint32_t` from `<stdint.h>`. Later, add `i8`, `u8`, `i16`, `u16`, `i64`, and `u64` by extending the table, not the grammar.
 
-This lesson accepts exactly one struct per file. Several structs would change the first rule to `struct_definition+ EOF`; add that later with its own failing test. Leave defaults and numeric field IDs out of the grammar too. The engine initializes its defaults. The host matches names within each struct, so for now renaming a field means removing the old field and adding a new one.
+This starter lesson accepts exactly one struct per file. [Step 05c](05c-schema-document-tutorial.md) picks up after §3.8 and replaces the fixed field array, changes the rule to `struct_definition+ EOF`, and adds earlier-defined types, pointers, and fixed arrays. Leave defaults and numeric field IDs out of the grammar too. The engine initializes its defaults. The host matches names within each struct, so for now renaming a field means removing the old field and adding a new one.
 
 ## 2. Teach the lexer just three new tokens
 
@@ -2254,4 +2254,4 @@ When the four acceptance commands meet their expected results, you've proved tha
 
 `hp` keeps its name and storage kind but moves from offset `0` to `4`. This checkpoint uses the generated `EngineMemory` aggregate as its whole block, so `REGION` can measure placement with `offsetof`. When you wire it into the [byte-zero `Memory` index](02-memory-index-tutorial.md), keep the generated **field** tables but take each **region's block offset** from that DLL's index. An offset measured in the aggregate does not describe a region placed after the index.
 
-Next: [06 · One-shot DLL migration](06-dll-migration-tutorial.md). It teaches the arena to measure, builds the snapshot code the suffix calls, compiles this lesson's output, and then moves `hp` between two real DLLs.
+Next for the scalar fixtures: [06 · One-shot DLL migration](06-dll-migration-tutorial.md). It teaches the arena to measure, builds the snapshot code the suffix calls, compiles this lesson's output, and then moves `hp` between two real DLLs. To grow the language instead, continue with [05c · Parse an arena-backed `.mem` document](05c-schema-document-tutorial.md). That exercise emits C types without changing the migration ABI.

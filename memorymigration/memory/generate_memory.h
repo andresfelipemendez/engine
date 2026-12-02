@@ -46,6 +46,7 @@ bool parse_field(Parser* p, FieldDecl* out);
 
 bool parse_struct(Parser* p, StructDecl* out);
 
+void emit_struct(FILE* out, const char* source, const StructDecl* decl);
 #ifdef __cplusplus
 }
 #endif

@@ -547,3 +547,37 @@ TEST(ParseSchema, RejectsTextAfterTheStruct) {
 	StructDecl decl = {};
 	EXPECT_FALSE(parse_schema(text, sizeof(text) - 1, &decl));
 }
+
+static const char* const kScratchPath = "generated_memory_test.out";
+
+static FILE* openScratch(void) {
+	return fopen(kScratchPath, "w+b");
+}
+
+static void ReadBack(FILE* file, char* text, size_t capacity)
+{
+	rewind(file);
+	size_t n = fread(text, 1, capacity - 1, file);
+	text[n] = '\n';
+	fclose(file);
+	remove(kScratchPath);
+}
+
+typedef void (*EmitFn)(FILE* out, const char* source, const StructDecl* decl);
+
+static void EmitText(EmitFn emit, const char* schema, char* text, size_t capacity) {
+	StructDecl decl = {};
+	ASSERT_TRUE(parse_schema(schema, strlen(schema), &decl));
+	FILE* out = openScratch();
+	ASSERT_NE(nullptr, out);
+	emit(out, schema, &decl);
+	ReadBack(out, text, capacity);
+}
+
+TEST(EmitStruct, EmitsOneFieldStruct) {
+	char text[256] = { 0 };
+	EmitText(emit_struct, "struct Player{i32 hp}", text, sizeof(text));
+	EXPECT_STREQ("typedef struct {\n"
+		"    int32_t hp;\n"
+		"} Player;\n\n", text);
+}

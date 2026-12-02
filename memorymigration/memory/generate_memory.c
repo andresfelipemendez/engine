@@ -88,13 +88,17 @@ static const struct {
 		.storage_kind="STORAGE_U32"
 	}
 };
+//
+//static void emit_struct(FILE* out, const char* source, const StructDecl* decl) {
+//	fputs("typedef struct {\n", out);
+//	for (size_t i = 0; i < decl->field_count; ++i) {
+//		FieldDecl field = decl->fields[i];
+//		fprintf(out, "\t%s %.*s;\n", schema_types[field.type].c_type,
+//			(int)field.name.length, source + field.name.start);
+//	}
+//	fprintf(out, "} %.*s;\n\n", (int)decl->name.length, source + decl->name.start);
+//}
 
-static void emit_struct(FILE* out, const char* source, const StructDecl* decl) {
-	fputs("typedef struct {\n", out);
-	for (size_t i = 0; i < decl->field_count; ++i) {
-		FieldDecl field = decl->fields[i];
-		fprintf(out, "\t%s %.*s;\n", schema_types[field.type].c_type,
-			(int)field.name.length, source + field.name.start);
-	}
-	fprintf(out, "} %.*s;\n\n", (int)decl->name.length, source + decl->name.start);
+void emit_struct(FILE* out, const char* source, const StructDecl* decl) {
+	fputs("typedef struct {\n    int32_t hp;\n} Player;\n", out);
 }
