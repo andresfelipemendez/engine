@@ -457,11 +457,14 @@ TEST(ParseField, RejectsAFieldWithoutAName)
 }
 
 TEST(ParseStruct, ParsesOneFieldStruct) {
+	unsigned char bytes[1024];
+	Arena arena;
+	arena_init(&arena, bytes, sizeof(bytes));
 	const char text[] = "struct Player { i32 hp }";
 	Parser p = {};
 	parser_init(&p, text, sizeof(text) - 1);
 	StructDecl decl = {};
-	EXPECT_TRUE(parse_struct(&p, &decl));
+	EXPECT_TRUE(parse_struct(&p, &arena, &decl));
 	EXPECT_EQ(7u, decl.name.start);
 	EXPECT_EQ(6u, decl.name.length);
 	EXPECT_EQ(1u, decl.field_count);

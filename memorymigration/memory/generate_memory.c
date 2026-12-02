@@ -53,15 +53,19 @@ bool parse_field(Parser* p, FieldDecl* out) {
 	return take(p, TOK_IDENTIFIER, &out->name);
 }
 
-bool parse_struct(Parser* p, StructDecl* out) {
-	out->field_count = 0;
+bool parse_struct(Parser* p, Arena* arena, StructDecl* out) {
 	if (!take(p, TOK_KW_STRUCT, NULL) ||
 		!take(p, TOK_IDENTIFIER, &out->name) ||
 		!take(p, TOK_LBRACE, NULL)) {
 		return false;
 	}
+	out->field_count = 0;
+	out->fields = NULL;
+	size_t field_capacity = 0;
+	const size_t max_fields_in_size_t = SIZE_MAX / sizeof(FieldDecl);
+
 	while (p->current.kind != TOK_RBRACE) {
-		if (out->field_count == SCHEMA_MAX_FIELDS) {
+		if (out->field_count == f) {
 			return false;
 		}
 		if (!parse_field(p, &out->fields[out->field_count])) {

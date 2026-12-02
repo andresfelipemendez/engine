@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdbool.h>
 #include "lexer.h"
+#include "arena.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -25,7 +26,7 @@ typedef struct {
 typedef struct {
 	Token name;
 	size_t field_count;
-	FieldDecl fields[32];
+	FieldDecl* fields;
 } StructDecl;
 
 typedef struct {
@@ -44,7 +45,7 @@ bool spelling_is(const char* source, Token t, const char* word);
 
 bool parse_field(Parser* p, FieldDecl* out);
 
-bool parse_struct(Parser* p, StructDecl* out);
+bool parse_struct(Parser* p, Arena* arena, StructDecl* out);
 
 void emit_struct(FILE* out, const char* source, const StructDecl* decl);
 #ifdef __cplusplus

@@ -83,7 +83,8 @@
       }
     ],
     "direction": "horizontal",
-    "width": 200
+    "width": 200,
+    "collapsed": true
   },
   "right": {
     "id": "2bc996070000eb6a",
@@ -190,9 +191,9 @@
   },
   "active": "ea8b2c21fc803e82",
   "lastOpenFiles": [
-    "05c-schema-document-tutorial.md",
-    "05-c-codegen-tutorial.md",
     "04-lexer-tutorial.md",
+    "05-c-codegen-tutorial.md",
+    "05c-schema-document-tutorial.md",
     "diagrams/valid-layout.svg",
     "diagrams/spelling-is.svg",
     "diagrams/snapshot-pack.svg",

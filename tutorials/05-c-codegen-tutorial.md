@@ -11,7 +11,7 @@
 
 Finish [03 · Arena allocation](03-arena-tutorial.md) and [04 · Lexer](04-lexer-tutorial.md). Use the x64 Native Tools Command Prompt for MSVC builds and the same Google Test solution for checkpoints. The build-tool source and templates live in `memorymigration/memory/` beside the existing lexer. The inputs for these tests, wrappers, and generated outputs live under `memorymigration/memory_test/`. Reuse `memorymigration/memorymigration.slnx`; the generator is a command-line build of the same source, not a new Visual Studio project.
 
-**Pick your checkpoint.** If your `parse_struct` already handles multiple fields with `SCHEMA_MAX_FIELDS`, start at [the capacity check in §3.7](#Grow%20the%20field%20array%20at%20the%20capacity%20check). When the arena-backed version is green, [§3.9](#3.9%20Parse%20multiple%20structs%20in%20one%20string) adds `SchemaDocument.KeepsTwoDefinitionsInOrder`. §§3.10–3.11 add earlier-defined types, pointers, and arrays before you emit C in §4. The layout generator in §§5–6 still targets the scalar DLL fixtures.
+**Pick your checkpoint.** [§3.2](#3.2%20Start%20from%20the%20outside:%20%60parse_schema%60) gives the parser a caller-owned arena from the first test. If your lexer and field parser already pass, go to [§3.7](#Parse%20one%20field%20into%20the%20arena) to build the field loop. When the single-struct parser is green, [§3.9](#3.9%20Parse%20multiple%20structs%20in%20one%20string) adds `SchemaDocument.KeepsTwoDefinitionsInOrder`. §§3.10–3.11 add earlier-defined types, pointers, and arrays before you emit C in §4. The layout generator in §§5–6 still targets the scalar DLL fixtures.
 
 **Where this fits in migration.** Step 04 can find `hp` in source text, and Step 01a can move `hp` using hand-written field rows. This build tool connects them: read a tiny `.mem` schema and emit both the declarations and the metadata expressions from it, so a reorder can't leave a separate table out of date. The C compiler measures the layout; the generator doesn't guess offsets, and the runtime host doesn't read `.mem`. Step 06 takes the generated field rows and combines them with each DLL's live placement.
 
@@ -20,7 +20,7 @@ Finish [03 · Arena allocation](03-arena-tutorial.md) and [04 · Lexer](04-lexer
 Predict which stage first knows that `hp` moved by four **memory** bytes. Compare the two field rows in `GeneratedLayout.FileFixturesDriveTheSamePlanner`, which [Step 06 §3.6](06-dll-migration-tutorial.md#3.%20Return%20a%20layout%20from%20inside%20the%20DLL) compiles from this lesson's output; the lexer and parser do not compute either offset.
 
 > [!tip] If you transcribed an earlier version of this lesson
-> If you want to replay the starter parser checkpoints, copy your current `generate_memory.c` outside the project for comparison before following the reset in §3.1. If those checkpoints already pass, keep your implementation and resume at the capacity check above.
+> If you want to replay the starter parser checkpoints, copy your current `generate_memory.c` outside the project for comparison before following the reset in §3.1. If those checkpoints already pass, keep your implementation and apply the arena-backed declarations in §3.2 before going to §3.7. Replace your old struct parser and tests rather than keeping two versions.
 
 **How the checkpoints work.** Test each starter parser function directly. Start with a compiling stub so the first failure is an *assertion*, not a compile error or a crash. Make the smallest change that passes, then add a case that breaks the shortcut.
 
@@ -60,7 +60,7 @@ Read each line as "the thing on the left is made of the things on the right, in 
 
 A field is exactly two words, so whitespace separates tokens, but newlines and semicolons aren't needed to end a field. `type_name` is a word the parser looks up in a small table. Start with `i32` and `u32`, which emit `int32_t` and `uint32_t` from `<stdint.h>`. Later, add `i8`, `u8`, `i16`, `u16`, `i64`, and `u64` by extending the table, not the grammar.
 
-Start with exactly one definition per file. In §3.7, arena allocation replaces the fixed field cap; then §3.9 changes the file rule to `struct_definition+ EOF`. Leave defaults and numeric field IDs out of the grammar too. The engine initializes its defaults. The host matches names within each struct, so for now renaming a field means removing the old field and adding a new one.
+Start with exactly one definition per file and store its fields in the caller's arena. §3.9 changes the file rule to `struct_definition+ EOF`. Leave defaults and numeric field IDs out of the grammar too. The engine initializes its defaults. The host matches names within each struct, so for now renaming a field means removing the old field and adding a new one.
 
 ## 2. Teach the lexer just three new tokens
 
@@ -182,7 +182,7 @@ All of these share one piece of state, `Parser.current`: the next token nobody h
 
 `generate_memory.h` will declare types that contain `Token` and `Lexer`, so it includes `lexer.h`. [Step 04 §1](04-lexer-tutorial.md#1.%20Decide%20what%20a%20token%20looks%20like%20(%60lexer.h%60)) already gave `lexer.h` its own `extern "C"` block, which lets the C++ tests link to C functions. If your copy predates that, add the block now, after `#include <stddef.h>`, and drop the hand-written `extern "C" { }` around the include in your lexer test file.
 
-The checkout already compiles `generate_memory.c` into `memory.lib`; it's the prototype with a public `schema_field_count` and private parser and emitter functions. It doesn't yet implement the `--generate` workflow. To work through this lesson's red–green sequence, save that source outside the checkout for comparison, then replace its contents as shown below. Remove both old `SchemaParser` tests from `test.cpp`, along with their `schema_field_count` calls; the new tests replace them. Keep `#include "generate_memory.h"` in `test.cpp` (or add it after `memory.h` if absent). Reset `memorymigration/memory/generate_memory.h`, including the old `schema_field_count` declaration, to this shell:
+The `memory` project already compiles `generate_memory.c` into `memory.lib`. If you're replaying the whole red–green sequence, back up the current parser source, header, and tests outside the checkout first. Reset the parser source and header to the shells below, and temporarily remove the existing parser and emitter tests and their helpers from `test.cpp` so they don't call functions you haven't rebuilt yet. Keep the arena, lexer, and migration tests. Keep `#include "generate_memory.h"` in `test.cpp` (or add it after `memory.h` if absent).
 
 ```c file:memorymigration/memory/generate_memory.h
 #ifndef GENERATE_MEMORY_H
@@ -190,6 +190,8 @@ The checkout already compiles `generate_memory.c` into `memory.lib`; it's the pr
 
 #include <stddef.h>
 #include <stdio.h>
+#include <stdbool.h>
+#include "arena.h"
 #include "lexer.h"
 
 #ifdef __cplusplus
@@ -214,11 +216,9 @@ Build `memory` and `memory_tests`; everything that passed before still passes.
 
 ### 3.2 Start from the outside: `parse_schema`
 
-Start where the generator will use the parser: "give me text, get a `StructDecl` back". Writing this test first decides the types the rest of the section must fill. Add them and the declaration to `generate_memory.h`, inside the `extern "C"` block:
+Start with the generator's call: pass in schema text and an initialized `Arena`, get a `StructDecl` back. The caller owns the backing bytes; `StructDecl.fields` points into them. Keep the arena storage alive until you're done using the fields, and keep the input text alive while reading their name spans. Add these declarations to `generate_memory.h` inside the `extern "C"` block. If you're updating an older exercise, replace the inline `fields` array with this pointer and delete its limit macro.
 
 ```c file:memorymigration/memory/generate_memory.h
-#define SCHEMA_MAX_FIELDS 32
-
 typedef enum {
     SCHEMA_I32,
 } SchemaType;
@@ -231,11 +231,11 @@ typedef struct {
 typedef struct {
     Token name;
     size_t field_count;
-    FieldDecl fields[SCHEMA_MAX_FIELDS];
+    FieldDecl *fields;
 } StructDecl;
 
-/* file = struct_definition EOF. Returns 1 and fills out for valid text, else 0. */
-int parse_schema(const char *source, size_t length, StructDecl *out);
+/* file = struct_definition EOF. Use out only when parsing succeeds. */
+bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *out);
 ```
 
 Add a stub to `generate_memory.c`:
@@ -243,12 +243,13 @@ Add a stub to `generate_memory.c`:
 ```c file:memorymigration/memory/generate_memory.c
 // ... (includes)
 
-int parse_schema(const char *source, size_t length, StructDecl *out)
+bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *out)
 {
     (void)source;
     (void)length;
+    (void)arena;
     (void)out;
-    return 0;
+    return false;
 }
 ```
 
@@ -260,8 +261,11 @@ Append the first test to `memorymigration/memory_test/test.cpp`:
 TEST(ParseSchema, ParsesOneFieldStruct)
 {
     const char text[] = "struct Player { i32 hp }";
+    unsigned char bytes[1024];
+    Arena arena;
+    arena_init(&arena, bytes, sizeof(bytes));
     StructDecl decl = {};
-    EXPECT_EQ(1, parse_schema(text, sizeof(text) - 1, &decl));
+    EXPECT_TRUE(parse_schema(text, sizeof(text) - 1, &arena, &decl));
     EXPECT_EQ(1u, decl.field_count);
 }
 ```
@@ -272,19 +276,20 @@ TEST(ParseSchema, ParsesOneFieldStruct)
 > Build and run `ParseSchema.ParsesOneFieldStruct`. Both assertions fail: `parse_schema` returns `0` and `field_count` stays `0`.
 
 > [!success] Green
-> Fake it. Replace the stub's `(void)out;` and `return 0;`:
+> Fake the count. Replace the stub's `(void)out;` and `return false;`:
 
 ```c file:memorymigration/memory/generate_memory.c
-int parse_schema(const char *source, size_t length, StructDecl *out)
+bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *out)
 {
     (void)source;
     (void)length;
+    (void)arena;
     out->field_count = 1;
-    return 1;
+    return true;
 }
 ```
 
-That's not a parser, and it doesn't need to be yet: the test only asked for `1` and `1`. Now write a test the fake can't pass:
+The fake doesn't allocate a field, so don't read `decl.fields` yet. §3.7 is where the real parser starts filling arena slots. Now write a test the fake can't pass:
 
 ```c file:memorymigration/memory_test/test.cpp
 // ... (your existing ParseSchema test)
@@ -293,8 +298,11 @@ TEST(ParseSchema, RejectsAnUnknownType)
 {
     /* i23 is a valid identifier token, so only the parser can reject it. */
     const char text[] = "struct Player { i23 hp }";
+    unsigned char bytes[1024];
+    Arena arena;
+    arena_init(&arena, bytes, sizeof(bytes));
     StructDecl decl = {};
-    EXPECT_EQ(0, parse_schema(text, sizeof(text) - 1, &decl));
+    EXPECT_FALSE(parse_schema(text, sizeof(text) - 1, &arena, &decl));
 }
 ```
 
@@ -834,248 +842,133 @@ It passes immediately: the second `take` refuses `}`. The code got this right as
 
 **Predict:** the loop never counts fields in advance. What does it look at to decide whether another field follows?
 
-Declare it after `parse_field`:
+#### Parse one field into the arena
+
+Declare `parse_struct` after `parse_field` in `memorymigration/memory/generate_memory.h`. If you're updating older tests, use this signature for their calls too.
 
 ```c file:memorymigration/memory/generate_memory.h
 /* struct_definition = "struct" name "{" field+ "}" */
-int parse_struct(Parser *p, StructDecl *out);
+bool parse_struct(Parser *p, Arena *arena, StructDecl *out);
 ```
 
-Stub returns `0`. Tests start the parser at `struct`:
+In `memorymigration/memory/generate_memory.c`, add a stub after `parse_field` that casts all three arguments to `void` and returns `false`. In `memorymigration/memory_test/test.cpp`, add `<string.h>` for `strlen` if needed, then add this helper and test after the `ParseField` tests. Keep the backing bytes in the test, not in the helper: the test reads `decl.fields` after the helper returns.
 
 ```c file:memorymigration/memory_test/test.cpp
-// ... (your existing tests)
+// ... (keep the ParseField tests above)
+static bool ParseStructText(const char *text, Arena *arena, StructDecl *decl)
+{
+    Parser p = {};
+    parser_init(&p, text, strlen(text));
+    return parse_struct(&p, arena, decl);
+}
 
 TEST(ParseStruct, ParsesOneFieldStruct)
 {
     const char text[] = "struct Player { i32 hp }";
-    Parser p = {};
-    parser_init(&p, text, sizeof(text) - 1);
+    alignas(FieldDecl) unsigned char bytes[sizeof(FieldDecl)];
+    Arena arena;
+    arena_init(&arena, bytes, sizeof(bytes));
     StructDecl decl = {};
-    EXPECT_EQ(1, parse_struct(&p, &decl));
+    ASSERT_TRUE(ParseStructText(text, &arena, &decl));
     EXPECT_EQ(7u, decl.name.start);
     EXPECT_EQ(6u, decl.name.length);
-    EXPECT_EQ(1u, decl.field_count);
+    ASSERT_EQ(1u, decl.field_count);
+    ASSERT_NE(nullptr, decl.fields);
+    EXPECT_TRUE(spelling_is(text, decl.fields[0].name, "hp"));
+    EXPECT_EQ(sizeof(bytes), arena.used);
 }
 ```
 
 > [!failure] Red
-> Expected `1`, actual `0`; name and count are zero.
+> Open `memorymigration/memorymigration.slnx` in **Debug | x64**. Build and run `ParseStruct.ParsesOneFieldStruct` in Test Explorer. The stub fails at `ASSERT_TRUE`; no field is read.
 
 > [!success] Green
-> Fake it:
+> Replace the stub with the one-field parser below. Rerun the test: the one aligned slot fits exactly and holds `hp`.
+
+In the `memory` project's **C/C++ → Language → C Language Standard** property, select **ISO C11** for MSVC: `_Alignof` is C11. For a C99 build with GCC, use `__alignof__(FieldDecl)` instead. If `arena.c` reports `uintptr_t` as undeclared, include `<stdint.h>` in that file.
 
 ```c file:memorymigration/memory/generate_memory.c
-int parse_struct(Parser *p, StructDecl *out)
+bool parse_struct(Parser *p, Arena *arena, StructDecl *out)
 {
-    (void)p;
-    out->name = (Token){ .kind = TOK_IDENTIFIER, .start = 7, .length = 6 };
-    out->field_count = 1;
-    return 1;
-}
-```
-
-```c file:memorymigration/memory_test/test.cpp
-// ... (your existing ParseStruct tests)
-
-TEST(ParseStruct, StoresTheNameAndTheField)
-{
-    const char text[] = "struct Enemy { i32 hp }";
-    Parser p = {};
-    parser_init(&p, text, sizeof(text) - 1);
-    StructDecl decl = {};
-    ASSERT_EQ(1, parse_struct(&p, &decl));
-    EXPECT_EQ(5u, decl.name.length);
-    EXPECT_EQ(19u, decl.fields[0].name.start);
-}
-```
-
-> [!failure] Red
-> Name length `6` instead of `5`; field start `0` instead of `19`.
-
-> [!success] Green
-> Walk the grammar in order with the tested pieces. **Ignore every result for now**: no test has asked for a rejection yet.
-
-```c file:memorymigration/memory/generate_memory.c
-int parse_struct(Parser *p, StructDecl *out)
-{
-    take(p, TOK_KW_STRUCT, NULL);
-    take(p, TOK_IDENTIFIER, &out->name);
-    take(p, TOK_LBRACE, NULL);
-    parse_field(p, &out->fields[0]);
-    take(p, TOK_RBRACE, NULL);
-    out->field_count = 1;
-    return 1;
-}
-```
-
-Each of the next five tests breaks one ignored result. Each fails with `1` against this code, and each green step adds exactly one check. Append each test, see it fail, then make its change and rerun `ParseStruct.*`:
-
-```c file:memorymigration/memory_test/test.cpp
-// ... (your existing ParseStruct tests)
-
-/* Parses text as a struct and returns parse_struct's result. */
-static int ParseStructText(const char *text, StructDecl *decl)
-{
-    Parser p = {};
-    parser_init(&p, text, strlen(text));
-    return parse_struct(&p, decl);
-}
-
-TEST(ParseStruct, RejectsAMissingStructKeyword)
-{
-    StructDecl decl = {};
-    EXPECT_EQ(0, ParseStructText("Player { i32 hp }", &decl));
-}
-```
-
-`strlen` needs `<string.h>`; add `#include <string.h>` near the top of `test.cpp`.
-
-> [!failure] Red
-> `ParseStruct.RejectsAMissingStructKeyword` gets `1`: the first `take` fails, but the function ignores it.
-
-> [!success] Green
-> Replace the first line, `take(p, TOK_KW_STRUCT, NULL);`, with:
-
-```c file:memorymigration/memory/generate_memory.c
-    if (!take(p, TOK_KW_STRUCT, NULL)) {
-        return 0;
-    }
-```
-
-```c file:memorymigration/memory_test/test.cpp
-// ... (your existing ParseStruct tests)
-
-TEST(ParseStruct, RejectsAMissingName)
-{
-    StructDecl decl = {};
-    EXPECT_EQ(0, ParseStructText("struct { i32 hp }", &decl));
-}
-```
-
-> [!failure] Red
-> `ParseStruct.RejectsAMissingName` gets `1`: the name `take` finds `{`, not an identifier.
-
-> [!success] Green
-> Wrap `take(p, TOK_IDENTIFIER, &out->name);` in `if (!take(...)) { return 0; }` using the same arguments.
-
-```c file:memorymigration/memory_test/test.cpp
-// ... (your existing ParseStruct tests)
-
-TEST(ParseStruct, RejectsAMissingOpeningBrace)
-{
-    StructDecl decl = {};
-    EXPECT_EQ(0, ParseStructText("struct Player i32 hp }", &decl));
-}
-```
-
-> [!failure] Red
-> `ParseStruct.RejectsAMissingOpeningBrace` gets `1`: the brace `take` finds `i32` and leaves it for the field parser.
-
-> [!success] Green
-> Check `take(p, TOK_LBRACE, NULL)` the same way.
-
-**Refactor with the suite green.** Three `if` blocks that each return `0` say "these must all succeed, in order". Merge them into one condition and rerun `ParseStruct.*`:
-
-```c file:memorymigration/memory/generate_memory.c
-    /* || stops at the first failed take, so the checks run in grammar order. */
+    /* || stops at the first failed take. Check the header before allocating. */
     if (!take(p, TOK_KW_STRUCT, NULL) ||
         !take(p, TOK_IDENTIFIER, &out->name) ||
         !take(p, TOK_LBRACE, NULL)) {
-        return 0;
+        return false;
     }
-```
-
-`||` evaluates left to right and stops at the first operand that is true ([C99 §6.5.14](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). Each `!take(...)` is true only on failure, so the chain stops at the first wrong token and consumes nothing after it.
-
-```c file:memorymigration/memory_test/test.cpp
-// ... (your existing ParseStruct tests)
-
-TEST(ParseStruct, RejectsABadField)
-{
-    StructDecl decl = {};
-    EXPECT_EQ(0, ParseStructText("struct Player { i23 hp }", &decl));
-}
-```
-
-> [!failure] Red
-> `ParseStruct.RejectsABadField` gets `1`: the header is valid and the failed field parse is ignored.
-
-> [!success] Green
-> Replace `parse_field(p, &out->fields[0]);` with a checked call:
-
-```c file:memorymigration/memory/generate_memory.c
-    if (!parse_field(p, &out->fields[0])) {
-        return 0;
+    const size_t mark = arena->used;
+    FieldDecl *field = arena_alloc(arena, sizeof(FieldDecl), _Alignof(FieldDecl));
+    if (field == NULL || !parse_field(p, field) || !take(p, TOK_RBRACE, NULL)) {
+        arena->used = mark;
+        return false;
     }
-```
-
-```c file:memorymigration/memory_test/test.cpp
-// ... (your existing ParseStruct tests)
-
-TEST(ParseStruct, RejectsAMissingClosingBrace)
-{
-    StructDecl decl = {};
-    EXPECT_EQ(0, ParseStructText("struct Player { i32 hp", &decl));
-}
-```
-
-> [!failure] Red
-> `ParseStruct.RejectsAMissingClosingBrace` gets `1`: the final `take` sees EOF but its result is ignored.
-
-> [!success] Green
-> Move `out->field_count = 1;` above the brace, and return the brace's result:
-
-```c file:memorymigration/memory/generate_memory.c
+    out->fields = field;
     out->field_count = 1;
-    return take(p, TOK_RBRACE, NULL);
+    return true;
 }
 ```
 
-Now the one-field assumption. A second field is the test that breaks it:
+#### Bump the arena once per field
+
+A second field breaks the one-field shortcut. Append this test after `ParsesOneFieldStruct`:
 
 ```c file:memorymigration/memory_test/test.cpp
-// ... (your existing ParseStruct tests)
-
+// ... (keep the one-field test above)
 TEST(ParseStruct, ParsesEveryField)
 {
     const char text[] = "struct Player { i32 ammo i32 hp }";
+    alignas(FieldDecl) unsigned char bytes[2 * sizeof(FieldDecl)];
+    Arena arena;
+    arena_init(&arena, bytes, sizeof(bytes));
     StructDecl decl = {};
-    ASSERT_EQ(1, ParseStructText(text, &decl));
+    ASSERT_TRUE(ParseStructText(text, &arena, &decl));
     ASSERT_EQ(2u, decl.field_count);
-    EXPECT_EQ(20u, decl.fields[0].name.start);
-    EXPECT_EQ(29u, decl.fields[1].name.start);
+    ASSERT_NE(nullptr, decl.fields);
+    EXPECT_TRUE(spelling_is(text, decl.fields[0].name, "ammo"));
+    EXPECT_TRUE(spelling_is(text, decl.fields[1].name, "hp"));
+    EXPECT_EQ(sizeof(bytes), arena.used);
 }
 ```
 
 > [!failure] Red
-> Expected `1`, actual `0`. After `ammo`, the code demands `}` but finds the second `i32`.
+> Run `ParseStruct.ParsesEveryField`. After `ammo`, the one-field parser demands `}` but sees the next `i32`. The parse fails even though the arena has room.
 
 > [!success] Green
-> Replace everything after the header check (the single `parse_field` call through the final `return`) with a loop. Set `field_count` to `0` as the function's first line. Rerun `ParseStruct.*` and every earlier suite.
+> Replace everything after the header checks with the loop below. Rerun `ParseStruct.*`: both fields fit exactly and stay in declaration order.
+
+The [bump allocator](../memorymigration/memory/arena.c) aligns the first slot and advances the cursor by `sizeof(FieldDecl)`. That size is a multiple of the type's alignment, so there's no padding between slots. `parse_field` fills a slot and advances the lexer without allocating; nothing else can move the cursor between those slots. That's what lets emitters use `fields[i]` without any capacity bookkeeping or copies.
 
 ```c file:memorymigration/memory/generate_memory.c
-int parse_struct(Parser *p, StructDecl *out)
+bool parse_struct(Parser *p, Arena *arena, StructDecl *out)
 {
-    out->field_count = 0;
-    // ... (keep the header check joined by ||)
+    // ... (keep the three header checks above this mark)
+    const size_t mark = arena->used;
+    FieldDecl *first = NULL;
+    size_t field_count = 0;
 
-    /* field+ : keep parsing fields until the next token is the closing brace. */
     while (p->current.kind != TOK_RBRACE) {
-        /* Without this check, field 33 would be written past the end of fields[]. */
-        if (out->field_count == SCHEMA_MAX_FIELDS) {
-            return 0;
+        /* Nothing else allocates here, so successive slots are contiguous. */
+        FieldDecl *field = arena_alloc(arena, sizeof(FieldDecl), _Alignof(FieldDecl));
+        if (field == NULL || !parse_field(p, field)) {
+            /* Drop every slot from this struct, not just the last one. */
+            arena->used = mark;
+            return false;
         }
-        if (!parse_field(p, &out->fields[out->field_count])) {
-            return 0;
+        if (first == NULL) {
+            first = field;
         }
-        ++out->field_count;
+        ++field_count;
     }
-    return take(p, TOK_RBRACE, NULL);
+    /* field+ requires at least one field. An empty body allocated nothing. */
+    if (field_count == 0) {
+        return false;
+    }
+    take(p, TOK_RBRACE, NULL); /* The loop stopped only because this matches. */
+    out->fields = first;
+    out->field_count = field_count;
+    return true;
 }
 ```
-
-Keep this temporary guard until the growth checkpoint below. Without it, a test for field 33 would write past the end of `fields[]` instead of failing at an assertion.
 
 **Why this works: trace it.** Here is every step for `struct Player { i32 ammo i32 hp }` (33 bytes). Spans are `[start, end)` byte offsets.
 
@@ -1092,125 +985,29 @@ Keep this temporary guard until the growth checkpoint below. Without it, a test 
 | 9 | `++field_count`, `while` test | `}` | count = 2, **is** `}`, leave loop | `}` |
 | 10 | `take(RBRACE)` | `}` | matches, consumed | EOF `[33,33)` |
 
-**Why the loop always ends.** Each pass either returns `0` or runs a successful `parse_field`, which consumes exactly two tokens. The lexer always moves forward and eventually returns `TOK_EOF`. EOF isn't `}`, so the loop doesn't stop there by itself. But EOF isn't spelled `i32` either, so `parse_field` fails and the loop returns `0`. No separate EOF check is needed.
+**Why the loop ends.** A successful `parse_field` consumes two tokens. At EOF or a lexer error, `parse_field` rejects the token if the slot allocation succeeds; otherwise the allocation itself fails. Either way, the parser rewinds and returns `false`. An immediate `}` is different: the loop runs zero times, and the `field+` check rejects the empty struct without allocating anything.
 
-**What about lexer errors?** For `struct Player { i32 hp @ }`, the lexer returns `TOK_ERROR` for `@`. `TOK_ERROR` never matches a kind `take` expects or a type spelling, so the parser rejects it with no special case. If MSVC reports `C4715` for `lexer_next`, check that its `default` **returns** `token(lex, TOK_ERROR, start)` rather than just calling it.
+#### Check exhaustion and rewind
 
-```c file:memorymigration/memory_test/test.cpp
-// ... (your existing ParseStruct tests)
-
-TEST(ParseStruct, RejectsAnEmptyStruct)
-{
-    StructDecl decl = {};
-    EXPECT_EQ(0, ParseStructText("struct Player { }", &decl));
-}
-```
-
-> [!failure] Red
-> Expected `0`, actual `1`. `current` is `}` on the first `while` test, so the loop never runs and the parse "succeeds" with zero fields.
-
-The grammar says `field+`, one or more, and C agrees: a struct needs at least one member ([C99 §6.7.2.1](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf), *struct-declaration-list*). An empty `typedef struct { } Player;` wouldn't compile in MSVC.
-
-> [!success] Green
-> Add this check between the loop and the final `take`. Rerun `ParseStruct.*`.
-
-```c file:memorymigration/memory/generate_memory.c
-    // ... (keep the while loop above)
-    /* field+ means at least one field; C rejects an empty struct anyway. */
-    if (out->field_count == 0) {
-        return 0;
-    }
-    return take(p, TOK_RBRACE, NULL);
-```
-
-#### Grow the field array at the capacity check
-
-`if (out->field_count == SCHEMA_MAX_FIELDS)` prevented an out-of-bounds write, but it rejects a valid 33rd field. Don't remove the guard and keep writing into `fields[32]`. Replace the fixed array with an arena-backed array, and make **that same full-array check** grow it before the next write. The fields stay contiguous and in declaration order, so the tests and emitters can still use `fields[i]`.
-
-In `memorymigration/memory_test/test.cpp`, add the test below after `ParseStruct.RejectsAnEmptyStruct`. If your checkout has `ParseGeneratedFields` and tests for the old fixed limit, replace them with this case. The known 33 short declarations fit in `text`; keep that array alive while checking the name spans. `ParseStructText` may be named `ParsesStructText` in your copy.
+Append this test after `ParsesEveryField` in `memorymigration/memory_test/test.cpp`. The input is still valid, but the arena fits only the first field. Predict how many bytes will remain in use after the second allocation fails.
 
 ```c file:memorymigration/memory_test/test.cpp
-// ... (keep the earlier ParseStruct tests)
-TEST(ParseStruct, GrowsPastThePreviousFieldLimit)
+// ... (keep the exact-fit test above)
+TEST(ParseStruct, RewindsWhenTheNextFieldDoesNotFit)
 {
-    char text[512];
-    int used = snprintf(text, sizeof(text), "struct Big {");
-    for (int i = 0; i < 33; ++i) {
-        used += snprintf(text + used, sizeof(text) - used, " i32 f%d", i);
-    }
-    used += snprintf(text + used, sizeof(text) - used, " }");
-
+    const char text[] = "struct Player { i32 ammo i32 hp }";
+    alignas(FieldDecl) unsigned char bytes[sizeof(FieldDecl)];
+    Arena arena;
+    arena_init(&arena, bytes, sizeof(bytes));
     StructDecl decl = {};
-    ASSERT_TRUE(ParseStructText(text, &decl));
-    ASSERT_EQ(33u, decl.field_count);
-    EXPECT_TRUE(spelling_is(text, decl.fields[0].name, "f0"));
-    EXPECT_TRUE(spelling_is(text, decl.fields[32].name, "f32"));
+    EXPECT_FALSE(ParseStructText(text, &arena, &decl));
+    EXPECT_EQ(0u, arena.used);
 }
 ```
 
-> [!failure] Red
-> Run `ParseStruct.GrowsPastThePreviousFieldLimit`. The parse assertion fails safely: the guard rejects the next write when `field_count` reaches 32.
+Run `ParseStruct.*` in Test Explorer. The two-field exact-fit test passes, and the one-slot test rejects the same text and restores the cursor to zero. If the cursor assertion fails, check that the mark is saved **before** the first bump, and restored when `arena_alloc` returns `NULL`. The arena's byte budget is not a grammar limit.
 
-> [!success] Green
-> Replace the fixed field array and the guard together. Rerun the growth test and earlier parser tests. The count should be 33, with `f0` and `f32` still at the ends.
-
-1. In `memorymigration/memory/generate_memory.h`, include `<stdbool.h>` and `arena.h` with the other includes. Remove `SCHEMA_MAX_FIELDS` and replace the `fields` member of `StructDecl` with `FieldDecl *fields;`. Change the existing parser signatures in the header and source to `bool parse_struct(Parser *p, Arena *arena, StructDecl *out)` and `bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *out)`. If `parse_schema` is still a stub, cast its new argument to `void`; if you've already wired it, pass `arena` to `parse_struct`.
-2. In `generate_memory.c`, include `<stdint.h>` for `SIZE_MAX` and keep `<string.h>` for `memcpy`. Replace `parse_struct` with the version below. Use **ISO C11** for the `memory` project on MSVC: `_Alignof` is C11. On a C99 toolchain use its alignment primitive, for example `__alignof__(FieldDecl)` on GCC.
-3. In `test.cpp`, add `Arena *arena` to `ParseStructText` before the `StructDecl *` output, and pass it to `parse_struct`. Each direct parser test, including the 33-field test, declares `unsigned char bytes[8192]; Arena arena;`, then calls `arena_init(&arena, bytes, sizeof(bytes));` before parsing. Pass `&arena` just before `&decl` in calls to `ParseStructText`, `parse_struct`, and `parse_schema`. The direct `parse_field` tests need no edits. Keep the backing bytes in the test, not inside `ParseStructText`, so `decl.fields` remains readable after the helper returns.
-
-```c file:memorymigration/memory/generate_memory.c
-bool parse_struct(Parser *p, Arena *arena, StructDecl *out)
-{
-    if (!take(p, TOK_KW_STRUCT, NULL) ||
-        !take(p, TOK_IDENTIFIER, &out->name) ||
-        !take(p, TOK_LBRACE, NULL)) {
-        return false;
-    }
-    out->field_count = 0;
-    out->fields = NULL;
-    size_t field_capacity = 0;
-    const size_t max_fields_in_size_t = SIZE_MAX / sizeof(FieldDecl);
-
-    while (p->current.kind != TOK_RBRACE) {
-        /* This is where the fixed SCHEMA_MAX_FIELDS guard used to return. */
-        if (out->field_count == field_capacity) {
-            size_t next_capacity = 4; /* Initial reservation, not a field limit. */
-            if (field_capacity != 0) {
-                if (field_capacity > max_fields_in_size_t / 2) {
-                    return false;
-                }
-                next_capacity = field_capacity * 2;
-            }
-            if (next_capacity > max_fields_in_size_t) {
-                return false;
-            }
-            const size_t bytes = next_capacity * sizeof(FieldDecl);
-            FieldDecl *grown = arena_alloc(arena, bytes, _Alignof(FieldDecl));
-            if (grown == NULL) {
-                return false;
-            }
-            /* Bump allocation leaves the previous array in place while we copy it. */
-            if (out->field_count != 0) {
-                memcpy(grown, out->fields, out->field_count * sizeof(FieldDecl));
-            }
-            out->fields = grown;
-            field_capacity = next_capacity;
-        }
-        if (!parse_field(p, &out->fields[out->field_count])) {
-            return false;
-        }
-        ++out->field_count;
-    }
-    if (out->field_count == 0) {
-        return false;
-    }
-    return take(p, TOK_RBRACE, NULL);
-}
-```
-
-Capacity is a count of slots; the allocator takes bytes. Four slots fit four fields exactly; the fifth needs an eight-slot allocation. At 33 fields this version has reserved arrays of 4, 8, 16, 32, and 64 slots, which remain in the linear arena until reset. Don't retain a pointer into an earlier array while the parser is growing it. The byte budget is now the caller's choice, not a grammar limit. On a direct `parse_struct` failure, discard the partial result and reset the arena mark; §3.9 makes the document parser do that for its callers.
-
-If you've already reached the generator in §6, thread an arena into those calls too; the updated §6.3 shows both backing buffers and their lifetimes.
+For a syntax-failure variation, copy the rewind test, give it two slots, and change the second type from `i32` to `i23`. Now the second allocation fits but `parse_field` fails. Expect the same `false` and zero cursor. Also try an empty body, a missing header token, or a missing closing brace: all should return `false`. Discard the output on failure; rewinding the arena does not rewind the lexer.
 
 ### 3.8 Back outside: finish `parse_schema`
 
@@ -1233,6 +1030,8 @@ bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *o
 }
 ```
 
+Now that `parse_schema` really fills the arena, strengthen `ParseSchema.ParsesOneFieldStruct`: change its success and count checks to `ASSERT_TRUE` and `ASSERT_EQ`, then add `ASSERT_NE(nullptr, decl.fields);` and `EXPECT_TRUE(spelling_is(text, decl.fields[0].name, "hp"));` after them. This checks that the public entry point passes the caller's arena through to the field parser.
+
 One rule of the grammar is still missing, the `EOF` in `file = struct_definition EOF`:
 
 ```c file:memorymigration/memory_test/test.cpp
@@ -1246,6 +1045,7 @@ TEST(ParseSchema, RejectsTextAfterTheStruct)
     arena_init(&arena, bytes, sizeof(bytes));
     StructDecl decl = {};
     EXPECT_FALSE(parse_schema(text, sizeof(text) - 1, &arena, &decl));
+    EXPECT_EQ(0u, arena.used);
 }
 ```
 
@@ -1253,18 +1053,27 @@ TEST(ParseSchema, RejectsTextAfterTheStruct)
 > Expected `0`, actual `1`: the text *starts* with a valid struct, a **valid prefix**.
 
 > [!success] Green
-> Require EOF after the struct. Rerun every suite.
+> Require EOF after the struct. If trailing text invalidates an otherwise successful parse, rewind its allocations too. Replace `parse_schema` again and rerun every suite.
 
 ```c file:memorymigration/memory/generate_memory.c
-    /* && skips the EOF check when the struct already failed. */
-    return parse_struct(&p, arena, out) && p.current.kind == TOK_EOF;
+bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *out)
+{
+    const size_t mark = arena->used;
+    Parser p;
+    parser_init(&p, source, length);
+    if (!parse_struct(&p, arena, out) || p.current.kind != TOK_EOF) {
+        arena->used = mark;
+        return false;
+    }
+    return true;
+}
 ```
 
 **Why this works.** By the invariant, when `parse_struct` succeeds, `current` is the first token after the struct. In a valid file that can only be `TOK_EOF`.
 
 ### 3.9 Parse multiple structs in one string
 
-The EOF check from §3.8 works for one definition, but now `struct Stats { i32 hp } struct Player { i32 ammo }` should succeed too. Change the file rule to `file = struct_definition+ EOF`. Keep `parse_struct` responsible for just one definition. Its caller, `parse_schema`, will append each completed definition to a `Schema`. Allocate the struct nodes in the same arena as their field arrays; their addresses won't change when another definition is added.
+The EOF check from §3.8 works for one definition, but now `struct Stats { i32 hp } struct Player { i32 ammo }` should succeed too. Change the file rule to `file = struct_definition+ EOF`. Keep `parse_struct` responsible for just one definition. Its caller, `parse_schema`, will append each completed definition to a `Schema`. Allocate the struct nodes in the same arena as their field arrays. Each node is allocated before its field loop, so it doesn't interrupt the run of field slots. Existing addresses don't change when another definition is added.
 
 In `generate_memory.h`, tag the existing `StructDecl` (`typedef struct StructDecl { ... } StructDecl;`) and add `struct StructDecl *next;` at its end. Put the `Schema` typedef after it and replace the existing `parse_schema` declaration. In `test.cpp`, change `parse_schema` callers to pass `&doc` for a `Schema doc = {};`. Where the test inspects the old `decl`, assert success and a non-null `doc.first_struct`, then inspect that node (`doc.first_struct->field_count`, for example). `ParseStruct` tests still use `StructDecl` directly. If you already have an emitter helper, [§4.1](#4.1%20Test%20helpers%20that%20capture%20emitted%20text) shows the updated call.
 
@@ -1279,7 +1088,7 @@ typedef struct {
 bool parse_schema(const char *source, size_t length, Arena *arena, Schema *out);
 ```
 
-Append to `memorymigration/memory_test/test.cpp` after the parser tests. Different names reveal a list accidentally built in reverse order. The exhaustion test reserves 64 bytes *before* parsing. On this x64 fixture the remaining bytes can hold one struct node and the first four-slot field array, with a little room for alignment, but not the second definition.
+Append to `memorymigration/memory_test/test.cpp` after the parser tests. Different names reveal a list accidentally built in reverse order. The exhaustion test reserves 64 bytes *before* parsing. On this x64 fixture the remaining bytes fit the first struct node and its one field, but not the second node. `parse_struct` can only rewind its own slots; `parse_schema` must rewind the whole document.
 
 ```c file:memorymigration/memory_test/test.cpp
 // ... (keep the existing ParseStruct tests)
@@ -1306,9 +1115,9 @@ TEST(SchemaDocument, RollsBackOnArenaExhaustion)
 {
     const char text[] = "struct Stats { i32 hp } struct Player { i32 ammo }";
     const size_t reserved_bytes = 64;
-    const size_t first_struct_bytes = sizeof(StructDecl) + 4 * sizeof(FieldDecl);
+    const size_t first_struct_bytes = sizeof(StructDecl) + sizeof(FieldDecl);
     alignas(StructDecl) alignas(FieldDecl)
-    unsigned char bytes[reserved_bytes + first_struct_bytes + 16];
+    unsigned char bytes[reserved_bytes + first_struct_bytes];
     Arena arena;
     arena_init(&arena, bytes, sizeof(bytes));
     ASSERT_NE(nullptr, arena_alloc(&arena, reserved_bytes, 1));
@@ -1452,7 +1261,7 @@ Add `FieldForm` with `FIELD_VALUE`, `FIELD_POINTER`, and `FIELD_ARRAY` to `gener
 > [!success] Green (array)
 > After taking the name, look for `[`. If present, require a non-pointer field, a positive decimal count, and `]`. Leave a following field's type untouched when there is no bracket.
 
-Add the helper before `parse_field` in `generate_memory.c` and keep `<stdint.h>` in its includes for `SIZE_MAX`. The decimal token already bounds the input: the helper never reads beyond that span. Before appending a digit, `count * 10 + digit` must fit in `size_t`: subtract the digit from the maximum first, then divide the remaining budget by ten. For a maximum of 255, prefix `25` followed by `5` fits; prefix `25` followed by `6` does not.
+Add the helper before `parse_field` in `generate_memory.c` and include `<stdint.h>` if it isn't already present, for `SIZE_MAX`. The decimal token already bounds the input: the helper never reads beyond that span. Before appending a digit, `count * 10 + digit` must fit in `size_t`: subtract the digit from the maximum first, then divide the remaining budget by ten. For a maximum of 255, prefix `25` followed by `5` fits; prefix `25` followed by `6` does not.
 
 ```c file:memorymigration/memory/generate_memory.c
 static bool positive_count(const char *source, Token digits, size_t *out)
