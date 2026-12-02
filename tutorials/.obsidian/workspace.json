@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "13-c-codegen-tutorial.md",
+                "file": "01-platform-layer-tutorial.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "05-c-codegen-tutorial"
+              "title": "01-platform-layer-tutorial"
             }
           }
         ]
@@ -100,7 +100,7 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "10-string-pool-tutorial.md",
+                "file": "02b-string-pool-tutorial.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -191,29 +191,41 @@
   },
   "active": "ea8b2c21fc803e82",
   "lastOpenFiles": [
-    "12-lexer-tutorial.md",
+    "00-bootstrap-tutorial.md",
+    "05-memory-init-tutorial.md",
+    "05-c-codegen-tutorial.md",
+    "diagrams/18-reload-pipeline.svg",
+    "diagrams/18-in-place-copy.svg",
+    "diagrams/17-self-rebuild.svg",
+    "diagrams/14-engine-module.svg",
+    "diagrams/14-capture-layout.svg",
+    "diagrams/04-watch-settle.svg",
+    "18-reload-pipeline-tutorial.md",
+    "17-builder-tutorial.md",
+    "16-ast-layout-tutorial.md",
+    "15-array-migration-tutorial.md",
+    "14-dll-migration-tutorial.md",
     "13-c-codegen-tutorial.md",
+    "12-lexer-tutorial.md",
+    "11-sub-arena-tutorial.md",
+    "10-string-pool-tutorial.md",
+    "09-live-layout-tutorial.md",
+    "08-memory-index-tutorial.md",
+    "07-copy-plan-tutorial.md",
+    "06-first-memory-migration-test.md",
+    "04-test-watch-tutorial.md",
+    "03-lifetimes-tutorial.md",
+    "02-arena-tutorial.md",
+    "01-platform-layer-tutorial.md",
+    "04-lexer-tutorial.md",
     "05c-schema-document-tutorial.md",
     "diagrams/valid-layout.svg",
     "diagrams/spelling-is.svg",
     "diagrams/snapshot-pack.svg",
     "diagrams/snapshot-ownership.svg",
-    "diagrams/skip-trivia.svg",
-    "diagrams/read-schema.svg",
-    "diagrams/parser-take.svg",
-    "diagrams/parser-init.svg",
-    "diagrams/parse-struct.svg",
-    "diagrams/parse-schema.svg",
-    "02-arena-tutorial.md",
-    "11-sub-arena-tutorial.md",
-    "10-string-pool-tutorial.md",
-    "09-live-layout-tutorial.md",
-    "08-memory-index-tutorial.md",
-    "diagrams",
-    "07-copy-plan-tutorial.md",
-    "06-first-memory-migration-test.md",
-    "05-memory-init-tutorial.md",
-    "00-bootstrap-tutorial.md",
-    "Welcome.md"
+    "03-arena-tutorial.md",
+    "02c-sub-arena-tutorial.md",
+    "02b-string-pool-tutorial.md",
+    "diagrams"
   ]
 }

@@ -1,8 +1,0 @@
-<Solution>
-  <Configurations>
-    <Platform Name="x64" />
-    <Platform Name="x86" />
-  </Configurations>
-  <Project Path="memory/memory.vcxproj" Id="7332f684-5878-43c7-bb72-89d48667ebd9" />
-  <Project Path="memory_test/memory_test.vcxproj" Id="3aee0088-5150-4a24-a89e-b0df64ab52bb" />
-</Solution>
