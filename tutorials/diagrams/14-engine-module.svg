@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="408" viewBox="0 0 760 408" role="img" aria-labelledby="title desc">
+  <title id="title">Opening an engine module checks each export before trusting it</title>
+  <desc id="desc">A chain of checks: load the library, check engine_api_version equals 2, resolve the two layout exports, then for an instance resolve the state exports, reserve the engine range, commit the state size, initialize the block, and capture the live layout. Each failed check unloads the module and returns its message.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#FFF3D6"/><path d="M0 0V6" stroke="#C9A24A" stroke-width="2"/></pattern></defs>
+  <rect width="760" height="408" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">engine_module_open → engine_instance_open</text>
+    
+    <rect x="28" y="60" width="400" height="40" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="85" font-size="13" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">load_library(path)</text>
+    <rect x="500" y="60" width="236" height="40" rx="6" fill="#FFF3D6" stroke="#F6D58E" stroke-width="1"/>
+    <text x="512" y="85" font-size="13">load_library failed …</text>
+    <path d="M428 80H496" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="462" y="74" font-size="12" font-weight="700" text-anchor="middle">no</text>
+    <path d="M120 100V116" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="132" y="112" font-size="12" font-weight="700">yes</text>
+    <rect x="28" y="120" width="400" height="40" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="145" font-size="13" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">engine_api_version() == 2</text>
+    <rect x="500" y="120" width="236" height="40" rx="6" fill="#FFF3D6" stroke="#F6D58E" stroke-width="1"/>
+    <text x="512" y="145" font-size="13">missing or incompatible engine ABI</text>
+    <path d="M428 140H496" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="462" y="134" font-size="12" font-weight="700" text-anchor="middle">no</text>
+    <path d="M120 160V176" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="132" y="172" font-size="12" font-weight="700">yes</text>
+    <rect x="28" y="180" width="400" height="40" rx="6" fill="#C9DEFF" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="205" font-size="13" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">engine_get_layout_size, engine_get_layout</text>
+    <rect x="500" y="180" width="236" height="40" rx="6" fill="#FFF3D6" stroke="#F6D58E" stroke-width="1"/>
+    <text x="512" y="205" font-size="13">missing layout export</text>
+    <path d="M428 200H496" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="462" y="194" font-size="12" font-weight="700" text-anchor="middle">no</text>
+    <path d="M120 220V236" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="132" y="232" font-size="12" font-weight="700">yes</text>
+    <rect x="28" y="240" width="400" height="40" rx="6" fill="#E4F6EE" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="265" font-size="13" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">engine_state_size, engine_init</text>
+    <rect x="500" y="240" width="236" height="40" rx="6" fill="#FFF3D6" stroke="#F6D58E" stroke-width="1"/>
+    <text x="512" y="265" font-size="13">missing state export</text>
+    <path d="M428 260H496" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="462" y="254" font-size="12" font-weight="700" text-anchor="middle">no</text>
+    <path d="M120 280V296" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="132" y="292" font-size="12" font-weight="700">yes</text>
+    <rect x="28" y="300" width="400" height="40" rx="6" fill="#E4F6EE" stroke="#536B82" stroke-width="1"/>
+    <text x="40" y="325" font-size="13" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" xml:space="preserve" style="white-space:pre">reserve · commit state size · init · capture</text>
+    <rect x="500" y="300" width="236" height="40" rx="6" fill="#FFF3D6" stroke="#F6D58E" stroke-width="1"/>
+    <text x="512" y="325" font-size="13">size 0, or commit/init/DLL error</text>
+    <path d="M428 320H496" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="462" y="314" font-size="12" font-weight="700" text-anchor="middle">no</text>
+    <text x="28" y="370" font-size="14">Blue: engine_module_open (layout ABI).  Mint: engine_instance_open adds the state ABI.</text>
+    <text x="28" y="390" font-size="14">Every failure after load_library unloads the DLL before returning, so a rejected module never stays mapped.</text>
+  </g>
+</svg>

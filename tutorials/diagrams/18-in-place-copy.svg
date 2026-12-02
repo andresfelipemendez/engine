@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="780" height="620" viewBox="0 0 780 620" role="img" aria-labelledby="title desc">
+  <title id="title">Copying in place overwrites a source; copying from the snapshot does not</title>
+  <desc id="desc">Three byte grids, offsets 0x08 to 0x17 from each range's start. V1's block has a 4-byte engine word at 0x08, hp at 0x0C, and ammo at 0x10. The snapshot is a copy of the same bytes in the reload arena. V2's block has an 8-byte engine area at 0x08, hp at 0x10, and ammo at 0x14. Copy 1 moves hp from snapshot 0x0C to block 0x10, and copy 2 moves ammo from snapshot 0x10 to block 0x14. Done in place, copy 1 would overwrite 0x10 to 0x13, where ammo still waits to be read.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker><marker id="tipwarn" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#B4572E"/></marker><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#FFF3D6"/><path d="M0 0V6" stroke="#E3C77E" stroke-width="2"/></pattern></defs>
+  <rect width="780" height="620" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H756" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750" text-anchor="start">Copy from the snapshot, not from the block</text>
+    <text x="28" y="62" font-size="13" font-weight="400" text-anchor="start">Cells are byte offsets from each range's own start, in hex. 0x00–0x07 (the index) is omitted.</text>
+    <text x="20" y="145" font-size="16" font-weight="700" text-anchor="start">V1 block</text>
+    <text x="20" y="162" font-size="13" font-weight="400" text-anchor="start">before the reload</text>
+    <rect x="150" y="130" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="169.0" y="151" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x08</text>
+    <rect x="188" y="130" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="207.0" y="151" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x09</text>
+    <rect x="226" y="130" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="245.0" y="151" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0A</text>
+    <rect x="264" y="130" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="283.0" y="151" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0B</text>
+    <path d="M153 124v-6H299v6" fill="none" stroke="#15283F" stroke-width="1.5"/>
+    <text x="226.0" y="114" font-size="13" font-weight="600" text-anchor="middle">engine · 4 bytes</text>
+    <text x="226.0" y="96" font-size="13" font-weight="400" text-anchor="middle"></text>
+    <rect x="302" y="130" width="38" height="34" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="321.0" y="151" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0C</text>
+    <rect x="340" y="130" width="38" height="34" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="359.0" y="151" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0D</text>
+    <rect x="378" y="130" width="38" height="34" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="397.0" y="151" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0E</text>
+    <rect x="416" y="130" width="38" height="34" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="435.0" y="151" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0F</text>
+    <path d="M305 124v-6H451v6" fill="none" stroke="#15283F" stroke-width="1.5"/>
+    <text x="378.0" y="114" font-size="13" font-weight="600" text-anchor="middle">hp · 4 bytes</text>
+    <text x="378.0" y="96" font-size="13" font-weight="400" text-anchor="middle">value 37</text>
+    <rect x="454" y="130" width="38" height="34" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="473.0" y="151" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x10</text>
+    <rect x="492" y="130" width="38" height="34" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="511.0" y="151" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x11</text>
+    <rect x="530" y="130" width="38" height="34" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="549.0" y="151" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x12</text>
+    <rect x="568" y="130" width="38" height="34" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="587.0" y="151" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x13</text>
+    <path d="M457 124v-6H603v6" fill="none" stroke="#15283F" stroke-width="1.5"/>
+    <text x="530.0" y="114" font-size="13" font-weight="600" text-anchor="middle">ammo · 4 bytes</text>
+    <text x="530.0" y="96" font-size="13" font-weight="400" text-anchor="middle">value 12</text>
+    <text x="20" y="301" font-size="16" font-weight="700" text-anchor="start">Snapshot</text>
+    <text x="20" y="318" font-size="13" font-weight="400" text-anchor="start">in the reload arena</text>
+    <rect x="150" y="286" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="169.0" y="307" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x08</text>
+    <rect x="188" y="286" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="207.0" y="307" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x09</text>
+    <rect x="226" y="286" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="245.0" y="307" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0A</text>
+    <rect x="264" y="286" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="283.0" y="307" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0B</text>
+    <path d="M153 280v-6H299v6" fill="none" stroke="#15283F" stroke-width="1.5"/>
+    <text x="226.0" y="270" font-size="13" font-weight="600" text-anchor="middle">engine · 4 bytes</text>
+    <text x="226.0" y="252" font-size="13" font-weight="400" text-anchor="middle"></text>
+    <rect x="302" y="286" width="38" height="34" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="321.0" y="307" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0C</text>
+    <rect x="340" y="286" width="38" height="34" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="359.0" y="307" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0D</text>
+    <rect x="378" y="286" width="38" height="34" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="397.0" y="307" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0E</text>
+    <rect x="416" y="286" width="38" height="34" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="435.0" y="307" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0F</text>
+    <path d="M305 280v-6H451v6" fill="none" stroke="#15283F" stroke-width="1.5"/>
+    <text x="378.0" y="270" font-size="13" font-weight="600" text-anchor="middle">hp · 4 bytes</text>
+    <text x="378.0" y="252" font-size="13" font-weight="400" text-anchor="middle">value 37</text>
+    <rect x="454" y="286" width="38" height="34" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="473.0" y="307" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x10</text>
+    <rect x="492" y="286" width="38" height="34" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="511.0" y="307" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x11</text>
+    <rect x="530" y="286" width="38" height="34" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="549.0" y="307" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x12</text>
+    <rect x="568" y="286" width="38" height="34" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="587.0" y="307" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x13</text>
+    <path d="M457 280v-6H603v6" fill="none" stroke="#15283F" stroke-width="1.5"/>
+    <text x="530.0" y="270" font-size="13" font-weight="600" text-anchor="middle">ammo · 4 bytes</text>
+    <text x="530.0" y="252" font-size="13" font-weight="400" text-anchor="middle">value 12</text>
+    <text x="20" y="455" font-size="16" font-weight="700" text-anchor="start">V2 block</text>
+    <text x="20" y="472" font-size="13" font-weight="400" text-anchor="start">after the copies</text>
+    <rect x="150" y="440" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="169.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x08</text>
+    <rect x="188" y="440" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="207.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x09</text>
+    <rect x="226" y="440" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="245.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0A</text>
+    <rect x="264" y="440" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="283.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0B</text>
+    <rect x="302" y="440" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="321.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0C</text>
+    <rect x="340" y="440" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="359.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0D</text>
+    <rect x="378" y="440" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="397.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0E</text>
+    <rect x="416" y="440" width="38" height="34" fill="url(#hatch)" stroke="#536B82"/>
+    <text x="435.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x0F</text>
+    <path d="M153 480v6H451v-6" fill="none" stroke="#15283F" stroke-width="1.5"/>
+    <text x="302.0" y="502" font-size="13" font-weight="600" text-anchor="middle">engine · 8 bytes</text>
+    <text x="302.0" y="520" font-size="13" font-weight="400" text-anchor="middle"></text>
+    <rect x="454" y="440" width="38" height="34" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="473.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x10</text>
+    <rect x="492" y="440" width="38" height="34" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="511.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x11</text>
+    <rect x="530" y="440" width="38" height="34" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="549.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x12</text>
+    <rect x="568" y="440" width="38" height="34" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="587.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x13</text>
+    <path d="M457 480v6H603v-6" fill="none" stroke="#15283F" stroke-width="1.5"/>
+    <text x="530.0" y="502" font-size="13" font-weight="600" text-anchor="middle">hp · 4 bytes</text>
+    <text x="530.0" y="520" font-size="13" font-weight="400" text-anchor="middle">value 37</text>
+    <rect x="606" y="440" width="38" height="34" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="625.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x14</text>
+    <rect x="644" y="440" width="38" height="34" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="663.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x15</text>
+    <rect x="682" y="440" width="38" height="34" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="701.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x16</text>
+    <rect x="720" y="440" width="38" height="34" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="739.0" y="461" font-size="11" font-weight="500" text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">0x17</text>
+    <path d="M609 480v6H755v-6" fill="none" stroke="#15283F" stroke-width="1.5"/>
+    <text x="682.0" y="502" font-size="13" font-weight="600" text-anchor="middle">ammo · 4 bytes</text>
+    <text x="682.0" y="520" font-size="13" font-weight="400" text-anchor="middle">value 12</text>
+    <path d="M302 166C302 198 454 198 454 170" fill="none" stroke="#B4572E" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#tipwarn)"/>
+    <text x="500" y="186" font-size="13" font-weight="600" text-anchor="start" fill="#8A3A17">in place, copy 1 writes 0x10–0x13</text>
+    <text x="500" y="204" font-size="13" font-weight="600" text-anchor="start" fill="#8A3A17">before copy 2 has read ammo there</text>
+    <path d="M302 320L454 436" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="400.0" y="384.0" font-size="13" font-weight="700" text-anchor="start">copy 1: hp, 4 bytes</text>
+    <path d="M454 320L606 436" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="552.0" y="384.0" font-size="13" font-weight="700" text-anchor="start">copy 2: ammo, 4 bytes</text>
+    <text x="28" y="554" font-size="14" font-weight="500" text-anchor="start" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">V1: 8 (index) + 4 (engine) = 12 = 0x0C (Player offset)</text>
+    <text x="28" y="576" font-size="14" font-weight="500" text-anchor="start" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">V2: 8 (index) + 8 (engine) = 16 = 0x10 (Player offset)</text>
+    <text x="28" y="602" font-size="14" font-weight="400" text-anchor="start">Every source byte is read from the snapshot, which no copy writes: order no longer matters.</text>
+  </g>
+</svg>

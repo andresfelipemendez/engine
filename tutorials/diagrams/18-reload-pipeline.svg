@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="556" viewBox="0 0 760 556" role="img" aria-labelledby="title desc">
+  <title id="title">One reload: six steps and two ways to fail</title>
+  <desc id="desc">A change reported by devenv starts reload_engine. Step 1 builds V2, step 2 snapshots V1 into the reload arena, step 3 opens V2 beside V1. A failure in steps 1 to 3 leaves the block untouched: V2 is unloaded if it was opened and V1 stays current. Step 4 places V2 in V1's block, step 5 plans and copies from the snapshot, step 6 swaps. A failure in steps 4 to 6 copies the snapshot bytes back, unloads V2, and keeps V1. Success leaves V2 current at the same base with V1 unloaded.</desc>
+  <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+  <rect width="760" height="556" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">One reload: six steps, two ways to fail</text>
+    <rect x="28" y="54" width="400" height="30" rx="6" fill="#FFFFFF" stroke="#536B82" stroke-dasharray="4 3"/>
+    <text x="40" y="74" font-size="14">change reported by devenv (not tested in this lesson)</text>
+    <path d="M228 84V100" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <rect x="28" y="104" width="400" height="50" rx="6" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="40" y="125" font-size="16" font-weight="650">1  Build V2</text>
+    <text x="40" y="145" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">build(context, dll_path, ...)</text>
+    <path d="M228 154V166" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <rect x="28" y="170" width="400" height="50" rx="6" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="40" y="191" font-size="16" font-weight="650">2  Snapshot V1</text>
+    <text x="40" y="211" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">reload_snapshot → reload arena</text>
+    <path d="M228 220V232" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <rect x="28" y="236" width="400" height="50" rx="6" fill="#C9DEFF" stroke="#536B82"/>
+    <text x="40" y="257" font-size="16" font-weight="650">3  Open V2 beside V1</text>
+    <text x="40" y="277" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">reload_open: ABI, exports, size</text>
+    <path d="M228 286V298" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <rect x="28" y="302" width="400" height="50" rx="6" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="40" y="323" font-size="16" font-weight="650">4  Place V2 in V1's block</text>
+    <text x="40" y="343" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">reload_place: commit, init, layout</text>
+    <path d="M228 352V364" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <rect x="28" y="368" width="400" height="50" rx="6" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="40" y="389" font-size="16" font-weight="650">5  Plan and copy from the snapshot</text>
+    <text x="40" y="409" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">migrate_block(snapshot → block)</text>
+    <path d="M228 418V430" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <rect x="28" y="434" width="400" height="50" rx="6" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="40" y="455" font-size="16" font-weight="650">6  Swap</text>
+    <text x="40" y="475" font-size="13" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">reload_swap: V2 current, V1 unloaded</text>
+    <rect x="488" y="104" width="248" height="182" rx="6" fill="#FFF3D6" stroke="#C9A24A"/>
+    <text x="500" y="128" font-size="14" font-weight="700">Fails before the block changes</text>
+    <text x="500" y="150" font-size="14" font-weight="400">The block is untouched.</text>
+    <text x="500" y="172" font-size="14" font-weight="400">V2 is unloaded if it was opened.</text>
+    <text x="500" y="194" font-size="14" font-weight="400">V1 stays current.</text>
+    <text x="500" y="216" font-size="13" font-weight="400"></text>
+    <text x="500" y="235" font-size="13" font-weight="400">Tested with: a failing fake build,</text>
+    <text x="500" y="254" font-size="13" font-weight="400">snapshot_v1, zero_state, wrong_abi.</text>
+    <rect x="488" y="302" width="248" height="182" rx="6" fill="#FFF3D6" stroke="#C9A24A"/>
+    <text x="500" y="326" font-size="14" font-weight="700">Fails after V2 wrote the block</text>
+    <text x="500" y="348" font-size="14" font-weight="400">Copy the snapshot bytes back.</text>
+    <text x="500" y="370" font-size="14" font-weight="400">Unload V2.</text>
+    <text x="500" y="392" font-size="14" font-weight="400">V1 stays current, with its bytes.</text>
+    <text x="500" y="414" font-size="13" font-weight="400"></text>
+    <text x="500" y="433" font-size="13" font-weight="400">Tested with: init_fails, engine_bad,</text>
+    <text x="500" y="452" font-size="13" font-weight="400">a layout arena that is too small.</text>
+    <path d="M428 129H484" fill="none" stroke="#15283F" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#tip)"/>
+    <path d="M428 195H484" fill="none" stroke="#15283F" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#tip)"/>
+    <path d="M428 261H484" fill="none" stroke="#15283F" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#tip)"/>
+    <path d="M428 327H484" fill="none" stroke="#15283F" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#tip)"/>
+    <path d="M428 393H484" fill="none" stroke="#15283F" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#tip)"/>
+    <path d="M428 459H484" fill="none" stroke="#15283F" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#tip)"/>
+    <text x="458" y="123" font-size="12" font-weight="700" text-anchor="middle">fails</text>
+    <text x="458" y="321" font-size="12" font-weight="700" text-anchor="middle">fails</text>
+    <path d="M228 484V496" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <rect x="28" y="500" width="400" height="36" rx="6" fill="#FFFFFF" stroke="#2F8F6B" stroke-width="2"/>
+    <text x="40" y="523" font-size="14" font-weight="700">V2 current · same base address · V1 unloaded</text>
+    <text x="488" y="514" font-size="13">Blue steps never write the block;</text>
+    <text x="488" y="531" font-size="13">mint steps do, so they can be undone.</text>
+  </g>
+</svg>

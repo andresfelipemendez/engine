@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="444" viewBox="0 0 760 444" role="img" aria-labelledby="title desc">
+  <title id="title">should_rebuild waits for two polls that agree</title>
+  <desc id="desc">Five polls 250 ms apart for one watched file. The editor writes the file at poll 1 and again at poll 2. Polls 1 and 2 wait because previous differs from current. At poll 3 previous equals current and differs from built, so the watcher rebuilds and copies current into built. Polls 0 and 4 skip because current equals built.</desc>
+  <rect width="760" height="444" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">should_rebuild · wait for two polls that agree</text>
+    <text x="732" y="30" font-size="14" text-anchor="end">values: one file's timestamp</text>
+    <text x="28" y="117" font-size="16" font-weight="700">editor</text>
+    <text x="28" y="165" font-size="16" font-weight="700">built</text>
+    <text x="28" y="213" font-size="16" font-weight="700">previous</text>
+    <text x="28" y="261" font-size="16" font-weight="700">current</text>
+    <text x="28" y="321" font-size="16" font-weight="700">decision</text>
+    <text x="214.0" y="70" font-size="16" font-weight="700" text-anchor="middle">poll 0</text>
+    <text x="214.0" y="88" font-size="14" text-anchor="middle" fill="#536B82">0 ms</text>
+    <text x="214.0" y="117" font-size="14" text-anchor="middle" fill="#8396AA">idle</text>
+    <rect x="174" y="142" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="214.0" y="165" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">20</text>
+    <rect x="174" y="190" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="214.0" y="213" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">20</text>
+    <rect x="174" y="238" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="214.0" y="261" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">20</text>
+    <rect x="162" y="290" width="104" height="56" rx="8" fill="#FFFFFF" stroke="#CDDAEA" stroke-width="1"/>
+    <text x="214.0" y="313" font-size="16" font-weight="700" text-anchor="middle">skip</text>
+    <text x="214.0" y="334" font-size="14" text-anchor="middle">no change</text>
+    <text x="328.0" y="70" font-size="16" font-weight="700" text-anchor="middle">poll 1</text>
+    <text x="328.0" y="88" font-size="14" text-anchor="middle" fill="#536B82">250 ms</text>
+    <rect x="278" y="96" width="100" height="30" rx="6" fill="#FFF3D6" stroke="#C9A24A"/>
+    <text x="328.0" y="116" font-size="14" text-anchor="middle">writes</text>
+    <rect x="288" y="142" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="328.0" y="165" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">20</text>
+    <rect x="288" y="190" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="328.0" y="213" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">20</text>
+    <rect x="288" y="238" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="328.0" y="261" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">25</text>
+    <rect x="276" y="290" width="104" height="56" rx="8" fill="#FFFFFF" stroke="#CDDAEA" stroke-width="1"/>
+    <text x="328.0" y="313" font-size="16" font-weight="700" text-anchor="middle">wait</text>
+    <text x="328.0" y="334" font-size="14" text-anchor="middle">still changing</text>
+    <text x="442.0" y="70" font-size="16" font-weight="700" text-anchor="middle">poll 2</text>
+    <text x="442.0" y="88" font-size="14" text-anchor="middle" fill="#536B82">500 ms</text>
+    <rect x="392" y="96" width="100" height="30" rx="6" fill="#FFF3D6" stroke="#C9A24A"/>
+    <text x="442.0" y="116" font-size="14" text-anchor="middle">writes again</text>
+    <rect x="402" y="142" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="442.0" y="165" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">20</text>
+    <rect x="402" y="190" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="442.0" y="213" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">25</text>
+    <rect x="402" y="238" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="442.0" y="261" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">26</text>
+    <rect x="390" y="290" width="104" height="56" rx="8" fill="#FFFFFF" stroke="#CDDAEA" stroke-width="1"/>
+    <text x="442.0" y="313" font-size="16" font-weight="700" text-anchor="middle">wait</text>
+    <text x="442.0" y="334" font-size="14" text-anchor="middle">still changing</text>
+    <text x="556.0" y="70" font-size="16" font-weight="700" text-anchor="middle">poll 3</text>
+    <text x="556.0" y="88" font-size="14" text-anchor="middle" fill="#536B82">750 ms</text>
+    <text x="556.0" y="117" font-size="14" text-anchor="middle" fill="#8396AA">idle</text>
+    <rect x="516" y="142" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="556.0" y="165" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">20</text>
+    <rect x="516" y="190" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="556.0" y="213" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">26</text>
+    <rect x="516" y="238" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="556.0" y="261" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">26</text>
+    <rect x="504" y="290" width="104" height="56" rx="8" fill="#D9F2E6" stroke="#2F8F65" stroke-width="2"/>
+    <text x="556.0" y="313" font-size="16" font-weight="700" text-anchor="middle">rebuild</text>
+    <text x="556.0" y="334" font-size="14" text-anchor="middle">settled</text>
+    <text x="670.0" y="70" font-size="16" font-weight="700" text-anchor="middle">poll 4</text>
+    <text x="670.0" y="88" font-size="14" text-anchor="middle" fill="#536B82">1000 ms</text>
+    <text x="670.0" y="117" font-size="14" text-anchor="middle" fill="#8396AA">idle</text>
+    <rect x="630" y="142" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="670.0" y="165" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">26</text>
+    <rect x="630" y="190" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="670.0" y="213" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">26</text>
+    <rect x="630" y="238" width="80" height="34" rx="0" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="670.0" y="261" font-size="16" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" text-anchor="middle">26</text>
+    <rect x="618" y="290" width="104" height="56" rx="8" fill="#FFFFFF" stroke="#CDDAEA" stroke-width="1"/>
+    <text x="670.0" y="313" font-size="16" font-weight="700" text-anchor="middle">skip</text>
+    <text x="670.0" y="334" font-size="14" text-anchor="middle">no change</text>
+    <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
+    <path d="M594 256 C 606 256, 606 160, 626 160" fill="none" stroke="#15283F" stroke-width="1.5" marker-end="url(#tip)"/>
+    <text x="28" y="378" font-size="16" font-weight="700">Rebuild when current ≠ built and current = previous.</text>
+    <text x="28" y="402" font-size="14">After the rebuild at poll 3, the loop copies current into built (26), so poll 4 has nothing new.</text>
+    <text x="28" y="424" font-size="14">A red build therefore waits for your next save instead of rebuilding forever.</text>
+  </g>
+</svg>

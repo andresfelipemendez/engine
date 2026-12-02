@@ -1,4 +1,4 @@
-# 04 · Build a starter lexer for the memory-schema generator
+# 12 · Build a starter lexer for the memory-schema generator
 
 > [!info] What you'll accomplish
 > 🔍 **Scan** source bytes into tokens whose spans the `.mem` generator will use to read names.
@@ -7,24 +7,40 @@
 >
 > 🛡️ **Guarantee** progress: end of input is reported, never read past, and an invalid byte can't stall the scanner.
 
-Open `memorymigration/memorymigration.slnx` from the repository root and use **Debug | x64** and the `memory_tests` project from [Step 00b](00b-google-test-tutorial.md). If you haven't seen why migration needs two descriptions, revisit [the copy-plan exercise](01a-copy-plan-tutorial.md) first. This checkpoint doesn't need the arena or the DLL loader.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `build.exe` (or `./build`) compiles and runs the C99 utest program, and `memorymigration/memory/builder.c` holds the `TEST_SOURCES` and `TEST_HEADERS` lists. If you haven't seen why migration needs two descriptions, revisit [the copy-plan exercise](07-copy-plan-tutorial.md) first. Run every command from the repository root: in the **x64 Native Tools Command Prompt for VS** on Windows, or any terminal with `cc` on macOS or Linux. Start `build watch` in a second terminal if you like; every red and green below then appears as you save.
+
+This lesson needs neither the shared test arena nor the DLL loader. The lexer allocates nothing, and every fixture is a string literal, so no test calls `test_arena_reset()`.
+
+> [!tip]- Porting from the Google Test version
+> If you finished this lesson under Google Test, you already have `lexer.c`, `lexer.h`, and `lexer_test.cpp`. Port them rather than starting over:
+>
+> 1. **`lexer.h`:** delete the `#ifdef __cplusplus` / `extern "C" {` lines at the top and the matching `}` block at the bottom. Tests are C now. Keep your `bool` return types (see the tip in §1) and Lesson 13's `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE`.
+> 2. **`lexer.c`, line 128:** `default: token(lex, TOK_ERROR, start);` has no `return`. Change it to `default: return token(lex, TOK_ERROR, start);`. §9 explains why that's undefined behavior. Observed on your code: MSVC warns C4715 and the tests still pass by luck; clang warns `-Wreturn-type` and `Lexer.AdvancesPastUnknownByte` fails with garbage in all three fields.
+> 3. **Rename the test file:** `git mv memorymigration/memory_test/lexer_test.cpp memorymigration/memory_test/lexer_test.c`. Then replace `#include "pch.h"` with `#include "utest.h"`, every `TEST(` with `UTEST(`, and the seven `Token error = {};` with `Token error = {0};` (`{}` is C++, and C only from C23). The `EXPECT_*` names are the same in utest. Add `#include <stdio.h>` above it if you take the `_MSG` change in §7.
+> 4. **Fix two suite names.** `IsNameStart.RejectsItsAsciiNeighborsAndEndOfInput` calls `is_digit`, so make it `UTEST(IsDigit, ...)`. `IsNameStart.RejectsVisibleBytesAndEndOfInput` calls `is_space`, so make it `UTEST(IsSpace, ...)`. Until you do, `--filter=IsNameStart.*` runs 4 tests and `IsDigit.*` and `IsSpace.*` run 1 each.
+> 5. **Add the three tests you don't have:** `Peek.ReturnsMinusOneForALookPastTheEnd` (§3), `TokenSpan.IsEmptyWhenTheCursorHasNotMoved` (§4), and `Lexer.KeepsReturningEofAtTheEnd` (§4). Your finished code passes them on the first run, so do each one's mutation check to see it fail.
+> 6. **`Peek.LooksAheadWithoutMoving`:** write `EXPECT_EQ(0u, lex.pos)`, not `0`. Google Test warned about comparing a signed `0` with the `size_t` field. utest doesn't: it silences `-Wsign-compare` under clang, and MSVC `/W4` prints nothing for this line either (both checked). Write `0u` now because no compiler will remind you.
+> 7. **Keep `Lexer.ScansAStructHeaderAndBraces`.** It belongs to Lesson 13 and passes with your `struct` and brace support. The `SchemaParser` tests in `test.cpp` stay uncompiled until Lesson 13 ports them. The typos `ScansADecimalNumer` and `SkipsAlineComment` are harmless; fix them if you like.
+> 8. **Add the files to the build** as in §1 (`lexer_test.c` and `lexer.c` to `TEST_SOURCES`, `lexer.h` to `TEST_HEADERS`), then run `build.bat` or `./build.sh` once.
+>
+> Verify with the per-suite loop in [the §9 checkpoint](#Run%20the%20whole%20lexer%20from%20the%20command%20line). Expect `Lexer` 16 (this lesson's 15 plus the struct test), `Peek` 5, `TokenSpan` 2, `IsNameStart` 2, `IsDigit` 2, `NameKind` 4, `IsSpace` 2, `SkipTrivia` 7: 40 in all.
 
 ## Where this fits in memory migration
 
-In Step 01a, you wrote layout descriptions by hand. They let the host find `hp` at one offset in the source and a different offset in the destination. Without the destination description, the host could write `hp = 37` to the source offset and overwrite the new `ammo` field. The next question is: **how does each build get a description that matches its private C structs without maintaining a second table by hand?**
+In Lesson 07, you wrote layout descriptions by hand. They let the host find `hp` at one offset in the source and a different offset in the destination. Without the destination description, the host could write `hp = 37` to the source offset and overwrite the new `ammo` field. The next question is: **how does each build get a description that matches its private C structs without maintaining a second table by hand?**
 
-1. **Step 04: read the schema text.** This lesson builds the scanner that Step 05 reuses. Given `struct Player { i32 hp }`, it reports tokens such as the word `hp`, with a span pointing at that spelling in the source. It doesn't know that `hp` belongs to `Player`, or where `hp` lives in memory.
-2. **Step 05: generate C from the declarations.** The [build-time generator](05-c-codegen-tutorial.md) parses the tokens into `Player` and its fields, then emits the private `memory.h` and `memory_layout.inc`. The compiler evaluates `offsetof(Player, hp)` for each build.
-3. **Step 06: use the descriptions at runtime.** Each [DLL](06-dll-migration-tutorial.md) copies its description into a host-owned arena, and the host's planner moves the value. **The host never scans `.mem` files during migration.**
+1. **Lesson 12: read the schema text.** This lesson builds the scanner that Lesson 13 reuses. Given `struct Player { i32 hp }`, it reports tokens such as the word `hp`, with a span pointing at that spelling in the source. It doesn't know that `hp` belongs to `Player`, or where `hp` lives in memory.
+2. **Lesson 13: generate C from the declarations.** The [build-time generator](13-c-codegen-tutorial.md) parses the tokens into `Player` and its fields, then emits the private `memory.h` and `memory_layout.inc`. The compiler evaluates `offsetof(Player, hp)` for each build.
+3. **Lesson 14: use the descriptions at runtime.** Each [DLL](14-dll-migration-tutorial.md) copies its description into a host-owned arena, and the host's planner moves the value. **The host never scans `.mem` files during migration.**
 
-![Build-time path for V1 and V2: the lexer records text spans; the parser and emitter generate C; the compiler measures two layouts for Step 06.](diagrams/codegen-pipeline.svg)
+![Build-time path for V1 and V2: the lexer records text spans; the parser and emitter generate C; the compiler measures two layouts for Lesson 14.](diagrams/codegen-pipeline.svg)
 
 Keep the two kinds of offsets separate: `hp` starts at **text byte 20** in `struct Player { i32 hp }`, but at **field offset 0** inside V1's `Player`. A `Token.start` points into the source file; it never tells the planner where to copy state.
 
-**How every checkpoint works.** Every function with logic in it is public and gets its own tests. You write a test, add a stub so it compiles, watch an assertion fail, pass it with the simplest code (often a hard-coded value), then write the next test that breaks the shortcut. Work goes **outside in**: `lexer_next` is the function Step 05 calls, so its tests come first. Each helper appears at the moment `lexer_next` needs it, and is test-driven on its own before `lexer_next` uses it.
+**How every checkpoint works.** Every function with logic in it is public and gets its own tests. You write a test, add a stub so it compiles, watch an assertion fail, pass it with the simplest code (often a hard-coded value), then write the next test that breaks the shortcut. Work goes **outside in**: `lexer_next` is the function Lesson 13 calls, so its tests come first. Each helper appears at the moment `lexer_next` needs it, and is test-driven on its own before `lexer_next` uses it.
 
 > [!tip] If you transcribed an earlier version of this lesson
-> Your `lexer.c` has the same functions, but they're `static`. This version makes them public so each can be tested directly, and drops the untested parser sketch: Step 05 §3 teaches parsing test by test. If your `lexer.h` already has `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE` from Step 05, keep them.
+> Your `lexer.c` has the same functions, but they're `static`. This version makes them public so each can be tested directly, and drops the untested parser sketch: Lesson 13 §3 teaches parsing test by test. If your `lexer.h` already has `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE` from Lesson 13, keep them.
 
 ## 1. Decide what a token looks like (`lexer.h`)
 
@@ -41,17 +57,13 @@ Start with C-like input rather than a whole `.mem` struct, so you can test word 
 
 `[12, 17)` means "start at byte 12 and stop **before** byte 17": `start = 12`, `length = 5`. The token doesn't copy `count`; the bytes are still in the source buffer. The **lexer** only finds these pieces. Deciding that they declare a pointer named `count` is a **parser**'s job.
 
-Open `memorymigration/memory/lexer.h` and make it hold just the types for now. The `extern "C"` block lets the C++ tests link to functions compiled as C. Keep the standard include outside the block so only this header's declarations get that linkage specification.
+Open `memorymigration/memory/lexer.h` and make it hold just the types for now. Tests are C now, so the header needs no `#ifdef __cplusplus` / `extern "C"` block: the test file and `lexer.c` are compiled by the same C compiler and link by plain C names.
 
 ```c file:memorymigration/memory/lexer.h
 #ifndef LEXER_H
 #define LEXER_H
 
 #include <stddef.h>
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 typedef enum {
     TOK_EOF,
@@ -84,37 +96,70 @@ typedef struct {
 
 /* Declarations go here, one step at a time. */
 
-#ifdef __cplusplus
-}
-#endif
-
 #endif /* LEXER_H */
 ```
 
 `Lexer` is the reading state. `Token` describes what was just read. Every function takes `Lexer *`, so each call advances the same cursor. `TOK_EOF` is first on purpose: a zero-filled `Token` reads as end of input, which some tests below rely on.
 
-Check that the `memory` project compiles `memorymigration/memory/lexer.c` as C, and that `memory_tests` keeps its `$(ProjectDir)..\memory` include path. Don't add `lexer.c` to the test project too. Start `lexer.c` with just its includes:
+> [!tip] Comparing with your own `lexer.h`
+> - **`bool` is fine.** If your predicates and `skip_trivia` return `bool` from `<stdbool.h>` (C99) instead of `int`, keep it. The tests still pass: in C, `true` is the integer constant `1`, so `EXPECT_EQ(1, skip_trivia(&lex, &error))` compares `1 == 1`.
+> - **No `extern "C"` block.** If your header still has `#ifdef __cplusplus` / `extern "C" {` lines from the Google Test days, delete them and their closing `}` block. Tests are C now; nothing compiles this header as C++.
+> - **Keep the `pos` comment.** §3 relies on `pos <= length` to make `length - pos` safe. Write that rule on `Lexer.pos`, as in the snippet above, so the next reader of `peek` can find it.
+
+Start `lexer.c` with just its includes:
 
 ```c file:memorymigration/memory/lexer.c
 #include "lexer.h"
 #include <string.h>
 ```
 
-In Solution Explorer, rename the checkout's `lexter_test.cpp` to `lexer_test.cpp` in the `memory_test` project. This keeps the project item and file in sync; don't add a second test file. If starting without it, create `memorymigration/memory_test/lexer_test.cpp` and add it to the test project. Replace the include block with the lines below and keep any existing tests under it. The header now provides C linkage, so drop the manual `extern "C"` wrapper. `LEXER_OVER` builds a lexer over a string literal, and `sizeof(text) - 1` drops the terminator.
+Create the test file. `LEXER_OVER` builds a lexer over a string literal, and `sizeof(text) - 1` drops the terminator. If you have a Google Test `lexer_test.cpp`, follow the porting callout at the top instead.
 
-If you started with a working lexer, run the **named** test at each checkpoint. Later cases (including the checkout's `SchemaParser` tests) need behavior you are temporarily removing. Step 05 §2 restores the `struct` and brace recognition those parser cases need; §3 replaces the cases themselves.
+```c file:memorymigration/memory_test/lexer_test.c
+/* snprintf, for the failure messages in §7. */
+#include <stdio.h>
 
-```c file:memorymigration/memory_test/lexer_test.cpp
-#include "pch.h"
+#include "utest.h"
 #include "lexer.h"
 
 /* Starts a lexer at byte 0 of a string literal; sizeof - 1 drops the terminator. */
 #define LEXER_OVER(text) { .source = (text), .length = sizeof(text) - 1, .pos = 0 }
 ```
 
+Now add both `.c` files and the header to the lists in `builder.c`, which you moved there in [Lesson 04](04-test-watch-tutorial.md). Put the sources before `PLATFORM_SOURCE`, which stays last:
+
+```c file:memorymigration/memory/builder.c
+#define TEST_SOURCES                \
+    /* ... existing entries, from test_main.c on ... */ \
+    LIBRARY "builder.c",            \
+    TESTS "lexer_test.c",           \
+    LIBRARY "lexer.c",              \
+    PLATFORM_SOURCE
+
+// ... existing test_compile_command ...
+
+#define TEST_HEADERS                \
+    TESTS "utest.h",                \
+    /* ... existing entries ... */ \
+    LIBRARY "builder.h",            \
+    LIBRARY "lexer.h",              \
+    "platform.h",                   \
+    "error.h",                      \
+    "engine_string.h"
+```
+
+The `/* ... existing ... */` lines stand for your own entries; keep those. `build.exe` carries its own compiled copy of these lists, so after changing them run the bootstrap script once: `build.bat` on Windows, `./build.sh` on POSIX. If `build watch` is running, stop it with Ctrl+C first and start it again afterwards.
+
+> [!success] Checkpoint
+> The build compiles `lexer.c` and `lexer_test.c` and prints the same `[  PASSED  ] N tests.` as before: no lexer tests exist yet. `Watch.EveryWatchedFileExists` now also checks `lexer.h`.
+
+**Common failure:** `cannot open source file` (MSVC `C1083`) or `no such file or directory` names one of the new paths. Check the spelling in the list against the file on disk, then rerun the bootstrap script.
+
+`build.exe` runs every test in the program. To run one test, or one suite, call the test program with utest's `--filter`: `out\memory_test.exe --filter=Lexer.ScansAStar` on Windows, `out/memory_test '--filter=Lexer.*'` on POSIX. Quote the filter on POSIX: zsh, the macOS default shell, otherwise treats `*` as a file pattern and stops with `no matches found`.
+
 ## 2. Start from the outside: `lexer_next`
 
-Declare the function Step 05 will call:
+Declare the function Lesson 13 will call:
 
 ```c file:memorymigration/memory/lexer.h
 Token lexer_next(Lexer *lex);
@@ -122,10 +167,10 @@ Token lexer_next(Lexer *lex);
 
 Add a stub to `lexer.c` that returns a zero-filled token (`Token t = {0}; return t;`, with `(void)lex;`). Then the first test:
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (LEXER_OVER)
 
-TEST(Lexer, ScansAStar)
+UTEST(Lexer, ScansAStar)
 {
     Lexer lex = LEXER_OVER("*");
     Token star = lexer_next(&lex);
@@ -136,7 +181,20 @@ TEST(Lexer, ScansAStar)
 ```
 
 > [!failure] Red
-> The token is `TOK_EOF` (kind `0`) with length `0`.
+> Run `build.exe` (or `./build`). The token is `TOK_EOF` (kind `0`) with length `0`. Under clang:
+>
+> ```text
+> [ RUN      ] Lexer.ScansAStar
+> memorymigration/memory_test/lexer_test.c:16: Failure
+>   Expected : (TOK_STAR) == (star.kind)
+>     Actual : 6 vs 0
+> memorymigration/memory_test/lexer_test.c:18: Failure
+>   Expected : (1u) == (star.length)
+>     Actual : 1 vs 0
+> [  FAILED  ] Lexer.ScansAStar (…ns)
+> ```
+>
+> Your line numbers depend on your file. `6` is `TOK_STAR`'s position in the enum. MSVC prints only `memorymigration\memory_test\lexer_test.c:16: Failure (Expected == Actual)` for each line, without the values ([Lesson 00](00-bootstrap-tutorial.md) §2 explains why). The red and green results below describe the values; on MSVC, read the line number and look at the assertion.
 
 > [!success] Green
 > Fake it.
@@ -150,10 +208,10 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, ReturnsEofAfterTheLastToken)
+UTEST(Lexer, ReturnsEofAfterTheLastToken)
 {
     Lexer lex = LEXER_OVER("*");
     lexer_next(&lex);
@@ -182,10 +240,10 @@ int peek(const Lexer *lex, size_t ahead);
 
 Stub: return `-1`.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Peek, ReadsTheByteAtTheCursor)
+UTEST(Peek, ReadsTheByteAtTheCursor)
 {
     Lexer lex = LEXER_OVER("ab");
     EXPECT_EQ('a', peek(&lex, 0));
@@ -193,15 +251,15 @@ TEST(Peek, ReadsTheByteAtTheCursor)
 ```
 
 > [!failure] Red
-> `-1` instead of `97`. Google Test prints characters as numbers: `'a'` is `97`.
+> `Actual : 97 vs -1`. In C a character constant such as `'a'` is an `int` ([C99 §6.4.4.4p10](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)), so utest prints it as the number `97`.
 
 > [!success] Green
 > Fake it: `return 'a';` (cast both parameters to `void`).
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Peek tests)
 
-TEST(Peek, LooksAheadWithoutMoving)
+UTEST(Peek, LooksAheadWithoutMoving)
 {
     Lexer lex = LEXER_OVER("ab");
     EXPECT_EQ('b', peek(&lex, 1));
@@ -222,10 +280,10 @@ int peek(const Lexer *lex, size_t ahead)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Peek tests)
 
-TEST(Peek, ReturnsMinusOneAtTheEnd)
+UTEST(Peek, ReturnsMinusOneAtTheEnd)
 {
     Lexer lex = LEXER_OVER("ab");
     lex.pos = 2;
@@ -253,10 +311,10 @@ int peek(const Lexer *lex, size_t ahead)
 
 `lex->length - lex->pos` can't wrap below zero because `pos <= length` always holds; the comment on `Lexer.pos` in the header records that rule.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Peek tests)
 
-TEST(Peek, ReturnsMinusOneForALookPastTheEnd)
+UTEST(Peek, ReturnsMinusOneForALookPastTheEnd)
 {
     Lexer lex = LEXER_OVER("ab");
     EXPECT_EQ(-1, peek(&lex, 2));
@@ -265,10 +323,10 @@ TEST(Peek, ReturnsMinusOneForALookPastTheEnd)
 
 It passes. Mutation check: change `>=` to `>` and watch it fail with `0` (the terminator again). Restore it. This is the off-by-one the diagram's third row is about.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Peek tests)
 
-TEST(Peek, ReturnsHighBytesAsPositiveValues)
+UTEST(Peek, ReturnsHighBytesAsPositiveValues)
 {
     Lexer lex = LEXER_OVER("\xFF");
     EXPECT_EQ(255, peek(&lex, 0));
@@ -276,7 +334,7 @@ TEST(Peek, ReturnsHighBytesAsPositiveValues)
 ```
 
 > [!failure] Red
-> `-1` instead of `255`. On MSVC, `char` is signed, so the byte `0xFF` is the `char` value `-1`, exactly the value that means "end of input".
+> `-1` instead of `255`. On MSVC, `char` is signed, so the byte `0xFF` is the `char` value `-1`, exactly the value that means "end of input". If this test passes immediately, plain `char` is unsigned on your target (for example GCC on ARM Linux, or MSVC with [`/J`](https://learn.microsoft.com/en-us/cpp/build/reference/j-default-char-type-is-unsigned)); add the cast anyway, so the code is right on both kinds of target.
 
 > [!success] Green
 > Convert through `unsigned char` before widening to `int`. Rerun `Peek.*`.
@@ -300,10 +358,10 @@ Token token(const Lexer *lex, TokenKind kind, size_t start);
 
 Stub: return a zero-filled token. These tests set `pos` by hand, so `token` is checked without any scanning.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Peek tests)
 
-TEST(TokenSpan, CoversStartUpToTheCursor)
+UTEST(TokenSpan, CoversStartUpToTheCursor)
 {
     Lexer lex = LEXER_OVER("hello");
     lex.pos = 4;
@@ -320,10 +378,10 @@ TEST(TokenSpan, CoversStartUpToTheCursor)
 > [!success] Green
 > Fake it: return `{ .kind = TOK_IDENTIFIER, .start = 1, .length = 3 }`.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing TokenSpan test)
 
-TEST(TokenSpan, IsEmptyWhenTheCursorHasNotMoved)
+UTEST(TokenSpan, IsEmptyWhenTheCursorHasNotMoved)
 {
     Lexer lex = LEXER_OVER("hello");
     lex.pos = 2;
@@ -373,20 +431,22 @@ Token lexer_next(Lexer *lex)
 
 Rerun `Lexer.*`. Now pin the behavior a parser depends on: asking again at the end gives EOF again, and the cursor doesn't move.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, KeepsReturningEofAtTheEnd)
+UTEST(Lexer, KeepsReturningEofAtTheEnd)
 {
     Lexer lex = LEXER_OVER("*");
     lexer_next(&lex);
     lexer_next(&lex);
+    /* ASSERT, not EXPECT: if EOF moved pos past length, stop before the next call reads past the input. */
+    ASSERT_EQ(1u, lex.pos);
     EXPECT_EQ(TOK_EOF, lexer_next(&lex).kind);
     EXPECT_EQ(1u, lex.pos);
 }
 ```
 
-It passes: the EOF branch never touches `pos`. Mutation check: add `lex->pos++;` before the final `return`, watch it fail, and remove it. Step 05's parser loops until it sees `TOK_EOF`; if EOF moved the cursor, the next call would read past the input.
+It passes: the EOF branch never touches `pos`. Mutation check: add `lex->pos++;` before the final `return`, watch `ASSERT_EQ` fail with `2` instead of `1`, and remove it. A failed `ASSERT_*` returns from the test immediately (see the assertion macros in the [`utest.h` README](https://github.com/sheredom/utest.h)), which matters here: with `pos = 2` and `length = 1`, `length - pos` in `peek` wraps to a huge number, so a third call would read `source[2]`, one byte past the 2-byte literal `"*"`. Lesson 13's parser loops until it sees `TOK_EOF`; if EOF moved the cursor, the next call would read past the input in the same way.
 
 ## 5. Scan a whole word
 
@@ -394,10 +454,10 @@ It passes: the EOF branch never touches `pos`. Mutation check: add `lex->pos++;`
 
 **Predict:** after the word, why is `pos` 7 and not 8? (The loop *looks* at `*` with `peek`, decides it can't continue the word, and stops before consuming it.)
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, ScansAWholeWord)
+UTEST(Lexer, ScansAWholeWord)
 {
     Lexer lex = LEXER_OVER("count");
     Token word = lexer_next(&lex);
@@ -419,10 +479,10 @@ int is_name_start(int c);
 
 Stub: return `0`.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(IsNameStart, AcceptsLettersAndUnderscore)
+UTEST(IsNameStart, AcceptsLettersAndUnderscore)
 {
     EXPECT_TRUE(is_name_start('a'));
     EXPECT_TRUE(is_name_start('z'));
@@ -438,10 +498,10 @@ TEST(IsNameStart, AcceptsLettersAndUnderscore)
 > [!success] Green
 > Fake it: `return 1;`.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing IsNameStart test)
 
-TEST(IsNameStart, RejectsDigitsPunctuationAndEndOfInput)
+UTEST(IsNameStart, RejectsDigitsPunctuationAndEndOfInput)
 {
     EXPECT_FALSE(is_name_start('0'));
     EXPECT_FALSE(is_name_start('*'));
@@ -486,10 +546,10 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, StopsAWordBeforePunctuation)
+UTEST(Lexer, StopsAWordBeforePunctuation)
 {
     Lexer lex = LEXER_OVER("integer*");
     Token word = lexer_next(&lex);
@@ -503,10 +563,10 @@ TEST(Lexer, StopsAWordBeforePunctuation)
 
 It passes: `peek` saw `*`, `is_name_start` said no, and the loop stopped with `pos` on the star. That's the diagram, as a test.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, KeepsDigitsInsideAWord)
+UTEST(Lexer, KeepsDigitsInsideAWord)
 {
     Lexer lex = LEXER_OVER("_x9*");
     Token word = lexer_next(&lex);
@@ -527,10 +587,10 @@ int is_digit(int c);
 
 Stub: return `0`.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(IsDigit, AcceptsZeroThroughNine)
+UTEST(IsDigit, AcceptsZeroThroughNine)
 {
     EXPECT_TRUE(is_digit('0'));
     EXPECT_TRUE(is_digit('5'));
@@ -544,10 +604,10 @@ TEST(IsDigit, AcceptsZeroThroughNine)
 > [!success] Green
 > Fake it: `return 1;`.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing IsDigit test)
 
-TEST(IsDigit, RejectsItsAsciiNeighborsAndEndOfInput)
+UTEST(IsDigit, RejectsItsAsciiNeighborsAndEndOfInput)
 {
     /* '/' and ':' sit just below '0' and just above '9' in ASCII. */
     EXPECT_FALSE(is_digit('/'));
@@ -568,10 +628,10 @@ TEST(IsDigit, RejectsItsAsciiNeighborsAndEndOfInput)
 
 ## 6. Tell keywords from names
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, RecognizesTheIntKeyword)
+UTEST(Lexer, RecognizesTheIntKeyword)
 {
     Lexer lex = LEXER_OVER("int");
     EXPECT_EQ(TOK_KW_INT, lexer_next(&lex).kind);
@@ -590,10 +650,10 @@ TokenKind name_kind(const char *text, size_t length);
 
 Stub: return `TOK_IDENTIFIER`.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(NameKind, RecognizesInt)
+UTEST(NameKind, RecognizesInt)
 {
     EXPECT_EQ(TOK_KW_INT, name_kind("int", 3));
 }
@@ -605,10 +665,10 @@ TEST(NameKind, RecognizesInt)
 > [!success] Green
 > Fake it: `return TOK_KW_INT;`.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing NameKind tests)
 
-TEST(NameKind, TreatsOtherWordsAsIdentifiers)
+UTEST(NameKind, TreatsOtherWordsAsIdentifiers)
 {
     EXPECT_EQ(TOK_IDENTIFIER, name_kind("count", 5));
 }
@@ -631,10 +691,10 @@ TokenKind name_kind(const char *text, size_t length)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing NameKind tests)
 
-TEST(NameKind, MatchesOnlyTheWholeWord)
+UTEST(NameKind, MatchesOnlyTheWholeWord)
 {
     EXPECT_EQ(TOK_IDENTIFIER, name_kind("integer", 7));
 }
@@ -646,10 +706,10 @@ TEST(NameKind, MatchesOnlyTheWholeWord)
 > [!success] Green
 > Require the length too, and check it first: `if (length == 3 && memcmp(text, "int", 3) == 0)`. Remove `(void)length;`. Checking the length first also guarantees `memcmp` never reads past a word shorter than 3 bytes.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing NameKind tests)
 
-TEST(NameKind, RecognizesExtern)
+UTEST(NameKind, RecognizesExtern)
 {
     EXPECT_EQ(TOK_KW_EXTERN, name_kind("extern", 6));
 }
@@ -676,10 +736,10 @@ TEST(NameKind, RecognizesExtern)
         return token(lex, name_kind(lex->source + start, lex->pos - start), start);
 ```
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, ScansAWordThatStartsWithAKeyword)
+UTEST(Lexer, ScansAWordThatStartsWithAKeyword)
 {
     Lexer lex = LEXER_OVER("integer");
     Token word = lexer_next(&lex);
@@ -696,10 +756,10 @@ It passes, because classification happens after the loop. Mutation check: imagin
 
 The diagram is where `lexer_next` ends up. The next tests build it one branch at a time.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, ScansADecimalNumber)
+UTEST(Lexer, ScansADecimalNumber)
 {
     Lexer lex = LEXER_OVER("16;");
     Token number = lexer_next(&lex);
@@ -724,10 +784,10 @@ TEST(Lexer, ScansADecimalNumber)
     }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, SkipsSpacesBetweenTokens)
+UTEST(Lexer, SkipsSpacesBetweenTokens)
 {
     Lexer lex = LEXER_OVER(" int\tcount\n");
     Token keyword = lexer_next(&lex);
@@ -751,10 +811,10 @@ int is_space(int c);
 
 Stub: return `0`.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(IsSpace, AcceptsSpaceTabAndLineBreaks)
+UTEST(IsSpace, AcceptsSpaceTabAndLineBreaks)
 {
     EXPECT_TRUE(is_space(' '));
     EXPECT_TRUE(is_space('\t'));
@@ -769,10 +829,10 @@ TEST(IsSpace, AcceptsSpaceTabAndLineBreaks)
 > [!success] Green
 > Fake it: `return 1;`.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing IsSpace test)
 
-TEST(IsSpace, RejectsVisibleBytesAndEndOfInput)
+UTEST(IsSpace, RejectsVisibleBytesAndEndOfInput)
 {
     EXPECT_FALSE(is_space('a'));
     EXPECT_FALSE(is_space('*'));
@@ -800,10 +860,10 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, AdvancesPastAnUnknownByte)
+UTEST(Lexer, AdvancesPastAnUnknownByte)
 {
     Lexer lex = LEXER_OVER("@int");
     Token bad = lexer_next(&lex);
@@ -820,9 +880,10 @@ TEST(Lexer, AdvancesPastAnUnknownByte)
 > [!success] Green
 > Replace the star branch and the final EOF return with the shape every byte-level scanner ends with. Return EOF only when there really is no byte left. Otherwise **always consume one byte** and decide what it was.
 
+Insert the EOF check directly below the `int c = peek(lex, 0);` line you already have from §5. Don't declare `c` a second time.
+
 ```c file:memorymigration/memory/lexer.c
-    // ... (keep the space loop and start)
-    int c = peek(lex, 0);
+    // ... (keep the space loop, start, and the existing int c = peek(lex, 0);)
     /* At the end, report EOF without moving, so every later call reports it too. */
     if (c == -1) {
         return token(lex, TOK_EOF, start);
@@ -839,10 +900,10 @@ TEST(Lexer, AdvancesPastAnUnknownByte)
 
 An error token is still a token: it has a span, so a later error message can point at the exact byte.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, ScansEveryOneBytePunctuation)
+UTEST(Lexer, ScansEveryOneBytePunctuation)
 {
     Lexer lex = LEXER_OVER("*;,()[]");
     const TokenKind expected[] = {
@@ -850,15 +911,27 @@ TEST(Lexer, ScansEveryOneBytePunctuation)
         TOK_LPAREN, TOK_RPAREN, TOK_LBRACKET, TOK_RBRACKET, TOK_EOF,
     };
     for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i) {
-        EXPECT_EQ(expected[i], lexer_next(&lex).kind) << "token " << i;
+        /* Name the failing token; MSVC prints this message even though it can't print values. */
+        char which[32];
+        snprintf(which, sizeof(which), "token %zu", i);
+        EXPECT_EQ_MSG(expected[i], lexer_next(&lex).kind, which);
     }
 }
 ```
 
-`<< "token " << i` attaches the index to a failure message, so you can tell which byte went wrong.
+utest has no `<<` streaming. `EXPECT_EQ_MSG` takes a ready-made string instead, so the loop formats the index into `which` with `snprintf` (the reason for `<stdio.h>` at the top of the file). `%zu` is C99's conversion for `size_t`.
 
 > [!failure] Red
-> Every byte after the star is `TOK_ERROR`.
+> Every byte after the star is `TOK_ERROR` (kind `1`). Under clang, six failures, one per token, each ending in its message:
+>
+> ```text
+> memorymigration/memory_test/lexer_test.c:304: Failure
+>   Expected : (expected[i]) == (lexer_next(&lex).kind)
+>     Actual : 7 vs 1
+>    Message : token 1
+> ```
+>
+> The last one reads `token 6`. `token 0` (the star) and `token 7` (EOF) pass. Under MSVC, each line is `Failure (Expected == Actual) Message : token 1`, and so on: the message is how you tell the failures apart there.
 
 > [!success] Green
 > Add one `case` per byte. This is one rule (one byte, one kind) applied six times, so one green step covers it. Rerun `Lexer.*`.
@@ -878,10 +951,10 @@ TEST(Lexer, ScansEveryOneBytePunctuation)
 
 ## 8. Comments: `skip_trivia`
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, SkipsALineComment)
+UTEST(Lexer, SkipsALineComment)
 {
     Lexer lex = LEXER_OVER("int // note\ncount");
     EXPECT_EQ(TOK_KW_INT, lexer_next(&lex).kind);
@@ -905,15 +978,15 @@ Spaces and comments are both **trivia**: bytes that separate tokens but aren't t
 int skip_trivia(Lexer *lex, Token *error);
 ```
 
-Stub: cast both parameters to `void` and return `1`. These tests use `Token error = {};`: in C++, `= {}` zero-fills a struct whose first member is an enum (`= {0}` would put an `int` into an enum, which C++ refuses).
+Stub: cast both parameters to `void` and return `1`. These tests start from `Token error = {0};`: the `0` initializes `kind`, which C accepts for an enum, and every other member is zero-filled ([C99 §6.7.8p21](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). The zero-filled token reads as `TOK_EOF` with length `0`, which is what the unterminated-comment red below shows.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(SkipTrivia, SkipsSpaces)
+UTEST(SkipTrivia, SkipsSpaces)
 {
     Lexer lex = LEXER_OVER("  x");
-    Token error = {};
+    Token error = {0};
     EXPECT_EQ(1, skip_trivia(&lex, &error));
     EXPECT_EQ(2u, lex.pos);
 }
@@ -936,13 +1009,13 @@ int skip_trivia(Lexer *lex, Token *error)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing SkipTrivia tests)
 
-TEST(SkipTrivia, SkipsALineCommentAndItsNewline)
+UTEST(SkipTrivia, SkipsALineCommentAndItsNewline)
 {
     Lexer lex = LEXER_OVER("// hi\nx");
-    Token error = {};
+    Token error = {0};
     EXPECT_EQ(1, skip_trivia(&lex, &error));
     EXPECT_EQ(6u, lex.pos);
 }
@@ -975,13 +1048,13 @@ int skip_trivia(Lexer *lex, Token *error)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing SkipTrivia tests)
 
-TEST(SkipTrivia, SkipsCommentAfterComment)
+UTEST(SkipTrivia, SkipsCommentAfterComment)
 {
     Lexer lex = LEXER_OVER("// a\n// b\nx");
-    Token error = {};
+    Token error = {0};
     EXPECT_EQ(1, skip_trivia(&lex, &error));
     EXPECT_EQ(10u, lex.pos);
 }
@@ -1022,21 +1095,21 @@ int skip_trivia(Lexer *lex, Token *error)
 
 The `else` arrives with the loop on purpose. Without it, a lone `/` would neither return nor move, and `for (;;)` would spin forever: a hang, not a failed assertion. Pin it:
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing SkipTrivia tests)
 
-TEST(SkipTrivia, LeavesALoneSlash)
+UTEST(SkipTrivia, LeavesALoneSlash)
 {
     Lexer lex = LEXER_OVER("/x");
-    Token error = {};
+    Token error = {0};
     EXPECT_EQ(1, skip_trivia(&lex, &error));
     EXPECT_EQ(0u, lex.pos);
 }
 
-TEST(SkipTrivia, StopsALineCommentAtTheEndOfInput)
+UTEST(SkipTrivia, StopsALineCommentAtTheEndOfInput)
 {
     Lexer lex = LEXER_OVER("// end");
-    Token error = {};
+    Token error = {0};
     EXPECT_EQ(1, skip_trivia(&lex, &error));
     EXPECT_EQ(6u, lex.pos);
 }
@@ -1044,13 +1117,13 @@ TEST(SkipTrivia, StopsALineCommentAtTheEndOfInput)
 
 Both pass. The second shows why the inner loop tests `c != -1`: a comment on the last line has no newline to stop at.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing SkipTrivia tests)
 
-TEST(SkipTrivia, SkipsABlockComment)
+UTEST(SkipTrivia, SkipsABlockComment)
 {
     Lexer lex = LEXER_OVER("/* a */x");
-    Token error = {};
+    Token error = {0};
     EXPECT_EQ(1, skip_trivia(&lex, &error));
     EXPECT_EQ(7u, lex.pos);
 }
@@ -1066,7 +1139,13 @@ TEST(SkipTrivia, SkipsABlockComment)
         } else if (peek(lex, 1) == '*') {
             const size_t start = lex->pos;
             lex->pos += 2;
-            while (peek(lex, 0) != -1 && !(peek(lex, 0) == '*' && peek(lex, 1) == '/')) {
+            /* Stop on the closing star-slash or at the end of input, whichever comes first. */
+            for (;;) {
+                const int at_end = peek(lex, 0) == -1;
+                const int at_close = peek(lex, 0) == '*' && peek(lex, 1) == '/';
+                if (at_end || at_close) {
+                    break;
+                }
                 lex->pos++;
             }
             /* Checked before skipping the closing two bytes, so pos never passes length. */
@@ -1080,14 +1159,14 @@ TEST(SkipTrivia, SkipsABlockComment)
 
 The end check comes before its own test because the failing run would be worse than a failed assertion. Without it, `pos += 2` at the end of input pushes `pos` past `length`, and `length - pos` in `peek` wraps around to a huge number, so `peek` would read far outside the buffer. The next test pins the check.
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing SkipTrivia tests)
 
-TEST(SkipTrivia, ReportsAnUnterminatedBlockComment)
+UTEST(SkipTrivia, ReportsAnUnterminatedBlockComment)
 {
     Lexer lex = LEXER_OVER("x /* never closed");
     lex.pos = 2;
-    Token error = {};
+    Token error = {0};
     EXPECT_EQ(0, skip_trivia(&lex, &error));
     EXPECT_EQ(TOK_ERROR, error.kind);
     EXPECT_EQ(2u, error.start);
@@ -1115,10 +1194,10 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.cpp
+```c file:memorymigration/memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
-TEST(Lexer, KeepsWordsSeparateAcrossABlockComment)
+UTEST(Lexer, KeepsWordsSeparateAcrossABlockComment)
 {
     Lexer lex = LEXER_OVER("int/**/count;");
     EXPECT_EQ(TOK_KW_INT, lexer_next(&lex).kind);
@@ -1128,7 +1207,7 @@ TEST(Lexer, KeepsWordsSeparateAcrossABlockComment)
     EXPECT_EQ(TOK_SEMICOLON, lexer_next(&lex).kind);
 }
 
-TEST(Lexer, ReportsAnUnterminatedComment)
+UTEST(Lexer, ReportsAnUnterminatedComment)
 {
     Lexer lex = LEXER_OVER("int /* oops");
     EXPECT_EQ(TOK_KW_INT, lexer_next(&lex).kind);
@@ -1161,7 +1240,7 @@ After the error, `pos` is at the end of input, so the third call returns EOF. A 
 
 ## 9. The finished scanner
 
-Compare your `lexer.c` with this listing. It is the Step 04 baseline; if your file still handles `struct` and braces, keep those cases. Build **Debug | x64** and run `Lexer`, `Peek`, `TokenSpan`, `IsNameStart`, `IsDigit`, `NameKind`, `IsSpace`, and `SkipTrivia` in Test Explorer. If a helper test doesn't link, check that the declaration in `lexer.h` is inside the C linkage guards and the definition in `lexer.c` is no longer `static`.
+Compare your `lexer.c` with this listing. It is this lesson's baseline; if your file still handles `struct` and braces, keep those cases. Run `build.exe` (or `./build`). If a helper test doesn't link (MSVC `LNK2019 unresolved external symbol`, or clang `Undefined symbols`), check that the definition in `lexer.c` is no longer `static` and that `lexer.c` is in `TEST_SOURCES`.
 
 ```c file:memorymigration/memory/lexer.c
 #include "lexer.h"
@@ -1236,7 +1315,13 @@ int skip_trivia(Lexer *lex, Token *error)
         } else if (peek(lex, 1) == '*') {
             const size_t start = lex->pos;
             lex->pos += 2;
-            while (peek(lex, 0) != -1 && !(peek(lex, 0) == '*' && peek(lex, 1) == '/')) {
+            /* Stop on the closing star-slash or at the end of input, whichever comes first. */
+            for (;;) {
+                const int at_end = peek(lex, 0) == -1;
+                const int at_close = peek(lex, 0) == '*' && peek(lex, 1) == '/';
+                if (at_end || at_close) {
+                    break;
+                }
                 lex->pos++;
             }
             /* Checked before skipping the closing two bytes, so pos never passes length. */
@@ -1294,7 +1379,48 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-**Why the scanner can't get stuck.** Look at the diagram in §7 again. A call that returns anything other than EOF consumes at least one byte. A call that returns EOF may first advance over trailing trivia, but once `pos == length`, further calls return EOF without moving. A loop that calls `lexer_next` on this finite input can therefore stop on EOF (or reject an error token earlier), as the Step 05 parser does.
+Every `case` returns, and so must `default`. Writing `default: token(lex, TOK_ERROR, start);` without `return` still compiles: control falls out of the `switch` and off the end of `lexer_next`, and using that missing return value is undefined behavior ([C99 §6.9.1p12](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). MSVC only warns ([C4715](https://learn.microsoft.com/en-us/cpp/error-messages/compiler-warnings/compiler-warning-level-1-c4715), "not all control paths return a value"); clang warns with `-Wreturn-type`. A test may even pass by luck, with whatever bytes happen to be in the returned `Token`. That really happens: with the `return` missing, `Lexer.AdvancesPastAnUnknownByte` passed under MSVC `/Od` in this lesson's verification and failed under clang with garbage in all three fields.
+
+`build` prints warnings but still exits `0`, so read the compiler output, not just the last test line. To make the build refuse this mistake, add one flag to each branch of `test_compile_command` in `builder.c`: `"/we4715"` after `"/W4"` (the [`/we`](https://learn.microsoft.com/en-us/cpp/build/reference/compiler-option-warning-level) option turns one warning into an error), and `"-Werror=return-type"` after `"-pedantic"`. Then run the bootstrap script. With the `return` deleted, compiling stops at `lexer.c` with `error C4715` or `error: non-void function does not return a value in all control paths`, and `build` prints `build: compiling the tests failed`. This step is optional, and later lessons don't depend on it.
+
+### Run the whole lexer from the command line
+
+`build.exe` runs every test, so its last line counts this lesson's tests together with every earlier lesson's. To check the lexer suite by suite, call the test program once per suite. utest's `--filter` takes a single pattern, where `*` matches any run of characters; it has no Google Test-style list such as `Lexer.*:Peek.*`. A loop runs the eight filters in one command.
+
+On POSIX:
+
+```sh
+for s in Lexer Peek TokenSpan IsNameStart IsDigit NameKind IsSpace SkipTrivia; do printf '%s: ' "$s"; out/memory_test "--filter=$s.*" | tail -n 1; done
+```
+
+In the Windows command prompt:
+
+```bat
+for %s in (Lexer Peek TokenSpan IsNameStart IsDigit NameKind IsSpace SkipTrivia) do @(echo %s: & out\memory_test.exe --filter=%s.* | findstr /c:PASSED /c:FAILED)
+```
+
+In a `.bat` file, write `%%s` instead of `%s`. Expected, with exactly this lesson's tests (observed on macOS and on Windows; Windows puts each count on the line after the suite name):
+
+```text
+Lexer: [  PASSED  ] 15 tests.
+Peek: [  PASSED  ] 5 tests.
+TokenSpan: [  PASSED  ] 2 tests.
+IsNameStart: [  PASSED  ] 2 tests.
+IsDigit: [  PASSED  ] 2 tests.
+NameKind: [  PASSED  ] 4 tests.
+IsSpace: [  PASSED  ] 2 tests.
+SkipTrivia: [  PASSED  ] 7 tests.
+```
+
+That's 39 tests, and the full `build.exe` total should be 39 higher than before you started this lesson. If you already added Lesson 13's `Lexer` cases (such as `Lexer.ScansAStructHeaderAndBraces`), `Lexer` is higher by that many. A failing suite also shows its `[  FAILED  ]` lines (on POSIX, only the last one); rerun just that suite, for example `out\memory_test.exe --filter=Peek.*`, to see the failure output. `out\memory_test.exe --list-tests` prints every registered name, one per line, if you want to see which suite a test landed in.
+
+Common failures:
+
+- **A suite has the wrong count.** A test filed under the wrong suite name, such as an `is_digit` test written as `UTEST(IsNameStart, ...)`, still runs, but `--filter=IsDigit.*` skips it without a word, and the full-run total can hide the mistake. Rename the suite in the `UTEST(...)` line to match the function the test calls.
+- **`lexer_next` returns garbage for an unknown byte, or warning C4715 or `-Wreturn-type` appears.** Check that `default:` says `return token(lex, TOK_ERROR, start);`, as described above.
+- **POSIX prints `no matches found`.** You typed the filter without quotes in zsh. The loop above quotes `"--filter=$s.*"`; keep the quotes when you run one suite by hand too.
+
+**Why the scanner can't get stuck.** Look at the diagram in §7 again. A call that returns anything other than EOF consumes at least one byte. A call that returns EOF may first advance over trailing trivia, but once `pos == length`, further calls return EOF without moving. A loop that calls `lexer_next` on this finite input can therefore stop on EOF (or reject an error token earlier), as the Lesson 13 parser does.
 
 ## 10. Predict, then check
 
@@ -1313,4 +1439,4 @@ Answer each question before opening the answers, then add it as a test and run i
 
 **What this lesson proved, and what it didn't.** The tests pin the byte spans, error tokens, progress before EOF, and stable cursor at the end. It doesn't know any grammar: `int ;` and `; int` tokenize equally well. Deciding which token sequences are valid is the parser's job.
 
-Next on the main path: [05 · Build the `.mem` code generator](05-c-codegen-tutorial.md). It adds `struct`, `{`, and `}` to this scanner (one keyword, two `case`s) and builds a parser on top of `lexer_next`, test by test. For an optional C-header exercise, see [08 · Build a struct AST and compute field layouts](08-ast-layout-tutorial.md).
+Next on the main path: [13 · Build the `.mem` code generator](13-c-codegen-tutorial.md). It adds `struct`, `{`, and `}` to this scanner (one keyword, two `case`s) and builds a parser on top of `lexer_next`, test by test. For an optional C-header exercise, see [16 · Build a struct AST and compute field layouts](16-ast-layout-tutorial.md).

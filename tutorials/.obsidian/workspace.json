@@ -13,7 +13,7 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "05-c-codegen-tutorial.md",
+                "file": "13-c-codegen-tutorial.md",
                 "mode": "source",
                 "source": false
               },
@@ -100,7 +100,7 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "02b-string-pool-tutorial.md",
+                "file": "10-string-pool-tutorial.md",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -191,8 +191,8 @@
   },
   "active": "ea8b2c21fc803e82",
   "lastOpenFiles": [
-    "04-lexer-tutorial.md",
-    "05-c-codegen-tutorial.md",
+    "12-lexer-tutorial.md",
+    "13-c-codegen-tutorial.md",
     "05c-schema-document-tutorial.md",
     "diagrams/valid-layout.svg",
     "diagrams/spelling-is.svg",
@@ -204,16 +204,16 @@
     "diagrams/parser-init.svg",
     "diagrams/parse-struct.svg",
     "diagrams/parse-schema.svg",
-    "03-arena-tutorial.md",
-    "02c-sub-arena-tutorial.md",
-    "02b-string-pool-tutorial.md",
-    "02a-live-layout-tutorial.md",
-    "02-memory-index-tutorial.md",
+    "02-arena-tutorial.md",
+    "11-sub-arena-tutorial.md",
+    "10-string-pool-tutorial.md",
+    "09-live-layout-tutorial.md",
+    "08-memory-index-tutorial.md",
     "diagrams",
-    "01a-copy-plan-tutorial.md",
-    "01-first-memory-migration-test.md",
-    "00b-google-test-tutorial.md",
-    "00a-memory-library-tutorial.md",
+    "07-copy-plan-tutorial.md",
+    "06-first-memory-migration-test.md",
+    "05-memory-init-tutorial.md",
+    "00-bootstrap-tutorial.md",
     "Welcome.md"
   ]
 }

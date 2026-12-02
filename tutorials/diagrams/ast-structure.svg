@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="301" viewBox="0 0 760 301" role="img" aria-labelledby="title desc">
   <title id="title">A parsed struct and its linked field nodes</title>
-  <desc id="desc">The file's struct list leads to StructDecl Record. Record's first_field points to tag, followed by count, value and end through their next links. These links belong to the parser's nodes, not to bytes in Record.</desc>
+  <desc id="desc">The file's struct list leads to CStructDecl Record. Record's first_field points to tag, followed by count, value and end through their next links. These links belong to the parser's nodes, not to bytes in Record.</desc>
   <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
   <rect width="760" height="301" rx="12" fill="#F5F9FF"/>
   <path d="M24 40H736" stroke="#CDDAEA"/>
@@ -20,15 +20,16 @@
       <path d="M148 190h78"/><path d="M346 190h78"/><path d="M544 190h78"/>
     </g>
     <g text-anchor="middle" font-size="16" font-weight="700">
-      <text x="84" y="82">File</text><text x="363" y="82">StructDecl: Record</text>
-      <text x="88" y="184">FieldDecl: tag</text><text x="286" y="184">FieldDecl: count</text>
-      <text x="484" y="184">FieldDecl: value</text><text x="677" y="184">FieldDecl: end</text>
+      <text x="84" y="82">File</text><text x="363" y="82">CStructDecl: Record</text>
+      <text x="88" y="184">tag</text><text x="286" y="184">count</text>
+      <text x="484" y="184">value</text><text x="677" y="184">end</text>
     </g>
     <g text-anchor="middle" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="14">
       <text x="203" y="68">struct list</text><text x="226" y="115">first_field</text>
       <text x="187" y="181">next</text><text x="385" y="181">next</text><text x="583" y="181">next</text>
       <text x="88" y="205">char</text><text x="286" y="205">int</text><text x="484" y="205">double</text><text x="677" y="205">char</text>
     </g>
+    <text x="112" y="150" font-size="14">CFieldDecl nodes (field name, then type)</text>
     <text x="28" y="246" font-size="16">Follow next in declaration order. The last field has next = NULL.</text>
     <rect x="28" y="259" width="704" height="27" rx="5" fill="#E4F6EE"/>
     <text x="40" y="277" font-size="14">The layout pass adds offsets later. No AST link tells you where count sits in a Record.</text>
