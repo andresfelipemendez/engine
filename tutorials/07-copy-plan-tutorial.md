@@ -61,17 +61,7 @@ The offsets are `uint64_t`, not `size_t`, because a layout crosses the boundary 
 
 In `memorymigration/memory/memory.h`, add `#include "engine_api.h"` after `#include <stddef.h>`. Every declaration in this lesson goes after `copy_field`, before `#endif`.
 
-`engine_api.h` is a header the tests depend on, so add it to `TEST_HEADERS` in `memorymigration/memory/builder.c`, after `memory.h`:
-
-```c file:memorymigration/memory/builder.c
-#define TEST_HEADERS                \
-    // ... existing lines through LIBRARY "memory.h" ...
-    LIBRARY "engine_api.h",         \
-    "platform.h",                   \
-    // ... existing error.h and engine_string.h lines ...
-```
-
-The list changed, so stop `build watch` if it's running, run the bootstrap script (`build.bat` or `./build.sh`), and restart the watcher with `build.bat watch` or `./build.sh watch`. Expect the same passing tests as at the end of Lesson 06. If `Watch.EveryWatchedFileExists` fails, its message names the misspelled path.
+Save and check that the same tests as at the end of Lesson 06 pass. `engine_api.h` needs no entry in any list: `devenv` watches the whole `memory` directory.
 
 Put the shared fixtures after the `ScalarMigration` tests in `memorymigration/memory_test/memory_test.c`. `offsetof` ([C99 §7.17](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)) measures where the compiler put each member, so the rows describe the real structs. `PlayerLayout` wraps a field table in a one-region layout, which most tests need.
 
@@ -119,7 +109,7 @@ static EngineLayout PlayerLayout(RegionLayout *region, const FieldLayout *fields
 
 **Why the probe.** C99 has no way to ask for a type's alignment: `alignof` is C++11, and C11 spells it `_Alignof`. A struct can measure it instead. After the one-byte `c`, the compiler must start `value` at the next multiple of `int32_t`'s alignment, so `offsetof(I32AlignProbe, value)` is that alignment: `4` on x64 and ARM64. `I32_ALIGNMENT` is a macro, not a `static const` variable, because `offsetof` is an integer constant expression and a static initializer such as `kV1Fields` needs one ([C99 §6.6 and §7.17](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)).
 
-**How to run one set.** Every checkpoint below names a set, such as `FindField.*`. After a build, run only that set with `out\memory_test.exe --filter=FindField.*`, or on POSIX `out/memory_test '--filter=FindField.*'` (quote it in zsh). A plain `build.exe` or `./build`, or a save under `build watch`, runs everything.
+**How to run one set.** Every checkpoint below names a set, such as `FindField.*`. After a build, run only that set with `out\memory_test.exe --filter=FindField.*`, or on POSIX `out/memory_test '--filter=FindField.*'` (quote it in zsh). A plain `build.exe` or `./build`, or a save while `devenv` is running, runs everything.
 
 ## 2. Start from the outside: `build_copy_plan`
 

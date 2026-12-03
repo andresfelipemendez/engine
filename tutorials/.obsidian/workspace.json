@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "01-platform-layer-tutorial.md",
-                "mode": "source",
+                "file": "00-bootstrap-tutorial.md",
+                "mode": "preview",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "01-platform-layer-tutorial"
+              "title": "00-bootstrap-tutorial"
             }
           }
         ]
@@ -191,7 +191,20 @@
   },
   "active": "ea8b2c21fc803e82",
   "lastOpenFiles": [
+    "01-platform-layer-tutorial.md",
     "00-bootstrap-tutorial.md",
+    "19-devenv-tutorial.md",
+    "01-platform-layer-tutorial.md.tmp.87352.2f2258042948",
+    "01-platform-layer-tutorial.md.tmp.87352.71eccffa1b96",
+    "00-bootstrap-tutorial.md.tmp.87352.d0ab5fe68649",
+    "00-bootstrap-tutorial.md.tmp.87352.6a725b88308b",
+    "README.md.tmp.87352.4e8fb373b3a4",
+    "README.md.tmp.87352.dd07094b908a",
+    "README.md.tmp.87352.d1a286b404c8",
+    "diagrams/dev-loop-programs.svg.tmp.87352.7df3b1c30514",
+    "diagrams/dev-loop-programs.svg",
+    "14-dll-migration-tutorial.md.tmp.87352.f81e0cd389ec",
+    "14-dll-migration-tutorial.md.tmp.87352.ef8c3ff71471",
     "05-memory-init-tutorial.md",
     "05-c-codegen-tutorial.md",
     "diagrams/18-reload-pipeline.svg",
@@ -216,16 +229,13 @@
     "04-test-watch-tutorial.md",
     "03-lifetimes-tutorial.md",
     "02-arena-tutorial.md",
-    "01-platform-layer-tutorial.md",
     "04-lexer-tutorial.md",
     "05c-schema-document-tutorial.md",
     "diagrams/valid-layout.svg",
     "diagrams/spelling-is.svg",
     "diagrams/snapshot-pack.svg",
-    "diagrams/snapshot-ownership.svg",
     "03-arena-tutorial.md",
     "02c-sub-arena-tutorial.md",
-    "02b-string-pool-tutorial.md",
-    "diagrams"
+    "02b-string-pool-tutorial.md"
   ]
 }

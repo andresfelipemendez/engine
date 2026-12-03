@@ -1,12 +1,25 @@
 # Tutorial roadmap
 
-Build toward one observable result: **a host rebuilds the engine, loads the new DLL beside the old one, and migrates live state into it in place, without knowing either build's private C structs**. The host owns the backing pages (one large reservation per engine instance), the snapshot, and the copy plan. Each engine build owns its layout, initialization, and normal access to its state. Change detection belongs to `devenv.exe`; the lessons prove every other step with tests first.
+Build toward one observable result: **you save an engine source, and a running host loads the new DLL beside the old one and migrates live state into it in place, without knowing either build's private C structs**. The host owns the backing pages (one large reservation per engine instance), the snapshot, and the copy plan. It never runs a compiler. Each engine build owns its layout, initialization, and normal access to its state. Building belongs to `devenv.exe` and `build.exe`. The tests prove every step of the host's reload first, by calling the same functions the host calls.
 
-These are exercises, not a list of features already implemented. Lesson 00 bootstraps using the old solution paths. [Lesson 01 §0](01-platform-layer-tutorial.md#0-move-the-library-and-tests-to-the-repository-root) moves the active library to `memory/` and tests and fixtures to `memory_test/`. Keep build outputs in `out/` (already ignored by git). If a later lesson still uses the `memorymigration/` prefix or older file signatures, use the path translation in Lesson 01 §0 and the [API mapping in §7](01-platform-layer-tutorial.md#7-what-about-devenvc).
+## Four programs
+
+![devenv.exe watches source files and runs build.exe, the only program that runs a compiler. build.exe compiles the test program and a uniquely named engine DLL, and writes the DLL's path to current.txt. devenv.exe runs the test program after a green build. It also opens the text editor, starts host.exe, and opens raddbg attached to host.exe. host.exe polls current.txt, loads a newly named DLL beside the old one, migrates, and swaps. The tests call the same reload functions as host.exe.](diagrams/dev-loop-programs.svg)
+
+| Program | Source | What it does | What it never does |
+| --- | --- | --- | --- |
+| `build.exe` | `build.c` | Compiles what it's asked for (the test program, fixtures, the engine DLL, the other tools) and exits with a status. | Watch files, or load the engine. |
+| `out\devenv.exe` | `devenv.c` | Sets up the development environment: opens the text editor, starts `host.exe`, and opens raddbg attached to it (Lesson 19). Detects a changed **source file** and triggers a build (Lesson 00). For test sources it then calls the test program; for engine sources (Lesson 18) the build publishes a new DLL and `devenv` is done. | Load the engine. From Lesson 17 it doesn't run the compiler either. |
+| `out\host.exe` | `host.c` | The runtime. Owns the pages, loads the engine DLL, and ticks it. Detects a **newly published DLL**, loads it beside the running one, migrates the state, and swaps. | Run a compiler or `build.exe`. |
+| `out\memory_test.exe` | `memory_test/*.c` | Asserts. Its reload tests publish a fixture DLL's path and call the functions `host.exe` calls, so the tests replicate the host's behavior. | Run a compiler. |
+
+`devenv` starts the host process but never tells it to reload. Reloads go through the disk: `build.exe` writes a DLL and then one line of text naming it, and the host reads that line. So you can also start `host.exe` by hand, and it behaves the same.
+
+These are exercises, not a list of features already implemented. Lesson 00 bootstraps using the old solution paths. [Lesson 01 §0](01-platform-layer-tutorial.md#0.%20Move%20the%20library%20and%20tests%20to%20the%20repository%20root) moves the active library to `memory/` and tests and fixtures to `memory_test/`. Keep build outputs in `out/` (already ignored by git). If a later lesson still uses the `memorymigration/` prefix or older file signatures, use the path translation in Lesson 01 §0 and the [API mapping in §7](01-platform-layer-tutorial.md#7.%20Improve%20%60devenv.c%60).
 
 ## How the lessons build and test
 
-There is no IDE project. `build.bat` (Windows) or `build.sh` (POSIX) compiles `build.c` once; after that, `build.exe` / `./build` compiles the C99 test program and runs it, and `build watch` reruns it on every save. Tests use the single header [`utest.h`](https://github.com/sheredom/utest.h). Memory comes from the platform layer (`reserve_pages` / `commit_pages`), never from `malloc`, and every test begins with `Arena *arena = test_arena_reset();` on one shared arena. Files go through `platform.h`, never `stdio.h`.
+There is no IDE project. `build.bat` (Windows) or `build.sh` (POSIX) compiles the tools, `build.c` and `devenv.c`. `devenv` starts in Lesson 00 as a small watcher, and [later lessons improve it](00-bootstrap-tutorial.md#9.%20How%20%60devenv%60%20grows) step by step. After that, `build.exe` / `./build` compiles the C99 test program and runs it once, and `devenv` does the same on every save. Tests use the single header [`utest.h`](https://github.com/sheredom/utest.h). Memory comes from the platform layer (`reserve_pages` / `commit_pages`), never from `malloc`, and every test begins with `Arena *arena = test_arena_reset();` on one shared arena. Files go through `platform.h`, never `stdio.h`.
 
 ## Pick up where you left off
 
@@ -18,11 +31,11 @@ At each red–green checkpoint, run the named test before changing the implement
 
 | Step | Lesson | Move on when… |
 | --- | --- | --- |
-| 00 | [Bootstrap: one command builds and runs the tests](00-bootstrap-tutorial.md) | The Visual Studio projects are gone, `build` compiles the utest program, a deliberately failing test exits with status 1, and the fixed test exits 0. |
-| 01 | [Platform layer: pages, files, and processes](01-platform-layer-tutorial.md) | The bootstrap test passes after moving `memory/` and `memory_test/` to the root. A 32 GB reservation works with only one committed page; typed buffers and paths round-trip a file without truncation; `build.c` uses the tested `run_process` instead of `system()`. |
+| 00 | [Bootstrap: save a file, see the tests run](00-bootstrap-tutorial.md) | The Visual Studio projects are gone, `build` compiles the utest program, a deliberately failing test exits with status 1, and the fixed test exits 0. `devenv` reruns the tests about a second after a save, from any terminal, and runs `vcvars64.bat` only when its saved compiler paths stop working. |
+| 01 | [Platform layer: pages, files, and processes](01-platform-layer-tutorial.md) | The bootstrap test passes after moving `memory/` and `memory_test/` to the root. A 32 GB reservation works with only one committed page; typed buffers and paths round-trip a file without truncation; `build.c` and `devenv.c` use the tested `run_process` instead of `system()`. |
 | 02 | [Arena allocation](02-arena-tutorial.md) | utest checks alignment, non-overlap, and that a failed allocation leaves the cursor unchanged. |
 | 03 | [Lifetimes and the shared test arena](03-lifetimes-tutorial.md) | One reservation feeds a lifetime arena and a frame arena; a frame reset reuses the same bytes; every test starts from `test_arena_reset()`, which poisons the previous test's bytes. |
-| 04 | [Watch: rebuild and rerun tests on change](04-test-watch-tutorial.md) | The builder's command assembly and change detection are public and tested; `build watch` shows a red within a second of saving a broken test. |
+| 04 | [Watch: give `devenv` tested change detection](04-test-watch-tutorial.md) | The builder's command assembly and change detection are public and tested; `build tests` compiles without running; `devenv` runs on those functions, calls the test program only after a green build, and names the directory that changed. |
 | 05 | [Run the initialization unit tests](05-memory-init-tutorial.md) | `MemoryInit` checks the initialized cursors and rejects both a null block and an undersized block. |
 | 06 | [Execute a single copy operation](06-first-memory-migration-test.md) | A hand-written `CopyOp` moves `hp` after a field reorder, preserves `ammo = 12`, and rejects an out-of-bounds write. |
 | 07 | [Build a copy plan from hand-written layouts](07-copy-plan-tutorial.md) | `build_copy_plan` and each helper it needs are public and test-driven on their own. The planner matches regions and fields by name, skips what the destination removed, rejects a same-size kind change, and publishes either a complete plan or nothing. |
@@ -37,8 +50,9 @@ At each red–green checkpoint, run the named test before changing the implement
 | 14b | [Migrate between two DLLs once](14-dll-migration-tutorial.md#5.%20Give%20each%20DLL%20its%20own%20live%20block) | Each instance reserves its block and commits what the engine reports; `migrate_block` copies all matching fields or none; the `u32` candidate is refused and V1 still reads `37`. |
 | 15 | [Migrate arrays](15-array-migration-tutorial.md) | Live elements copy between different offsets; `count > capacity`, too few destination slots, and a wrapping byte size are refused. |
 | 16 | [C-header AST and layout](16-ast-layout-tutorial.md) *(optional)* | `member_offset` matches the compiler's `offsetof` and `sizeof`, including tail padding. |
-| 17 | [Builder: build the builder, the generator, the DLLs, and the host](17-builder-tutorial.md) | `build` rebuilds itself when `build.c` changes, generates code from `.mem`, and compiles the engine DLL and `devenv.exe`; staleness checks are tested. |
-| 18 | [Reload pipeline, one shot](18-reload-pipeline-tutorial.md) | With change detection faked: run the builder, snapshot V1 layout and state, load V2 beside V1, plan, migrate in place, and swap, or roll back with V1 untouched. |
+| 17 | [Builder: build the builder, the generator, the DLLs, and the host](17-builder-tutorial.md) | `build` rebuilds itself when `build.c` changes, generates code from `.mem`, compiles a uniquely named engine DLL and publishes its path, and compiles `host.exe` and `devenv.exe`; staleness checks are tested. |
+| 18 | [Reload pipeline, one shot](18-reload-pipeline-tutorial.md) | With a fixture DLL's path published by the test: notice it, snapshot V1 layout and state, load V2 beside V1, plan, migrate in place, and swap, or roll back with V1 untouched. Then, for real: `devenv` builds the engine on save, and a running `host` reloads what was published. |
+| 19 | [`devenv`: bring up the whole environment](19-devenv-tutorial.md) | One command opens your text editor, starts `host`, and attaches raddbg to it; `start_process` is tested, and a crashed host comes back, debugger attached, on the next good save. |
 
 In Obsidian, enable the community plugin [Codeblock Customizer](https://github.com/mugiwara85/CodeblockCustomizer#header) to display a file path as part of the code block. Without the plugin, the path is still visible in the Markdown source on the opening fence (`file:…`). Commands, sample output, and grammar examples don't have file headers.
 

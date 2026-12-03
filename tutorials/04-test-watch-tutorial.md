@@ -1,35 +1,47 @@
-# 04 · Watch: rebuild and rerun the tests when a file changes
+# 04 · Watch: give `devenv` tested change detection
 
 > [!info] What you'll accomplish
 > 🚚 **Move** the builder's logic out of `build.c` into `builder.c`, so the test program can test it like any other library file.
 >
 > 🧵 **Test-drive** `build_command`, which joins the compiler's arguments into one arena-backed command line.
 >
-> ⏱️ **Test-drive** change detection as small functions over timestamps: `first_changed`, `should_rebuild`, and `watch_snapshot`.
+> ⏱️ **Test-drive** change detection as small functions over timestamps: `first_changed`, `should_rebuild`, `watch_snapshot`, and `directory_time`.
 >
-> 👀 **Run** `build watch` in a terminal: save a test file, and a red or green result appears about a second later.
+> ✂️ **Split** the builder: `build tests` compiles the test program without running it.
+>
+> 👀 **Improve** `devenv`: replace Lesson 00's untested watch code with those functions, and name the directory that changed.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [03](03-lifetimes-tutorial.md). You need, from Lesson 01, `file_time`, `run_process`, `sleep_ms`, `create_directory`, `create_file`, `close_file`, `reserve_pages`, and `commit_pages` in `platform.h` with `msvc.c` and `posix.c`; from Lesson 02, `arena_init` and `arena_alloc`; from Lesson 03, `test_arena_reset()` and a `test_main.c` that initializes the shared test arena. Run every command from the repository root: in the **x64 Native Tools Command Prompt for VS** on Windows, or any terminal with `cc` on macOS or Linux.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [03](03-lifetimes-tutorial.md). You need, from Lesson 01, `file_time`, `run_process`, `sleep_ms`, `create_directory`, `create_file`, `close_file`, `reserve_pages`, `commit_pages`, `path_join`, and `load_env` in `platform.h` with `msvc.c` and `posix.c`; from Lesson 02, `arena_init` and `arena_alloc`; from Lesson 03, `test_arena_reset()` and a `test_main.c` that initializes the shared test arena. Run every command from the repository root. Only the bootstrap script still needs the **x64 Native Tools Command Prompt for VS** on Windows; `devenv` and `build.exe` load the compiler paths themselves.
 
 ## Where this fits
 
-Your loop today is: edit, switch to the terminal, run `build.exe` (or `./build`), read the result. That's fine for one test. It's tedious for the stub, fake, triangulate rhythm, where you run the tests every minute or two.
+`devenv` has rerun your tests on every save since Lesson 00. Its watch rule has never been tested, though, and it adds every directory into one number, so it can't say what changed.
 
-This lesson makes the builder watch your source files and rerun the tests when one changes. It's the same idea as the engine's end goal at a smaller scale: in Lesson 18, the host notices a changed engine source, runs this builder, and reloads the result. The watcher you write here is that loop's first, simplest form. It polls file timestamps with the `file_time` you wrote in Lesson 01.
+This lesson takes that rule apart into small functions with tests, and puts the functions back into `devenv`. You also split the builder's two jobs, compiling and running, so `devenv` can report them separately. Lesson 18 reuses the same functions to watch the engine.
 
-To get there, the builder needs real functions, not one macro string. And functions with logic get tests. So the first job is to move the builder's logic into `memorymigration/memory/builder.c`, which both `build.c` and the test program compile:
+For reloading, `devenv` is half of the engine's end goal, and it's worth being exact about which half. Two different things get detected in this project, by two different programs:
+
+- **A source file changed.** `devenv` notices, and runs `build.exe`. It already does that for the test sources; this lesson tests the rule. Lesson 18 points the same loop at the engine sources.
+- **A new DLL appeared.** `host.exe` notices, loads it beside the running one, and migrates the state. The host never compiles anything and never looks at a source file.
+
+The tests you write from Lesson 14 on assert that second half, by calling the functions the host calls. So `devenv`'s loop is how the host's behavior gets checked on every save, long before there is a host.
+
+To get there, the builder needs real functions, not one macro string. And functions with logic get tests. So the first job is to move the builder's logic into `memorymigration/memory/builder.c`, which `build.c`, `devenv.c`, and the test program all compile:
 
 ```text
-build.c                              main: parse argv, build once or watch   (not unit-tested)
+build.c                              main: compile the tests, and run them unless asked not to   (not unit-tested)
   #include "msvc.c" / "posix.c"
   #include "memorymigration/memory/arena.c"
   #include "memorymigration/memory/builder.c"
-memorymigration/memory/builder.h     declarations, TEST_EXE
+devenv.c                             main: watch, run build.exe, call the test program           (not unit-tested)
+  (the same three includes)
+platform.h, msvc.c, posix.c          directory_time
+memorymigration/memory/builder.h     declarations, TEST_EXE, BUILDER_EXE
 memorymigration/memory/builder.c     file lists + build_command, first_changed, should_rebuild, watch_snapshot
-memorymigration/memory_test/builder_test.c   tests for those four functions
+memorymigration/memory_test/builder_test.c   tests for all of them
 ```
 
-`build.c` includes `.c` files directly. That's a *unity build*: one translation unit, so `build.bat` and `build.sh` stay a single compiler command. The test program compiles the same `builder.c` separately, from its file list.
+`build.c` and `devenv.c` include `.c` files directly. That's a *unity build*: one translation unit each, so the bootstrap script needs one compiler command per tool. The test program compiles the same `builder.c` separately, from its file list.
 
 ## 1. Create `builder.c` and add it to the test build
 
@@ -93,7 +105,7 @@ Now open `build.c`. Lessons 01 to 03 left the file list in the `COMPILE_TESTS` m
 
 `run_process` takes one `String`: the whole command line. On Windows it ends up in [`CreateProcessA`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessa), which wants a NUL-terminated string; on POSIX it ends up in `sh -c`. So `build_command` joins an array of words (`"cc"`, `"-o"`, `"out/memory_test"`) with single spaces, writes a NUL after the last byte, and returns a `String` that points into the arena. The `length` doesn't count the NUL.
 
-The command is built from an array, not typed as one string, because the watcher in §6 needs the same file paths as a list. One list, two uses.
+The command is built from an array, not typed as one string, so later lessons can add a file, a flag, or a whole second command without editing one long macro.
 
 ### 2.1 One part
 
@@ -252,7 +264,7 @@ This test passes on the first run: `arena_alloc` already refuses without moving 
 
 ## 3. Move the file lists into `builder.c`
 
-Now replace the `COMPILE_TESTS` string with arrays. The same source paths are needed twice: as compiler arguments, and as files to watch. A macro holding a comma-separated list lets two array initializers share them, so a lesson that adds a file still edits exactly one place.
+Now replace the `COMPILE_TESTS` string with an array. The source list gets its own macro, so a lesson that adds a file edits exactly one place.
 
 Add the lists to `builder.c`, between the includes and `build_command`:
 
@@ -371,9 +383,14 @@ int build_and_test(String compile_command)
 
 int main(void)
 {
+    if (!load_env()) {
+        printf("build: no compiler\n");
+        return 1;
+    }
+
     Error err = {0};
     PlatformPages pages = {0};
-    /* 64 KB: the command line plus three small timestamp arrays. */
+    /* 64 KB: room for the command line many times over. */
     size_t bytes = 64u << 10;
     if (!reserve_pages(bytes, &pages, &err) || !commit_pages(&pages, bytes, &err)) {
         printf("build: %s\n", err.message);
@@ -396,11 +413,11 @@ int main(void)
 > [!success] Green (refactor)
 > `build.c` changed, so run the bootstrap script. Expect the same compiler lines and test results as before §3, and exit status `0`. Nothing new is tested here; the proof is that the output didn't change.
 
-**Common failure:** `cannot open source file` (MSVC `C1083`) or `no such file or directory` for one path means the list has a typo or a file your `COMPILE_TESTS` didn't have. Compare the two lists line by line. From now on, rerun the bootstrap script whenever `build.c` **or the lists in `builder.c`** change: `build.exe` carries its own compiled copy of the lists. Lesson 17 makes the builder notice that and rebuild itself.
+**Common failure:** `cannot open source file` (MSVC `C1083`) or `no such file or directory` for one path means the list has a typo or a file your `COMPILE_TESTS` didn't have. Compare the two lists line by line. `build.exe` carries its own compiled copy of the lists. While `devenv` runs, that takes care of itself: it recompiles `build.c`, which includes `builder.c`, on every save. If you run `build.exe` by hand after changing `build.c` or a list, run the bootstrap script first. Lesson 17 makes the builder notice on its own.
 
 ## 4. Test-drive `first_changed`
 
-A watcher compares two snapshots of timestamps: one per watched file, in list order. `first_changed` returns the index of the first file whose timestamp differs, or `count` when nothing changed. Returning `count` (one past the last index) means "not found" without a separate flag, like an end iterator.
+A watcher compares two snapshots of timestamps: one per watched place, in list order. It doesn't matter to these functions whether a place is a file or a directory. `first_changed` returns the index of the first file whose timestamp differs, or `count` when nothing changed. Returning `count` (one past the last index) means "not found" without a separate flag, like an end iterator.
 
 Declare it in `builder.h`, after `build_command`:
 
@@ -501,7 +518,7 @@ UTEST(Watch, ReportsTheFirstOfTwoChanges)
 }
 ```
 
-It passes at once. To see it can fail, temporarily loop from the end (`for (size_t i = count; i > 0; i -= 1)`, comparing and returning `i - 1`). The test goes red with `0 vs 1`. Restore the forward loop. The watcher prints the file at this index, and "first in list order" keeps that message stable when you save several files at once.
+It passes at once. To see it can fail, temporarily loop from the end (`for (size_t i = count; i > 0; i -= 1)`, comparing and returning `i - 1`). The test goes red with `0 vs 1`. Restore the forward loop. The watcher prints the place at this index, and "first in list order" keeps that message stable when you save several files at once.
 
 ## 5. Test-drive `should_rebuild`: wait for the save to settle
 
@@ -621,7 +638,7 @@ bool should_rebuild(const FileTimeStamp *built, const FileTimeStamp *previous, c
 
 ## 6. Test-drive `watch_snapshot`
 
-`watch_snapshot` fills `times[i]` with `file_time(paths[i])` for every path. It's the one watch function that touches the file system. Test it against files the test creates under `out/watch_test/`. That directory is under `out/`, which the watcher never watches, so running these tests inside `build watch` can't trigger another build.
+`watch_snapshot` fills `times[i]` with `file_time(paths[i])` for a list of individual files. Lesson 17 uses it to ask whether the builder is older than its own sources; `devenv` uses `directory_time` (§6.4) instead. Test it against files the test creates under `out/watch_test/`. That directory is under `out/`, which `devenv` never watches, so running these tests under `devenv` can't trigger another build.
 
 Declare it after `build_command`:
 
@@ -736,7 +753,7 @@ bool watch_snapshot(const char *const *paths, size_t count, FileTimeStamp *times
 
 ### 6.3 A missing file names itself
 
-When a snapshot fails, the watcher has to say *which* file it couldn't read. Lesson 01's error starts with the platform call: `open_file: open("…") failed: …` on POSIX, `open_file: CreateFileA("…") failed, err=2` on Windows. Make `watch_snapshot` lead with the path from the list:
+When a snapshot fails, the caller has to say *which* file it couldn't read. Lesson 01's error starts with the platform call: `open_file: open("…") failed: …` on POSIX, `open_file: CreateFileA("…") failed, err=2` on Windows. Make `watch_snapshot` lead with the path from the list:
 
 ```c file:memorymigration/memory_test/builder_test.c
 // ... existing Watch.SnapshotReadsEveryFileTime ...
@@ -751,7 +768,7 @@ UTEST(Watch, SnapshotNamesTheMissingFile)
     FileTimeStamp times[2] = {0};
 
     EXPECT_FALSE(watch_snapshot(paths, 2, times, &err));
-    /* The message starts with the path, so the watcher can say which file it is waiting for. */
+    /* The message starts with the path, so the caller can say which file is missing. */
     EXPECT_EQ(0, strncmp(err.message, missing, strlen(missing)));
 }
 ```
@@ -782,73 +799,207 @@ bool watch_snapshot(const char *const *paths, size_t count, FileTimeStamp *times
 
 Mutation check: delete the `return false;` inside the loop. `EXPECT_FALSE(watch_snapshot(...))` goes red with `Actual : true`, because a missing file would otherwise look like a successful snapshot. Restore it.
 
-### 6.4 Every listed file exists
+### 6.4 A whole directory
 
-The watcher watches the compiled sources plus the headers they include. Headers aren't compiler arguments, but editing `arena.h` changes the test program just as much. Add a second list to `builder.c`, after `test_compile_command_count`:
+Lesson 00's `directory_stamp` is the last untested piece, and it has `#ifdef _WIN32` in the middle of `devenv.c`. Move it behind the platform boundary as `directory_time`. Declare it after `file_time`:
 
-```c file:memorymigration/memory/builder.c
-// ... existing test_compile_command and test_compile_command_count ...
-
-/* Headers are not compiled on their own, but editing one changes the test program. */
-#define TEST_HEADERS                \
-    TESTS "utest.h",                \
-    TESTS "test_arena.h",           \
-    LIBRARY "arena.h",              \
-    LIBRARY "builder.h",            \
-    "platform.h",                   \
-    "error.h",                      \
-    "engine_string.h"
-
-const char *const watched_files[] = { TEST_SOURCES, TEST_HEADERS };
-const size_t watched_file_count = sizeof(watched_files) / sizeof(watched_files[0]);
+```c file:platform.h
+// ... existing file_time declaration ...
+/* The sum of the last-write times of the sources directly in this directory. */
+bool directory_time(PathView path, FileTimeStamp *out, Error *err);
 ```
 
-Declare them in `builder.h` after `test_compile_command_count`:
+Stub it in `msvc.c` and `posix.c` with `SET_ERROR(err, "directory_time: not implemented"); return false;`, and write the first test:
 
-```c file:memorymigration/memory/builder.h
-// ... existing extern const size_t test_compile_command_count; ...
-extern const char *const watched_files[];
-extern const size_t watched_file_count;
-```
-
-`build.c` isn't watched: changing it means rebuilding `build.exe` itself, which a running `build.exe` can't do yet (Lesson 17).
-
-A typo in a list is the most likely mistake in a later lesson, so test the list itself:
-
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing Watch.SnapshotNamesTheMissingFile ...
 
-UTEST(Watch, EveryWatchedFileExists)
+UTEST(Watch, DirectoryTimeChangesWhenASourceIsSaved)
 {
-    Arena *arena = test_arena_reset();
-    FileTimeStamp *times = arena_alloc(arena, sizeof(*times) * watched_file_count, sizeof(*times));
-    ASSERT_TRUE(times != NULL);
     Error err = {0};
+    FileTimeStamp before = 0;
+    FileTimeStamp after = 0;
+    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/a.c"), &err), err.message);
+    ASSERT_TRUE_MSG(directory_time(PATH_LIT("out/watch_test"), &before, &err), err.message);
 
-    /* Paths are relative to the repository root, which is where build runs the tests. */
-    EXPECT_TRUE_MSG(watch_snapshot(watched_files, watched_file_count, times, &err), err.message);
+    /* Longer than one clock tick, as in Lesson 01's Files.FileTimeChangesAfterRewrite. */
+    sleep_ms(50);
+    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/a.c"), &err), err.message);
+    ASSERT_TRUE_MSG(directory_time(PATH_LIT("out/watch_test"), &after, &err), err.message);
+    EXPECT_NE(before, after);
 }
 ```
 
-The alignment argument is `sizeof(*times)`: a `uint64_t`'s alignment never exceeds its size, and 8 is a power of two, so it's always valid without C11's `_Alignof`.
+> [!failure] Red
+> `Message : directory_time: not implemented`.
 
-The lists changed, so run the bootstrap script. The test passes. Mutation check: misspell `"arena.h"` as `"arena.hh"` in `TEST_HEADERS` and run `build.exe`:
+```c file:msvc.c
+// ... existing file_time ...
 
-```text
-[ RUN      ] Watch.EveryWatchedFileExists
-memorymigration/memory_test/builder_test.c:165: Failure
-  Expected : true
-    Actual : false
-   Message : memorymigration/memory/arena.hh: open_file: open("memorymigration/memory/arena.hh") failed: No such file or directory
+static bool is_source(const wchar_t *name)
+{
+    const wchar_t *dot = wcsrchr(name, L'.');
+    return dot != NULL && (wcscmp(dot, L".c") == 0 || wcscmp(dot, L".h") == 0 ||
+                           wcscmp(dot, L".mem") == 0 || wcscmp(dot, L".inc") == 0);
+}
+
+bool directory_time(PathView path, FileTimeStamp *out, Error *err)
+{
+    char joined[MAX_PATH];
+    wchar_t native[MAX_PATH];
+    PathView pattern;
+    if (!path_join(path, PATH_LIT("*"), CHAR_BUFFER(joined), &pattern, err) ||
+        !native_path(pattern, WIDE_BUFFER(native), err)) {
+        return false;
+    }
+
+    WIN32_FIND_DATAW entry;
+    HANDLE search = FindFirstFileW(native, &entry);
+    if (search == INVALID_HANDLE_VALUE) {
+        SET_ERROR(err, "directory_time: FindFirstFileW(\"%.*s\") failed, err=%lu", (int)path.length, path.data, GetLastError());
+        return false;
+    }
+    FileTimeStamp sum = 0;
+    do {
+        if (is_source(entry.cFileName)) {
+            sum += ((FileTimeStamp)entry.ftLastWriteTime.dwHighDateTime << 32) | entry.ftLastWriteTime.dwLowDateTime;
+        }
+    } while (FindNextFileW(search, &entry));
+    FindClose(search);
+    *out = sum;
+    return true;
+}
 ```
 
-The message starts with the path, thanks to §6.3. Restore the spelling. This test reads paths relative to the current directory, so run `out\memory_test.exe` from the repository root, as `build` does.
+Add `#include <wchar.h>` to `msvc.c` if it isn't there, and `#include <dirent.h>` to `posix.c`:
 
-## 7. Write the watch loop
+```c file:posix.c
+// ... existing file_time ...
 
-The loop goes in `build.c` and has no unit tests. Every decision in it already has one: `should_rebuild` decides when, `first_changed` decides what to report, `watch_snapshot` reads the disk. What's left is sleeping, printing, and calling the compiler. Testing that would mean faking time and processes to check a dozen lines of glue. The checkpoint in §8 exercises it for real, as the host's own watcher in `devenv.exe` will be checked in Lesson 18.
+static bool is_source(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+    return dot != NULL && (strcmp(dot, ".c") == 0 || strcmp(dot, ".h") == 0 ||
+                           strcmp(dot, ".mem") == 0 || strcmp(dot, ".inc") == 0);
+}
 
-Replace `build.c` entirely:
+bool directory_time(PathView path, FileTimeStamp *out, Error *err)
+{
+    char native[PATH_MAX];
+    if (!platform_path(path, CHAR_BUFFER(native), err)) {
+        return false;
+    }
+    DIR *search = opendir(native);
+    if (search == NULL) {
+        SET_ERROR(err, "directory_time: opendir(\"%.*s\") failed: %s", (int)path.length, path.data, strerror(errno));
+        return false;
+    }
+    FileTimeStamp sum = 0;
+    for (struct dirent *entry = readdir(search); entry != NULL; entry = readdir(search)) {
+        char joined[PATH_MAX];
+        PathView file;
+        FileTimeStamp time = 0;
+        PathView name = { .data = entry->d_name, .length = strlen(entry->d_name) };
+        Error ignored = {0};
+        /* A file deleted since readdir saw it just doesn't count. */
+        if (is_source(entry->d_name) &&
+            path_join(path, name, CHAR_BUFFER(joined), &file, &ignored) &&
+            file_time(file, &time, &ignored)) {
+            sum += time;
+        }
+    }
+    closedir(search);
+    *out = sum;
+    return true;
+}
+```
+
+> [!success] Green
+> `Watch.DirectoryTimeChangesWhenASourceIsSaved` passes.
+
+Two things changed on the way out of `devenv.c`. `.mem` and `.inc` files count as sources, for the schemas and templates of Lessons 13 and 14. And a directory that can't be read is now an error with a name in it, where Lesson 00 silently counted 0.
+
+Three more tests pin down the rest. They pass at once:
+
+```c file:memory_test/builder_test.c
+// ... existing Watch.DirectoryTimeChangesWhenASourceIsSaved ...
+
+UTEST(Watch, DirectoryTimeSeesANewSource)
+{
+    Error err = {0};
+    Error ignored = {0};
+    FileTimeStamp before = 0;
+    FileTimeStamp after = 0;
+    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/a.c"), &err), err.message);
+    /* Left by the previous run; a failure here only means there was none. */
+    delete_file(S("out/watch_test/new.c"), &ignored);
+    ASSERT_TRUE_MSG(directory_time(PATH_LIT("out/watch_test"), &before, &err), err.message);
+
+    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/new.c"), &err), err.message);
+    ASSERT_TRUE_MSG(directory_time(PATH_LIT("out/watch_test"), &after, &err), err.message);
+    EXPECT_NE(before, after);
+}
+
+UTEST(Watch, DirectoryTimeIgnoresOtherFiles)
+{
+    Error err = {0};
+    FileTimeStamp before = 0;
+    FileTimeStamp after = 0;
+    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/a.c"), &err), err.message);
+    ASSERT_TRUE_MSG(directory_time(PATH_LIT("out/watch_test"), &before, &err), err.message);
+
+    sleep_ms(50);
+    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/notes.txt"), &err), err.message);
+    ASSERT_TRUE_MSG(directory_time(PATH_LIT("out/watch_test"), &after, &err), err.message);
+    EXPECT_EQ(before, after);
+}
+
+UTEST(Watch, DirectoryTimeNamesTheMissingDirectory)
+{
+    Error err = {0};
+    FileTimeStamp time = 0;
+
+    EXPECT_FALSE(directory_time(PATH_LIT("out/never_created"), &time, &err));
+    EXPECT_TRUE(strstr(err.message, "out/never_created") != NULL);
+}
+```
+
+Mutation checks: make `is_source` return `true`, and `DirectoryTimeIgnoresOtherFiles` goes red. Return `true` when the search can't be opened, and `DirectoryTimeNamesTheMissingDirectory` goes red. Restore both.
+
+## 7. Split the jobs, then improve `devenv.c`
+
+`build.exe` compiles and runs the tests. For `devenv` those are two steps with two results, so give the builder a way to stop after the first:
+
+| Program | Command | What it does |
+| --- | --- | --- |
+| `build.exe` | `build` | Compiles the test program and runs it once. For when `devenv` isn't running, and for the bootstrap script. |
+| `build.exe` | `build tests` | Compiles the test program and stops. Exit status 0 means `out\memory_test.exe` is freshly linked. |
+| `out\devenv.exe` | (no arguments) | Watches. On a settled change it compiles the builder, runs `build tests`, and if that's green calls the test program. |
+
+`build.exe` stays a one-shot tool, and `host.exe` (Lesson 17) never watches a source file. Only `devenv` keeps running and watching.
+### 7.1 `build tests`: compile without running
+
+`devenv` starts the builder by name, so the name goes next to `TEST_EXE` in the header:
+
+```c file:memorymigration/memory/builder.h
+// ... existing includes ...
+
+#ifdef _WIN32
+#define TEST_EXE "out\\memory_test.exe"
+/* A path, not a bare name: CreateProcess searches for a bare name, and not always in this directory. */
+#define BUILDER_EXE ".\\build.exe"
+#else
+#define TEST_EXE "out/memory_test"
+/* ./ because run_process hands the line to sh, which searches PATH for a bare name. */
+#define BUILDER_EXE "./build"
+#endif
+
+// ... existing declarations ...
+```
+
+Why `.\build.exe` and not `build.exe`: when the program name has no directory part, [`CreateProcessA`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessa) searches for it, starting with "the directory from which the application loaded". For `out\devenv.exe` that's `out\`, where there is no `build.exe`. The current directory comes second, but only when [`NeedCurrentDirectoryForExePath`](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepatha) allows it, and that depends on whether the `NoDefaultCurrentDirectoryInExePath` environment variable exists. In verification, a shell with that variable set failed with `CreateProcessA("build.exe tests") failed, err=2`. A name that contains a backslash is never searched for: it's resolved against the current directory, which is the repository root.
+
+Now replace `build.c` entirely. `build_and_test` splits in two, and `main` learns one argument:
 
 ```c file:build.c
 /* First, before any system header: posix.c defines feature-test macros. */
@@ -863,10 +1014,8 @@ Replace `build.c` entirely:
 #include <stdio.h>
 #include <string.h>
 
-/* Fast enough to feel instant, slow enough that an idle watcher costs nothing. */
-#define POLL_MS 250
-
-int build_and_test(String compile_command)
+/* Compiles the test program and stops there. Returns 0 when it is freshly linked. */
+int compile_tests(String compile_command)
 {
     Error err = {0};
     int exit_code = 0;
@@ -879,7 +1028,18 @@ int build_and_test(String compile_command)
         printf("build: compiling the tests failed (exit code %d)\n", exit_code);
         return 1;
     }
+    return 0;
+}
 
+/* One shot, for when devenv isn't running: compile, then run. */
+int build_and_test(String compile_command)
+{
+    Error err = {0};
+    int exit_code = 0;
+
+    if (compile_tests(compile_command) != 0) {
+        return 1;
+    }
     if (!run_process(S(TEST_EXE), &exit_code, &err)) {
         printf("build: %s\n", err.message);
         return 1;
@@ -891,68 +1051,16 @@ int build_and_test(String compile_command)
     return 0;
 }
 
-void print_result(int result)
-{
-    if (result == 0) {
-        printf("==== PASS: watching %zu files, Ctrl+C to stop ====\n", watched_file_count);
-    } else {
-        printf("==== FAIL: watching %zu files, Ctrl+C to stop ====\n", watched_file_count);
-    }
-}
-
-int watch(Arena *arena, String compile_command)
-{
-    size_t count = watched_file_count;
-    size_t bytes = sizeof(FileTimeStamp) * count;
-    FileTimeStamp *built = arena_alloc(arena, bytes, sizeof(FileTimeStamp));
-    FileTimeStamp *previous = arena_alloc(arena, bytes, sizeof(FileTimeStamp));
-    FileTimeStamp *current = arena_alloc(arena, bytes, sizeof(FileTimeStamp));
-    if (built == NULL || previous == NULL || current == NULL) {
-        printf("watch: no room for %zu timestamps\n", count);
-        return 1;
-    }
-
-    Error err = {0};
-    /* Missing at startup means a typo in the list, not an editor mid-save: stop. */
-    if (!watch_snapshot(watched_files, count, built, &err)) {
-        printf("watch: %s\n", err.message);
-        return 1;
-    }
-    memcpy(previous, built, bytes);
-    print_result(build_and_test(compile_command));
-
-    bool waiting = false;
-    for (;;) {
-        /* When stdout is a pipe or file it is fully buffered; show this round's output now. */
-        fflush(stdout);
-        sleep_ms(POLL_MS);
-
-        if (!watch_snapshot(watched_files, count, current, &err)) {
-            /* Usually an editor between removing and renaming a file; say so once. */
-            if (!waiting) {
-                printf("watch: waiting for %s\n", err.message);
-                waiting = true;
-            }
-            continue;
-        }
-        waiting = false;
-
-        if (should_rebuild(built, previous, current, count)) {
-            size_t changed = first_changed(built, current, count);
-            printf("\n==== %s changed ====\n", watched_files[changed]);
-            /* Record what this build saw: a red build waits for the next save instead of looping. */
-            memcpy(built, current, bytes);
-            print_result(build_and_test(compile_command));
-        }
-        memcpy(previous, current, bytes);
-    }
-}
-
 int main(int argc, char **argv)
 {
+    if (!load_env()) {
+        printf("build: no compiler\n");
+        return 1;
+    }
+
     Error err = {0};
     PlatformPages pages = {0};
-    /* 64 KB: the command line plus three small timestamp arrays. */
+    /* 64 KB: room for the command line many times over. */
     size_t bytes = 64u << 10;
     if (!reserve_pages(bytes, &pages, &err) || !commit_pages(&pages, bytes, &err)) {
         printf("build: %s\n", err.message);
@@ -970,109 +1078,183 @@ int main(int argc, char **argv)
     if (argc == 1) {
         return build_and_test(compile_command);
     }
-    if (argc == 2 && strcmp(argv[1], "watch") == 0) {
-        return watch(&arena, compile_command);
+    if (argc == 2 && strcmp(argv[1], "tests") == 0) {
+        /* Compile only: devenv calls the test program itself. */
+        return compile_tests(compile_command);
     }
-    printf("usage: build [watch]\n");
+    printf("usage: build [tests]\n");
     return 2;
 }
 ```
 
-What to notice:
-
-- **Everything is allocated once, before the loop.** The command line and the three timestamp arrays live in the arena for the whole run, so the loop allocates nothing. At 18 watched files, that's 3 × 18 × 8 = 432 bytes of timestamps.
-- **`built` takes the snapshot that triggered the build, not a fresh one taken afterwards.** If you save again *while* the compiler runs, the next poll sees a timestamp newer than `built` and builds again. A snapshot taken after the build would hide that save. And because `built` now matches the disk, a red build doesn't retrigger itself: it waits for your next save. That's the loop at poll 4 in the §5 diagram.
-- **A failed snapshot isn't fatal inside the loop.** At startup it is: a missing file there is a typo in the list. Inside the loop, it's usually an editor that has removed the old file and not yet renamed the new one into place (Vim's [`'backupcopy'`](https://vimhelp.org/options.txt.html#%27backupcopy%27) set to `no` saves this way, and so do editors that offer "atomic" or "safe" saves). POSIX [`rename`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html) replaces a file in one step, but a delete-then-rename leaves a gap. The loop skips that poll and keeps `previous` as it was, so the next successful poll sees a change and waits one more poll for it to settle. The message prints once per streak, so a file you really deleted shows up as a message rather than a spinning loop.
-- **`fflush(stdout)` before each sleep.** In a console, `stdout` is flushed line by line. When you pipe it (to `tee`, or into an editor's task panel), it's fully buffered ([C99 §7.19.3 ¶7](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)), and the `==== FAIL` line would wait for the *next* build. Lesson 01's `run_process` already flushes before it starts a child, which keeps your lines and the compiler's in order.
-- **Ctrl+C needs no code.** The console sends it to every process attached to it ([Windows](https://learn.microsoft.com/en-us/windows/console/ctrl-c-and-ctrl-break-signals)) or to the terminal's foreground process group (POSIX). The default action ends the watcher and any compiler or test program it's running.
-- **`watch` never returns after the loop starts.** `for (;;)` has no `break`, so neither compiler warns about a missing `return`.
-
-## 8. Checkpoint: red within a second, green again
-
-`build.c` changed, so run the bootstrap script once more. Then start the watcher in its own terminal:
+**Checkpoint.** `build.c` changed, so run the bootstrap script. The tests run and pass as before. Then try the new argument:
 
 ```text
-build.exe watch          (Windows)
-./build watch            (macOS, Linux)
+build.exe tests          (Windows)
+./build tests            (macOS, Linux)
 ```
 
-It builds and tests once, then waits:
+Expect the compiler's output and nothing else: no `[==========]` lines, because no test ran. The exit status is 0 (`echo %ERRORLEVEL%` or `echo $?`). `build.exe nope` prints `usage: build [tests]` and exits with 2. Both were checked on Windows with MSVC.
 
-```text
-[==========] Running 46 test cases.
-...
-[  PASSED  ] 46 tests.
-==== PASS: watching 18 files, Ctrl+C to stop ====
+### 7.2 Improve `devenv.c`
+
+Every decision in the loop now has a tested function: `directory_time` reads the disk, `should_rebuild` decides when, and `first_changed` says what. `is_source`, `directory_stamp`, `sources_stamp`, and the last `#ifdef` around OS calls go away. `step` stays. This listing uses the paths from Lesson 01 §0. Here is the whole file:
+
+```c file:devenv.c
+/* First, before any system header: posix.c defines feature-test macros. */
+#ifdef _WIN32
+#include "msvc.c"
+#else
+#include "posix.c"
+#endif
+#include "memory/arena.c"
+#include "memory/builder.c"
+
+#include <stdio.h>
+#include <string.h>
+
+#define POLL_MS 250
+#ifdef _WIN32
+#define COMPILE_BUILDER "cl /nologo /std:c11 /W4 /Zi build.c /Fe:.\\build.exe /Fo:out\\ /Fd:out\\"
+#else
+#define COMPILE_BUILDER "cc -std=c99 -Wall -Wextra -g -o build build.c"
+#endif
+/* Every source directly inside these is watched. */
+static const char *const directories[] = { ".", "memory", "memory_test" };
+#define DIRECTORY_COUNT (sizeof(directories) / sizeof(directories[0]))
+
+static bool snapshot(FileTimeStamp *times, Error *err)
+{
+    for (size_t i = 0; i < DIRECTORY_COUNT; i += 1) {
+        PathView path = { .data = directories[i], .length = strlen(directories[i]) };
+        if (!directory_time(path, &times[i], err)) {
+            return false;
+        }
+    }
+    return true;
+}
+/* Runs one command and says whether it succeeded; the program prints its own reasons. */
+static bool step(String command)
+{
+    Error err = {0};
+    int exit_code = 0;
+    if (!run_process(command, &exit_code, &err)) {
+        printf("devenv: %s\n", err.message);
+        return false;
+    }
+    return exit_code == 0;
+}
+static void build_and_test(void)
+{
+    /* Each step runs only if the one before was green. */
+    if (step(S(COMPILE_BUILDER)) && step(S(BUILDER_EXE " tests")) && step(S(TEST_EXE))) {
+        printf("==== PASS ====\n");
+    } else {
+        printf("==== FAIL ====\n");
+    }
+}
+
+int main(void)
+{
+    FileTimeStamp built[DIRECTORY_COUNT] = {0};
+    FileTimeStamp previous[DIRECTORY_COUNT] = {0};
+    FileTimeStamp current[DIRECTORY_COUNT] = {0};
+    Error err = {0};
+
+    if (!load_env()) {
+        printf("devenv: no compiler\n");
+        return 1;
+    }
+    for (;;) {
+        if (!snapshot(current, &err)) {
+            printf("devenv: %s\n", err.message);
+            return 1;
+        }
+        if (should_rebuild(built, previous, current, DIRECTORY_COUNT)) {
+            size_t changed = first_changed(built, current, DIRECTORY_COUNT);
+            printf("\n==== %s changed ====\n", directories[changed]);
+            memcpy(built, current, sizeof(built));
+            build_and_test();
+        }
+        memcpy(previous, current, sizeof(previous));
+        fflush(stdout);
+        sleep_ms(POLL_MS);
+    }
+}
 ```
 
-Your test count depends on how many tests Lessons 01 to 03 left you; 18 files is the list above.
+- **One entry per directory instead of one sum.** That's what lets `first_changed` name the one that changed. `built` still starts at zeros, so the second poll still builds.
+- **Three steps, in order, joined by `&&`.** A compile error never runs yesterday's test program and reports its result as today's. `devenv` adds only the `changed` line before and the `PASS` or `FAIL` line after; each program prints its own reasons.
+- **No allocation.** The arrays are as long as the list, and the list is a constant.
+- **`fflush(stdout)` once per poll.** When you pipe `devenv`'s output, `stdout` is fully buffered ([C99 §7.19.3 ¶7](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)), and the last line would wait for the next build.
 
-Open `memorymigration/memory_test/bootstrap_test.c` in your editor, change `ASSERT_EQ(2, 1 + 1)` to `ASSERT_EQ(3, 1 + 1)`, and save.
+The loop has no unit test. What's left in it is glue: the checkpoint runs it for real.
+
+## 8. Checkpoint
+
+Stop `devenv`, run the bootstrap script, and start `out\devenv.exe` (POSIX: `out/devenv`) again. The first block says `==== . changed ====`, because every directory differs from zero and `.` is first in the list.
 
 > [!failure] Red
-> About a second after the save, without touching the terminal:
+> Change `ASSERT_EQ(2, 1 + 1)` to `ASSERT_EQ(3, 1 + 1)` in `bootstrap_test.c` and save:
 >
 > ```text
-> ==== memorymigration/memory_test/bootstrap_test.c changed ====
-> [==========] Running 46 test cases.
+> ==== memory_test changed ====
 > ...
-> memorymigration/memory_test/bootstrap_test.c:6: Failure
->   Expected : (3) == (1 + 1)
->     Actual : 3 vs 2
 > [  FAILED  ] Bootstrap.RunsATest
 > ...
-> ==== FAIL: watching 18 files, Ctrl+C to stop ====
+> ==== FAIL ====
 > ```
->
-> On Windows, `cl` first lists each source file it compiles, and the failure line is `memorymigration\memory_test\bootstrap_test.c:6: Failure (Expected == Actual)`. The watcher keeps running.
 
 > [!success] Green
-> Change it back to `ASSERT_EQ(2, 1 + 1)` and save. A second `changed` block ends in `==== PASS`.
+> Change it back and save: `==== memory_test changed ====`, then `==== PASS ====`.
 
-Where the second goes: up to 250 ms until the next poll sees the change, 250 ms more for the settle rule, then the compile. In verification on macOS, the red line appeared 0.9 s after the save and the green 1.1 s after the fix. A slower compile shows up directly in that number.
+Now delete the semicolon after that assertion and save. Predict what's missing before you look. The compiler's error appears, then `build: compiling the tests failed`, then `==== FAIL ====`. There are no `[==========]` lines: the build was red, so `devenv` never called the test program. Put it back.
 
-Stop the watcher with Ctrl+C.
+> [!note] What was run for this section
+> On Windows with MSVC (`/W4`, no warnings): the four `DirectoryTime` tests, a compile of this `devenv.c`, and its watch functions running inside the Lesson 18 version. The mutation checks and the POSIX `directory_time` were not run.
 
 **Common failures**
 
-- **`LNK1104: cannot open file 'out\memory_test.exe'` (Windows).** The test program is still running or open in a debugger such as RAD Debugger, and Windows won't let the linker replace a running executable. The watcher prints `build: compiling the tests failed (exit code 2)`, then `==== FAIL`, and keeps watching. Close the debugger, then save any watched file again: `built` already matches the failed attempt, so the watcher waits for a new change.
-- **Nothing happens after a save.** The file you edited isn't in `watched_files`, or you edited the lists and didn't restart: the running `build.exe` still has the old lists compiled in. Ctrl+C, run the bootstrap script, and start `watch` again.
-- **`watch: memorymigration/...: ... failed` right at startup, then exit.** A path in the list doesn't exist. `Watch.EveryWatchedFileExists` catches the same thing; run `build.exe` once to see which.
-- **Two builds for one save.** Your editor took longer than one poll interval between its write steps. Raise `POLL_MS` to 500 and rerun the bootstrap script.
-
+- **Visual Studio opens.** You typed `devenv` without the path. Type `out\devenv.exe`.
+- **`devenv: directory_time: ... failed, err=3`, then exit.** A directory in the list doesn't exist, or `devenv` wasn't started from the repository root.
+- **`LNK1104: cannot open file 'out\devenv.exe'` in the bootstrap script.** `devenv` is still running. Stop it with Ctrl+C.
+- **`LNK1104: cannot open file 'out\memory_test.exe'`.** The test program is open in a debugger, and Windows won't let the linker replace a running executable. Close it, then save again.
+- **Two builds for one save.** Your editor took longer than one poll between its write steps. Raise `POLL_MS` to 500.
 ## 9. Polling now, native notifications later
 
-Every 250 ms the watcher opens 18 files to read their timestamps. That's a negligible cost for a few dozen files, and it works the same everywhere `file_time` works. Each operating system also has a push API that reports changes without polling:
+Every 250 ms the watcher lists three directories. That's a negligible cost for a few dozen files, and it works the same on every platform that has `directory_time`. Each operating system also has a push API that reports changes without polling:
 
 - Windows: [`ReadDirectoryChangesW`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-readdirectorychangesw)
 - Linux: [`inotify`](https://man7.org/linux/man-pages/man7/inotify.7.html)
 - macOS: [File System Events](https://developer.apple.com/documentation/coreservices/file_system_events)
 
-Each of these has its own API shape, buffering, and overflow behavior, and each would need its own implementation behind `platform.h`. Polling needs nothing new and is what the host's reload loop starts with too. If the watched set grows into hundreds of files, or you want lower latency than one poll, put a `wait_for_change` function behind the platform boundary and keep `should_rebuild`: the settle rule still applies to the events those APIs deliver.
+Each of these has its own API shape, buffering, and overflow behavior, and each would need its own implementation behind `platform.h`. Polling needs nothing new, and the host starts with it too: in Lesson 18 it polls one small file to notice a new DLL. If the watched set grows into hundreds of files, or you want lower latency than one poll, put a `wait_for_change` function behind the platform boundary and keep `should_rebuild`: the settle rule still applies to the events those APIs deliver.
 
 Timestamp resolution matters less than it seems: NTFS stores [100 ns ticks](https://learn.microsoft.com/en-us/windows/win32/sysinfo/file-times), APFS and ext4 store nanoseconds. FAT's write time has 2-second resolution, so two saves within 2 seconds on a FAT USB stick can look like one. The repository shouldn't live there anyway.
 
 ## 10. Predict, then check
 
-With the watcher running, save `memorymigration/memory/arena.h` without changing it (in most editors, `:w` or Ctrl+S on an unmodified buffer still writes). Predict: does the watcher rebuild, and which file does it name?
+With `devenv` running, save `memorymigration/memory/arena.h` without changing it (in most editors, `:w` or Ctrl+S on an unmodified buffer still writes). Predict: does `devenv` rebuild, and what does it name?
 
-It rebuilds and names `memorymigration/memory/arena.h`: saving rewrites the file and updates its timestamp even when the bytes are the same. The watcher compares timestamps, not contents. Comparing contents would need a hash of every file each poll. Lesson 17's builder decides what to rebuild by comparing source timestamps with output timestamps instead.
+It rebuilds and names `memory`: saving rewrites the file and updates its timestamp even when the bytes are the same. The watcher compares timestamps, not contents. Comparing contents would need a hash of every file each poll. Lesson 17's builder decides what to rebuild by comparing source timestamps with output timestamps instead.
 
 ## What you proved
 
 - `build_command` joins words into one NUL-terminated, arena-backed command line, and fails without moving the cursor when the arena is too small.
-- `first_changed`, `should_rebuild`, and `watch_snapshot` are public, test-driven functions. The rebuild rule waits for two polls that agree, so a multi-step save builds once.
-- The file lists are data in `builder.c`, and a test checks that every listed file exists.
-- `build watch` turns a save into a red or green result in about a second, survives a locked executable on Windows and a file briefly missing during a save, and stops with Ctrl+C.
+- `first_changed`, `should_rebuild`, `watch_snapshot`, and `directory_time` are public, test-driven functions. The rebuild rule waits for two polls that agree, so a multi-step save builds once.
+- The compile command is data in `builder.c`.
+- The builder is a one-shot tool with two commands: `build` compiles and runs the tests, `build tests` only compiles.
+- `devenv` runs on tested functions, names the directory that changed, and never runs a stale test program.
 
-What you haven't proved: the loop itself has no unit test, only the §8 run. And `build.exe` doesn't notice changes to `build.c` or to its own lists; Lesson 17 makes it rebuild itself.
+What you haven't proved: the loop itself has no unit test, only the §8 run. A changed `devenv.c` still needs the bootstrap script, until Lesson 17's `build devenv`. And `devenv` only knows the test sources so far. Lesson 18 adds the engine sources as a second watch set.
 
-**Next:** [05 · Memory init](05-memory-init-tutorial.md). Start `build watch` before you begin; every red and green in the rest of the roadmap now appears as you save.
+**Next:** [05 · Memory init](05-memory-init-tutorial.md). Keep `devenv` running; every red and green in the rest of the roadmap appears as you save.
 
 ## Sources and further reading
 
 - sheredom, [`utest.h`](https://github.com/sheredom/utest.h): the end of `utest_main` returns the number of failed tests, which is why `build_and_test` maps any nonzero status to `1`.
-- Microsoft, [`CreateProcessA`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessa): see `lpCommandLine` for why the command line must be a NUL-terminated, writable buffer (Lesson 01's `run_process` makes the writable copy).
+- Microsoft, [`CreateProcessA`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessa): see `lpCommandLine` for why the command line must be a NUL-terminated, writable buffer (Lesson 01's `run_process` makes the writable copy), and for the search order used when the program name has no directory part.
+- Microsoft, [`NeedCurrentDirectoryForExePathA`](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepatha): `CreateProcess` calls it to decide whether the current directory is searched; a name containing a backslash always resolves against the current directory. This is why `BUILDER_EXE` is `.\build.exe`.
 - Microsoft, [Linker Tools Error LNK1104](https://learn.microsoft.com/en-us/cpp/error-messages/tool-errors/linker-tools-error-lnk1104): the "file in use" cause is the watcher pitfall above.
 - WG14, [C99 draft N1256](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf): §6.4.5 for string literal concatenation, §7.19.3 for when `stdout` is fully buffered.
 - Tsoding, [nob.h](https://github.com/tsoding/nob.h): its `nob_cmd_append` builds commands from words, the same idea as `build_command`.

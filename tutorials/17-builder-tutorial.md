@@ -7,34 +7,37 @@
 >
 > 🧬 **Run** `build engine`: generate C from `engine/engine.mem` in-process, compile it into a fresh `out/engine/engine_<N>.dll`, and only then point `out/engine/current.txt` at it.
 >
-> 🖥️ **Run** `build host`: compile `devenv.c`, which opens the current engine, ticks it three times, and prints its frame counter.
+> 🖥️ **Run** `build host`: compile `host.c`, the runtime program, which opens the current engine, ticks it three times, and prints its frame counter. It contains no build code.
+>
+> 🧰 **Run** `build devenv`: the builder compiles the watcher too, so the bootstrap script is only for a fresh clone.
 >
 > 🔴 **Test-drive** every decision on its own: `needs_rebuild`, `arena_printf`, `next_build_number`, `engine_build_command`, and `read_engine_path`.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md) (the builder, the platform layer, arenas, the shared test arena, `build_command`, `watch_snapshot`), [13](13-c-codegen-tutorial.md) through §6 (`generate_memory_file`, `read_schema`, `Text`, `write_text_file`), and [14](14-dll-migration-tutorial.md) through §5.3 (`engine_instance_open`, `ENGINE_EXPORT`, the `ENGINE_LIVE_LAYOUT` hook, and the `GENERATED`, `SLASH`, and `WITH_SNAPSHOT` macros in `builder.c`). Run every command from the repository root: on Windows in the **x64 Native Tools Command Prompt for VS**, on macOS or Linux in any terminal with `cc`.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md) (the builder, the platform layer, arenas, the shared test arena, `build_command`, `watch_snapshot`, `build tests`, and `devenv`), [13](13-c-codegen-tutorial.md) through §6 (`generate_memory_file`, `read_schema`, `Text`, `write_text_file`), and [14](14-dll-migration-tutorial.md) through §5.3 (`engine_instance_open`, `ENGINE_EXPORT`, the `ENGINE_LIVE_LAYOUT` hook, and the `GENERATED`, `SLASH`, and `WITH_SNAPSHOT` macros in `builder.c`). Run every command from the repository root: on Windows in the **x64 Native Tools Command Prompt for VS**, on macOS or Linux in any terminal with `cc`.
 
 ## Where this fits
 
-The builder already does three jobs: it compiles and runs the tests (Lesson 00), reruns them on save (Lesson 04), and generates and compiles the fixture DLLs (Lesson 14). It has one annoying gap, which Lesson 04 named: `build.exe` carries a compiled copy of `builder.c`, so whenever you change `build.c` or a list in `builder.c` you have to rerun the bootstrap script, and if you forget, the old lists quietly win.
+The builder already does two jobs: it compiles the tests, for you or for `devenv` (Lesson 00), and it generates and compiles the fixture DLLs (Lesson 14). It has one annoying gap, which Lesson 04 named: `build.exe` carries a compiled copy of `builder.c`, so whenever you change `build.c` or a list in `builder.c` you have to rerun the bootstrap script, and if you forget, the old lists quietly win.
 
-Lesson 18's reload loop needs more than tests. When you save an engine source, the host runs the builder, which must generate the engine's code from its `.mem` schema, compile a new engine DLL, and say where it put it. This lesson builds those pieces, in four parts:
+Lesson 18's reload loop needs more than tests, and it needs them from three programs with separate jobs. When you save an engine source, `devenv` runs the builder. The builder generates the engine's code from its `.mem` schema, compiles a new engine DLL, and publishes where it put it. A running host notices the published path and reloads. The host never runs the builder. This lesson builds the builder's part and the first, non-reloading host, in four parts:
 
 1. **Self-rebuild (§1–§4).** The builder compares its own file time with its sources and, when one is newer, rebuilds itself before doing anything else. This is the trick behind Tsoding's [nob.h](https://github.com/tsoding/nob.h) (`NOB_GO_REBUILD_URSELF`).
 2. **A real engine (§5).** `engine/engine.mem` and `engine/engine.c`: a tiny game state, generated declarations, and the exports Lesson 14's host already knows how to call.
 3. **`build engine` (§6).** Generate, compile to a name nothing else uses yet, then publish that name in `current.txt`.
-4. **`build host` and `build all` (§7–§8).** `devenv.c` becomes a small host that opens whatever `current.txt` names. Lesson 18 adds reloading to it.
+4. **`build host`, `build devenv`, and `build all` (§7–§8).** `host.c` is a small runtime program that opens whatever `current.txt` names. Lesson 18 adds reloading to it. The builder also learns to compile `devenv.c`, and `devenv` gets smaller: it no longer compiles the builder.
 
 Here is every file this lesson touches:
 
 | File | What changes | Compiled into |
 | --- | --- | --- |
-| `platform.h`, `msvc.c`, `posix.c` | `rename_file` (new) | the test program, `build.exe`, `devenv.exe` |
-| `memorymigration/memory/builder.h`, `builder.c` | `needs_rebuild`, `arena_printf`, `next_build_number`, `engine_build_command`; `builder_sources`, `self_compile_command`, `host_compile_command`; output path macros | the test program, `build.exe` |
-| `memorymigration/memory/engine_host.h`, `engine_host.c` | `read_engine_path` (new) | the test program, `devenv.exe` |
+| `platform.h`, `msvc.c`, `posix.c` | `rename_file` (new) | the test program, `build.exe`, `devenv.exe`, `host.exe` |
+| `memorymigration/memory/builder.h`, `builder.c` | `needs_rebuild`, `arena_printf`, `next_build_number`, `engine_build_command`; `builder_sources`, `self_compile_command`, `host_compile_command`, `devenv_compile_command`; output path macros | the test program, `build.exe`, `devenv.exe` |
+| `memorymigration/memory/engine_host.h`, `engine_host.c` | `read_engine_path` (new) | the test program, `host.exe` |
 | `memorymigration/memory_test/platform_test.c`, `builder_test.c`, `dll_test.c` | the tests | the test program |
-| `build.c` | `run_step`, `rebuild_self`, `build_engine`, `build_host`, new subcommands | `build.exe` |
+| `build.c` | `run_step`, `rebuild_self`, `build_engine`, `build_host`, `build_devenv`, new subcommands | `build.exe` |
 | `engine/engine.mem`, `engine/engine.c` (new directory) | the engine's schema and code | `out/engine/engine_<N>.dll` (POSIX `.so`) |
-| `devenv.c` (replaced), `devenvlib.c` (deleted) | the host | `out/devenv.exe` (POSIX `out/devenv`) |
+| `host.c` (written here), `devenvlib.c` (deleted) | the host | `out/host.exe` (POSIX `out/host`) |
+| `devenv.c` | loses `COMPILE_BUILDER`: the builder rebuilds itself now (§8) | `out/devenv.exe` (POSIX `out/devenv`) |
 
 ## 1. `rename_file`: move a file, even a running program
 
@@ -170,7 +173,7 @@ bool rename_file(String from, String to, Error *err)
 }
 ```
 
-Two buffers, because both paths go to the OS and each needs its own NUL ([Lesson 01 §3](01-platform-layer-tutorial.md#3.%20%60platform_path%60)). `rename` is in `<stdio.h>`, which `posix.c` already includes.
+Two buffers, because both paths go to the OS and each needs its own NUL ([Lesson 01 §3.1](01-platform-layer-tutorial.md#3.1%20Terminate%20a%20path%20without%20truncating%20it)). `rename` is in `<stdio.h>`, which `posix.c` already includes.
 
 > [!success] Green
 > `build.exe`: `Files.RenameFileMovesIt` passes on both platforms.
@@ -365,12 +368,13 @@ const size_t self_compile_command_count = sizeof(self_compile_command) / sizeof(
 
 `self_compile_command` is the line in `build.bat` and `build.sh`, one word per element, for Lesson 04's `build_command` to join. If your `build.c` includes another library file (your generator may need one), add it to `builder_sources` too: a file missing from the list is a file whose edits the builder won't notice.
 
-Declare both lists in `builder.h` after the fixture declarations, and the two names the self-rebuild uses next to `TEST_EXE`:
+Declare both lists in `builder.h` after the fixture declarations. The self-rebuild uses two names: `BUILDER_EXE`, which Lesson 04 defined for `devenv`, and one new one, `BUILDER_OLD`:
 
 ```c file:memorymigration/memory/builder.h
 #ifdef _WIN32
 #define TEST_EXE "out\\memory_test.exe"
-#define BUILDER_EXE "build.exe"
+/* A path, not a bare name: CreateProcess searches for a bare name, and not always in this directory. */
+#define BUILDER_EXE ".\\build.exe"
 #define BUILDER_OLD "out\\build.old.exe"
 #else
 #define TEST_EXE "out/memory_test"
@@ -386,9 +390,9 @@ extern const char *const self_compile_command[];
 extern const size_t self_compile_command_count;
 ```
 
-`BUILDER_EXE` is a fixed path, not `argv[0]`: on Windows you can start the builder as `build`, `build.exe`, or `.\build.exe`, and all three must find the same file. Every command runs from the repository root, so the relative path is the same each time.
+`BUILDER_EXE` is a fixed path, not `argv[0]`: on Windows you can start the builder as `build`, `build.exe`, or `.\build.exe`, and all three must find the same file. Every command runs from the repository root, so the relative path is the same each time. In `self_compile_command` it becomes `/Fe:.\build.exe`, which `cl` accepts like any other output path.
 
-A typo in the list would make every run fail at startup. Lesson 04's `Watch.EveryWatchedFileExists` caught that for the watch list; do the same here:
+A typo in the list would make every run fail at startup. Catch it in a test instead:
 
 ```c file:memorymigration/memory_test/builder_test.c
 // ... existing SelfRebuild.SameTimeIsNotNewer ...
@@ -416,10 +420,10 @@ Now wire it into `build.c`. Read the whole sequence first:
 
 ### 4.1 One helper for "run this, say what failed"
 
-`build.c` is about to run three more commands (the builder, the engine, the host). Add one helper above `main`, after `watch`:
+`build.c` is about to run four more commands (the builder, the engine, the host, `devenv`). Add one helper above `main`, after `build_and_test`:
 
 ```c file:build.c
-// ... existing watch ...
+// ... existing build_and_test ...
 
 /* Runs one command; on failure prints what failed and returns 1. */
 int run_step(String command, const char *what)
@@ -438,7 +442,7 @@ int run_step(String command, const char *what)
 }
 ```
 
-`build_and_test` and `build_fixtures` keep their own loops; this lesson doesn't touch them.
+`compile_tests`, `build_and_test`, and `build_fixtures` keep their own code; this lesson doesn't touch them.
 
 ### 4.2 `rebuild_self`
 
@@ -518,7 +522,7 @@ Step by step:
 2. **Rename, don't overwrite.** On Windows the linker can't write `build.exe` while this process runs from it, but `rename_file` can move it to `out\build.old.exe`. The process doesn't notice: Windows mapped the image when it started. On POSIX the same rename keeps the running program's file intact while the compiler writes a new one. One flow for both platforms means one flow to debug. `fflush(stdout)` before any child runs keeps this line above the compiler's output when stdout is a pipe (Lesson 04 §7).
 3. **Compile, or roll back.** The command is `build.bat`'s, joined by `build_command`. If it fails, which is what happens whenever you save `builder.c` with a typo, the old builder goes back to `build.exe` and the run exits 1 with the compiler's errors above it. You fix the typo and run `build.exe` again; it still sees a newer source and tries again. Without the rollback, a typo would leave no `build.exe` at all and you'd be back to the bootstrap script.
 4. **Refuse to loop.** A freshly linked builder should be newer than every source. If it isn't, a source has a timestamp in the future (a file copied from a machine whose clock runs ahead, say), and running the child would rebuild again, and again. Stopping with a message turns that into one clear error. It's the same check as step 1, on the new file's time.
-5. **Rerun, then leave.** The new `build.exe` runs with this process's arguments, so `build.exe engine` still means "build the engine". `exit_code` carries the child's status out through `main`, so callers such as Lesson 18's reload pipeline see the result of the work they asked for. The old process only waits.
+5. **Rerun, then leave.** The new `build.exe` runs with this process's arguments, so `build.exe engine` still means "build the engine". `exit_code` carries the child's status out through `main`, so a caller such as `devenv` sees the result of the work it asked for. The old process only waits.
 
 `build_command` joins arguments with spaces and doesn't quote them, which is fine for one-word subcommands like `engine`. An argument containing a space would arrive split in two; quote it when you need one.
 
@@ -580,10 +584,9 @@ From now on, **you never run `build.bat` or `build.sh` again**. Edit `build.c`, 
 
 **Common failures**
 
-- **`build: rename_file: MoveFileExA("build.exe", "out\build.old.exe") failed, err=5`.** Access denied: `out\build.old.exe` is itself running, usually a `build.exe watch` you started before the last rebuild. Stop it with Ctrl+C and rerun.
+- **`build: rename_file: MoveFileExA(".\build.exe", "out\build.old.exe") failed, err=5`.** Access denied: `out\build.old.exe` is itself still running. That's an earlier builder that rebuilt itself and is waiting for its child, for example one `devenv` started a moment ago. Wait for that build to finish and rerun.
 - **`build: rename_file: ... failed, err=183`, or `File exists` on POSIX.** Your `rename_file` doesn't replace the destination; §1.2's test should be red too. Fix it, then run the bootstrap script, because the builder you have uses the broken function to rebuild itself.
 - **`build: a source is newer than the builder I just compiled`.** Some listed file's time is ahead of your clock. Save that file again (or `touch` it) so it gets the current time.
-- **A running `build.exe watch` doesn't pick up your new lists.** It checked for a rebuild once, at startup. Ctrl+C and start it again: it rebuilds itself first.
 
 ## 5. The engine
 
@@ -690,7 +693,7 @@ Three pure pieces need tests: formatting text into the arena, reading N back out
 
 ### 6.1 `arena_printf`: formatted text, exactly as long as it needs
 
-The DLL path and the command both depend on N, so they can't be string literals like Lesson 14's fixture commands. `arena_printf` formats into the arena: it asks [`vsnprintf`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.19.6.12) for the length first by passing no buffer, then allocates exactly that plus the NUL, then formats. Lesson 13's `Text` does a similar job with a capacity you choose up front; this one sizes itself, and keeps `builder.c` free of the generator, which matters when Lesson 18's host links `builder.c` for its watch functions.
+The DLL path and the command both depend on N, so they can't be string literals like Lesson 14's fixture commands. `arena_printf` formats into the arena: it asks [`vsnprintf`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.19.6.12) for the length first by passing no buffer, then allocates exactly that plus the NUL, then formats. Lesson 13's `Text` does a similar job with a capacity you choose up front; this one sizes itself, and keeps `builder.c` free of the generator. That matters because `devenv.c` includes `builder.c` for its watch functions and has no use for a generator.
 
 Declare it at the end of `builder.h`:
 
@@ -811,12 +814,14 @@ Add the output names to `builder.h`, next to `BUILDER_OLD` in each branch, and t
 ```c file:memorymigration/memory/builder.h
 #ifdef _WIN32
 // ... existing TEST_EXE, BUILDER_EXE, BUILDER_OLD ...
-#define HOST_EXE "out\\devenv.exe"
+#define HOST_EXE "out\\host.exe"
+#define DEVENV_EXE "out\\devenv.exe"
 #define ENGINE_DIR "out\\engine\\"
 #define DLL_EXTENSION ".dll"
 #else
 // ... existing TEST_EXE, BUILDER_EXE, BUILDER_OLD ...
-#define HOST_EXE "out/devenv"
+#define HOST_EXE "out/host"
+#define DEVENV_EXE "out/devenv"
 #define ENGINE_DIR "out/engine/"
 #define DLL_EXTENSION ".so"
 #endif
@@ -1261,16 +1266,17 @@ Notes on the glue:
 
 - **Generation is in-process.** `generate_memory_file` is the function Lesson 13's acceptance tests call; `generate_memory_file` creates `out/generated/engine/` itself, as long as `out/generated/` exists. `Arena scratch = *arena;` is Lesson 14's trick: generation's working memory is reused by whatever comes next.
 - **Reading `current.txt` reuses Lesson 13's `read_schema`**, which reads any small file into the arena; the name is historical. The `open_file` probe distinguishes "no file" (start at 0) from "a file I couldn't read" (stop). 256 bytes is far more than the longest path the builder writes.
-- **Writing it reuses `write_text_file`**: `create_file` truncates, `write_file` writes, `close_file` closes. That leaves a tiny window in which `current.txt` exists but is empty or half-written. The platform layer has no write-to-temporary-then-rename helper, and it doesn't need one yet: the host reads `current.txt` only after `build engine` has exited 0 (Lesson 18 runs it and waits), so nothing reads during the window. If the builder dies in it, `next_build_number` refuses the truncated text and tells you to delete the file.
+- **Writing it reuses `write_text_file`**: `create_file` truncates, `write_file` writes, `close_file` closes. That leaves a tiny window in which `current.txt` exists but is empty or half-written, and a running host can read it in that window: the host polls the file on its own schedule and doesn't know when a build is running. Lesson 18 closes the window on the reading side. The host acts on a path only after two polls in a row read the same text, which is Lesson 04's settle rule applied to one file. If the builder dies in the window, `next_build_number` refuses the truncated text and tells you to delete the file.
+- **Why not write a temporary file and rename it over `current.txt`?** That's the usual way to publish a file in one step, and §1 gave you `rename_file`. It was tried while verifying this lesson, on Windows, with one process publishing 20,000 times and another reading as fast as it could. Readers never saw a partial path, but 6,577 of the 20,000 renames failed with `MoveFileExA(...) failed, err=5` (access denied while the reader had the file open), and 238 reads found no file at all. The plain rewrite never failed to publish; instead 6,964 of 29,156 reads came back empty. That test is far harsher than a host polling four times a second, but it shows which way each approach fails. A build that can't publish costs you a rebuild. A reader that sees an empty file only has to look again, and the settle rule already makes it do that.
 
-Then dispatch it in `main`, after `watch`:
+Then dispatch it in `main`, after the `tests` branch:
 
 ```c file:build.c
-    // ... existing argc == 1 and "watch" branches ...
+    // ... existing argc == 1 and "tests" branches ...
     if (argc == 2 && strcmp(argv[1], "engine") == 0) {
         return build_engine(&arena);
     }
-    printf("usage: build [watch | engine]\n");
+    printf("usage: build [tests | engine]\n");
     return 2;
 ```
 
@@ -1317,7 +1323,7 @@ vc140.pdb
 
 ### 7.1 `read_engine_path`: the host's side of `current.txt`
 
-The host needs the path as a NUL-terminated `char` array, because `engine_instance_open` passes it to `load_library`. Lesson 18's reload pipeline reads the same file after every build. So the reader goes in the host library, `engine_host.c`, not in `devenv.c`. Declare it at the end of `engine_host.h`:
+The host needs the path as a NUL-terminated `char` array, because `engine_instance_open` passes it to `load_library`. Lesson 18's host reads the same file several times a second to notice a new engine, and the tests call that code too. So the reader goes in the host library, `engine_host.c`, not in `host.c`. Declare it at the end of `engine_host.h`:
 
 ```c file:memorymigration/memory/engine_host.h
 // ... existing engine_instance_close declaration ...
@@ -1429,18 +1435,21 @@ A read that fills the buffer may have more behind it, and leaves no room for the
 
 A missing file needs no test of its own: `open_file` already fails with a message naming the path (Lesson 01 §4.4), and this function passes it on.
 
-### 7.2 `devenv.c`
+### 7.2 `host.c`
 
-Your repository root still has the old `devenv.c` (with `system("cl build.c")`, `cl devenvlib.c /LD`, and a hand-written `LoadLibrary` of `devenvlib`) and `devenvlib.c`. Both are replaced by what you've built since: the builder compiles, the platform layer loads, the engine lives in `engine/`. Delete `devenvlib.c` and any `devenvlib.dll`, `.lib`, `.exp`, or `.obj` it left in the root:
+The host is the program you'll eventually ship next to the engine DLL. It owns the pages, loads the engine, and calls it every frame. It has no compiler in it and never starts `build.exe`: by the time the host runs, the DLL is already on disk. That's the same position the test program has been in since Lesson 14, which is why the tests could stand in for the host until now.
+
+The prototype's `devenvlib.c` is still in the repository root. It was the DLL the old `devenv.c` loaded by hand, and the engine in `engine/` replaces it. Delete it, and any `devenvlib.dll`, `.lib`, `.exp`, or `.obj` it left in the root:
 
 ```bat
 git rm devenvlib.c
 ```
 
-Then replace `devenv.c` entirely:
+Then write the host. If the root already has an empty `host.c`, this is what goes in it:
 
-```c file:devenv.c
+```c file:host.c
 #include "memorymigration/memory/engine_host.h"
+/* Only for ENGINE_CURRENT. The host links no builder code. */
 #include "memorymigration/memory/builder.h"
 
 #include <stdio.h>
@@ -1452,7 +1461,7 @@ int main(void)
     Error err = {0};
     char dll_path[256];
     if (!read_engine_path(S(ENGINE_CURRENT), dll_path, sizeof(dll_path), &err)) {
-        printf("devenv: %s (run build engine first)\n", err.message);
+        printf("host: %s (run build engine first)\n", err.message);
         return 1;
     }
 
@@ -1460,7 +1469,7 @@ int main(void)
     /* 64 KB for the engine's layout snapshot. The engine's state gets its own reservation. */
     size_t bytes = 64u << 10;
     if (!reserve_pages(bytes, &pages, &err) || !commit_pages(&pages, bytes, &err)) {
-        printf("devenv: %s\n", err.message);
+        printf("host: %s\n", err.message);
         return 1;
     }
     Arena arena;
@@ -1468,24 +1477,24 @@ int main(void)
 
     EngineInstance engine = {0};
     if (!engine_instance_open(dll_path, &arena, &engine, &err)) {
-        printf("devenv: %s: %s\n", dll_path, err.message);
+        printf("host: %s: %s\n", dll_path, err.message);
         return 1;
     }
     UpdateFn update = (UpdateFn)library_symbol(&engine.module.library, "engine_update");
     if (update == NULL) {
-        printf("devenv: %s has no engine_update\n", dll_path);
+        printf("host: %s has no engine_update\n", dll_path);
         engine_instance_close(&engine, &err);
         return 1;
     }
 
-    printf("devenv: running %s\n", dll_path);
+    printf("host: running %s\n", dll_path);
     for (int tick = 0; tick < 3; tick += 1) {
         uint32_t frame = update(engine.block.base);
-        printf("devenv: frame %u\n", (unsigned)frame);
+        printf("host: frame %u\n", (unsigned)frame);
     }
 
     if (!engine_instance_close(&engine, &err)) {
-        printf("devenv: %s\n", err.message);
+        printf("host: %s\n", err.message);
         return 1;
     }
     release_pages(&pages);
@@ -1495,23 +1504,22 @@ int main(void)
 
 What it does, in the order Lesson 18 will keep:
 
-- **Find the engine** through `current.txt`, with `ENGINE_CURRENT` from `builder.h`, so the host and the builder can't disagree about where it is. `devenv.c` includes `builder.h` only for that macro; it doesn't link `builder.c` yet.
+- **Find the engine** through `current.txt`, with `ENGINE_CURRENT` from `builder.h`, so the host and the builder can't disagree about where it is. `host.c` includes `builder.h` only for that macro. It never links `builder.c`: nothing in the host can build.
 - **Open it** with Lesson 14's `engine_instance_open`: load, check the ABI version, reserve `ENGINE_RESERVE_BYTES` (32 GB of address space), commit `engine_state_size()`, call `engine_init`, and capture the live layout into `arena`. The 64 KB here is only for that layout snapshot.
 - **Tick** through `engine_update`, cast from the generic `LibrarySymbol` to its real type (Lesson 14 §4.2). The host prints the number the engine returns; it never reads `frame` itself.
 - **Close** the instance, which unloads the DLL and releases its pages, then release the host's own pages.
 
-It ticks three times and exits. Lesson 18 turns the loop into "tick, sleep, check for changes, reload".
-
+It ticks three times and exits. Lesson 18 turns the loop into "tick, sleep, look for a newly published engine, reload".
 ### 7.3 `host_compile_command` and `build host`
 
-The host is C99 like the tests: it never includes a generated layout. Its sources are `devenv.c`, the host library from Lesson 14, and the platform layer. Add the list to `builder.c` after the `ENGINE_COMPILE` macros:
+The host is C99 like the tests: it never includes a generated layout. Its sources are `host.c`, the host library from Lesson 14, and the platform layer. `builder.c` isn't among them. Add the list to `builder.c` after the `ENGINE_COMPILE` macros:
 
 ```c file:memorymigration/memory/builder.c
 // ... existing ENGINE_COMPILE ...
 
 /* The host is plain C99 like the tests: it never includes a generated layout. */
 #define HOST_SOURCES                \
-    "devenv.c",                     \
+    "host.c",                       \
     LIBRARY "engine_host.c",        \
     LIBRARY "layout_snapshot.c",    \
     LIBRARY "arena.c",              \
@@ -1565,7 +1573,7 @@ int build_host(Arena *arena)
     if (argc == 2 && strcmp(argv[1], "host") == 0) {
         return build_host(&arena);
     }
-    printf("usage: build [watch | engine | host]\n");
+    printf("usage: build [tests | engine | host]\n");
     return 2;
 ```
 
@@ -1574,45 +1582,110 @@ int build_host(Arena *arena)
 > > build.exe host
 > build: rebuilding myself
 > ...
-> build: host out\devenv.exe
-> > out\devenv.exe
-> devenv: running out\engine\engine_1.dll
-> devenv: frame 1
-> devenv: frame 2
-> devenv: frame 3
+> build: host out\host.exe
+> > out\host.exe
+> host: running out\engine\engine_1.dll
+> host: frame 1
+> host: frame 2
+> host: frame 3
 > ```
 >
-> POSIX: `./build host`, then `out/devenv`, with `out/engine/engine_1.so`. Both exit 0. Your engine number is whatever `current.txt` says.
+> POSIX: `./build host`, then `out/host`, with `out/engine/engine_1.so`. Both exit 0. Your engine number is whatever `current.txt` says.
 
-- **`devenv: open_file: ... current.txt ... (run build engine first)`**: no engine has been built since `out/` was cleaned. Run `build.exe engine`.
-- **`devenv: out\engine\engine_1.dll: missing or incompatible engine ABI`**: the engine and host were compiled against different `engine_api.h` versions. Run `build.exe engine` and `build.exe host` again.
-- **`devenv: ...: this fixture only describes a fixed layout`**: `#define ENGINE_LIVE_LAYOUT` is missing from the top of `engine.c`, or comes after the include.
-- **Undefined `migrate_block` or another library function when linking `devenv`**: your `engine_host.c` calls something outside `HOST_SOURCES`. Add that library file to the list.
+- **`host: open_file: ... current.txt ... (run build engine first)`**: no engine has been built since `out/` was cleaned. Run `build.exe engine`.
+- **`host: out\engine\engine_1.dll: missing or incompatible engine ABI`**: the engine and host were compiled against different `engine_api.h` versions. Run `build.exe engine` and `build.exe host` again.
+- **`host: ...: this fixture only describes a fixed layout`**: `#define ENGINE_LIVE_LAYOUT` is missing from the top of `engine.c`, or comes after the include.
+- **Undefined `migrate_block` or another library function when linking the host**: your `engine_host.c` calls something outside `HOST_SOURCES`. Add that library file to the list.
 
-## 8. `build all`, and what `watch` keeps watching
+## 8. `build devenv`, `build all`, and what `devenv` keeps watching
 
-`all` builds everything, in an order where each step can rely on the one before: tests first (they check the generator and the host library), then the engine, then the host. Replace the `usage` lines at the end of `main`:
+Since §4 the builder rebuilds itself, so the bootstrap script's first compiler line has no everyday use left. Its second line, the one that compiles `devenv.c`, still does, until the builder can run it too. Add the command to `builder.c` after `host_compile_command_count`:
+
+```c file:memorymigration/memory/builder.c
+// ... existing host_compile_command and host_compile_command_count ...
+
+/* The bootstrap script's second command, word for word. */
+const char *const devenv_compile_command[] = {
+#ifdef _WIN32
+    "cl", "/nologo", "/std:c11", "/W4", "/Zi", "devenv.c", "/Fe:" DEVENV_EXE, "/Fo:out\\", "/Fd:out\\",
+#else
+    "cc", "-std=c99", "-Wall", "-Wextra", "-g", "-o", DEVENV_EXE, "devenv.c",
+#endif
+};
+const size_t devenv_compile_command_count = sizeof(devenv_compile_command) / sizeof(devenv_compile_command[0]);
+```
+
+Declare it in `builder.h` next to `host_compile_command`:
+
+```c file:memorymigration/memory/builder.h
+// ... existing host_compile_command declarations ...
+extern const char *const devenv_compile_command[];
+extern const size_t devenv_compile_command_count;
+```
+
+In `build.c`, add `build_devenv` after `build_host`. It's the same three steps:
+
+```c file:build.c
+// ... existing build_host ...
+
+int build_devenv(Arena *arena)
+{
+    String command = {0};
+    if (!build_command(arena, devenv_compile_command, devenv_compile_command_count, &command)) {
+        printf("build: the arena is too small for the devenv command\n");
+        return 1;
+    }
+    if (run_step(command, "compiling devenv") != 0) {
+        return 1;
+    }
+    printf("build: devenv %s\n", DEVENV_EXE);
+    return 0;
+}
+```
+
+`all` builds everything, in an order where each step can rely on the one before: tests first (they check the generator and the host library), then the engine, then the host, then `devenv`. Replace the `usage` lines at the end of `main`:
 
 ```c file:build.c
     // ... existing "host" branch ...
+    if (argc == 2 && strcmp(argv[1], "devenv") == 0) {
+        return build_devenv(&arena);
+    }
     if (argc == 2 && strcmp(argv[1], "all") == 0) {
-        if (build_and_test(&arena, compile_command) != 0 || build_engine(&arena) != 0) {
+        if (build_and_test(&arena, compile_command) != 0 || build_engine(&arena) != 0 || build_host(&arena) != 0) {
             return 1;
         }
-        return build_host(&arena);
+        /* Last: on Windows this step fails while devenv is running. */
+        return build_devenv(&arena);
     }
-    printf("usage: build [watch | engine | host | all]\n");
+    printf("usage: build [tests | engine | host | devenv | all]\n");
     return 2;
 }
 ```
 
-The default stays the same: `build.exe` with no argument runs the tests, nothing else.
+The default stays the same: `build.exe` with no argument compiles and runs the tests, nothing else.
 
-**`build watch` still only reruns tests.** Don't add `engine/engine.c`, `engine/engine.mem`, or `devenv.c` to `watched_files`. A save to `engine.c` would rerun the test program, which doesn't contain the engine, and wouldn't build a new engine DLL. Rebuilding the engine on save is the host's job: in Lesson 18, `devenv` polls `engine/` with Lesson 04's `watch_snapshot` and `should_rebuild` and runs `build.exe engine` itself, because only the host knows when it's safe to load the result. `builder_sources` is a third list, for the builder's own freshness; it's checked once at startup, not polled.
+**Stop a tool before you rebuild it.** On Windows the linker can't replace `out\devenv.exe` or `out\host.exe` while that program runs (LNK1104, as in Lesson 04). The builder gets around this for itself with the rename in §4; the other two tools don't need that, because you rebuild them rarely. Ctrl+C, `build.exe devenv`, start it again.
+
+**Improve `devenv.c`.** Until now it compiled `build.c` before every build, so a new list took effect. The builder does that itself now, and only when one of its sources changed. Delete both `COMPILE_BUILDER` macros, and the first step:
+
+```c file:devenv.c
+static void build_and_test(void)
+{
+    /* Each step runs only if the one before was green. */
+    if (step(S(BUILDER_EXE " tests")) && step(S(TEST_EXE))) {
+        printf("==== PASS ====\n");
+    } else {
+        printf("==== FAIL ====\n");
+    }
+}
+```
+
+Every save is faster by one compile.
+
+**`devenv` still only reruns tests.** Don't add `engine` to `directories`. A save to `engine.c` would rerun the test program, which doesn't contain the engine, and wouldn't build a new engine DLL. Lesson 18 gives `devenv` a second watch set for `engine/`, which runs `build.exe engine` instead. That's all `devenv` does for the engine: the build publishes a path, and noticing it is the host's job. The host, for its part, never watches a source file. `builder_sources` is for the builder's own freshness; it's checked once at startup, not polled.
 
 > [!success] Checkpoint
-> `build.exe all` prints the test results, `build: engine out\engine\engine_2.dll` (one more than before), and `build: host out\devenv.exe`, and exits 0. `build.exe bogus` prints the usage line and exits 2.
-
+> Stop `devenv` if it's running. `build.exe all` prints the test results, `build: engine out\engine\engine_2.dll` (one more than before), `build: host out\host.exe`, and `build: devenv out\devenv.exe`, and exits 0. `build.exe bogus` prints the usage line and exits 2. Start `out\devenv.exe` again and save a test file: red or green appears as in Lesson 04, now from a `devenv` the builder compiled.
 ## 9. Why the engine compiles as C11 and everything else as C99
 
 Every compile line in this repository says C99, except two: Lesson 14's fixture objects and DLLs, and now the engine. Both include a generated `memory_layout.inc`. Its `FIELD` and `REGION` macros measure alignment with `_Alignof`, which is C11 (Lesson 13 §5). C99 can measure alignment only with a probe struct (`offsetof(struct { char c; T t; }, t)`), and a macro can't declare a struct inside an initializer, which is where `FIELD` expands. Under `-std=c99 -pedantic`, clang says so for every row:
@@ -1629,24 +1702,25 @@ Mixing the two is safe because the language mode changes what the compiler *acce
 
 1. Save `memorymigration/memory/arena.h` without changing it and run `build.exe engine`. Does the builder rebuild itself, and does the engine get a new number? (Yes and yes: `arena.h` is in `builder_sources`, and a save is a new timestamp, as in Lesson 04 §10. The child then builds the next engine.)
 2. With `current.txt` naming `engine_2`, delete `engine_1.dll`, then run `build.exe engine`. Which number does it pick? (`engine_3`: only `current.txt` counts, not the files in the directory.)
-3. Swap the order in `build_engine` so `current.txt` is written *before* the compile, then break `engine.c` and run it. What does `out\devenv.exe` print? (`devenv: out\engine\engine_N.dll: load_library: ...` for a file that was never made: the host trusted a name the builder hadn't earned yet. Put the order back.)
+3. Swap the order in `build_engine` so `current.txt` is written *before* the compile, then break `engine.c` and run it. What does `out\host.exe` print? (`host: out\engine\engine_N.dll: load_library: ...` for a file that was never made: the host trusted a name the builder hadn't earned yet. Put the order back.)
 
 ## What you proved
 
 - `rename_file` moves and replaces files on both platforms, and the builder uses it to replace itself while it runs: saving any builder source makes the next `build.exe` print `build: rebuilding myself`, rebuild, and rerun with the same arguments. A broken builder source rolls back to the working builder, and a future timestamp stops instead of looping.
 - `needs_rebuild`, `arena_printf`, `next_build_number`, `engine_build_command`, and `read_engine_path` are public and test-driven on their own.
 - `build engine` generates `out/generated/engine/` from `engine/engine.mem` in-process, compiles `engine_<N>.dll` with its own PDB, and only then writes `current.txt`; two builds give `engine_0` and `engine_1`, and a failed build leaves `current.txt` alone.
-- `build host` produces `devenv.exe`, which opens the engine `current.txt` names and ticks it.
+- `build host` produces `host.exe`, which opens the engine `current.txt` names and ticks it. It links no builder code.
+- `build devenv` compiles the watcher, so the bootstrap script is only needed on a fresh clone.
 
-What you haven't proved: the dance in `rebuild_self` and the glue in `build_engine` have no unit tests, only the checkpoints above; nothing reloads yet; and no running host has watched its engine's file get replaced. Those are next.
+What you haven't proved: the dance in `rebuild_self` and the glue in `build_engine` have no unit tests, only the checkpoints above; nothing reloads yet; no running host has noticed a newly published engine; and `devenv` doesn't build the engine on save. Those are next.
 
-**For Lesson 18.** The reload pipeline uses these pieces as they are:
+**For Lesson 18.** The three programs meet through these pieces, as they are:
 
-- Run `build.exe engine` (POSIX `./build engine`, the `BUILDER_EXE` macro) through `run_process`; exit status 0 means a new DLL exists and `current.txt` names it, 1 means it doesn't and `current.txt` is unchanged. The builder may print `build: rebuilding myself` first; that's still one call.
-- `read_engine_path(S(ENGINE_CURRENT), buffer, capacity, &err)` from `engine_host.h` gives the new path for `engine_instance_open` or a reload.
+- `devenv` runs `build.exe engine` (POSIX `./build engine`, the `BUILDER_EXE` macro) through `run_process`. Exit status 0 means a new DLL exists and `current.txt` names it; 1 means it doesn't and `current.txt` is unchanged. The builder may print `build: rebuilding myself` first; that's still one call.
+- The host learns about a new engine from `current.txt` and nothing else: `read_engine_path(S(ENGINE_CURRENT), buffer, capacity, &err)` from `engine_host.h`. It may read while the builder is rewriting the file (§6.4), so it won't act on the first sighting of a new path.
 - The engine exports `engine_update` as `uint32_t ENGINE_CALL engine_update(void *state)`, returning the new frame count.
 
-**Next:** [18 · Reload pipeline](18-reload-pipeline-tutorial.md): the host runs this builder, loads V2 beside V1, migrates `frame` and `hp`, and swaps, or rolls back with V1 untouched.
+**Next:** [18 · Reload pipeline](18-reload-pipeline-tutorial.md): the host notices the published path, loads V2 beside V1, migrates `frame` and `hp`, and swaps, or rolls back with V1 untouched. `devenv` triggers the build that publishes it.
 
 ## Sources and further reading
 

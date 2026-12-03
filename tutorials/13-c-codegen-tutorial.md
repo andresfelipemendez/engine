@@ -244,7 +244,7 @@ If you're replaying the whole red–green sequence, back up your current parser 
 
 `test_arena.h` gives every test its memory through `test_arena_reset()` ([Lesson 03](03-lifetimes-tutorial.md)). `<string.h>` is for `strlen` and `strstr` in tests.
 
-Register both `.c` files in `memorymigration/memory/builder.c`. Append them to `TEST_SOURCES` after the lexer lines, keeping the platform file last, and add the header to `TEST_HEADERS` so `build watch` reruns when it changes ([Lesson 04](04-test-watch-tutorial.md)):
+Register both `.c` files in `memorymigration/memory/builder.c`. Append them to `TEST_SOURCES` after the lexer lines, keeping the platform file last:
 
 ```c file:memorymigration/memory/builder.c
 #define TEST_SOURCES                \
@@ -252,16 +252,9 @@ Register both `.c` files in `memorymigration/memory/builder.c`. Append them to `
     TESTS "generate_memory_test.c", \
     LIBRARY "generate_memory.c",    \
     PLATFORM_SOURCE
-
-// ... existing test_compile_command ...
-
-#define TEST_HEADERS                \
-    // ... existing entries through LIBRARY "lexer.h" ...
-    LIBRARY "generate_memory.h",    \
-    // ... existing "platform.h", "error.h", "engine_string.h" ...
 ```
 
-The `// ...` lines stand for your existing entries; don't paste them inside the macro. `build.exe` embeds these lists, so rerun the bootstrap script once: `build.bat` (Windows) or `./build.sh` (POSIX). Everything that passed before still passes, and the new file adds no tests yet.
+The `// ...` lines stand for your existing entries; don't paste them inside the macro. A running `devenv` picks the list up on save; otherwise rerun the bootstrap script once: `build.bat` (Windows) or `./build.sh` (POSIX). Everything that passed before still passes, and the new file adds no tests yet.
 
 - `undefined symbol: parse_schema` or `unresolved external symbol` later in this section: a declaration has no stub in `generate_memory.c` yet. Every step below adds the stub with the declaration.
 - `generate_memory_test.c: No such file` from the compiler: the `TESTS` entry and the file name disagree. The builder only compiles what the list names.
@@ -2939,7 +2932,7 @@ The generator only copies the suffix text, so §6 works before `layout_snapshot.
 
 End each template with a newline. **Do not copy either sample table** into the templates: `emit_layout_tables` writes those. The ABI header is shared unchanged: editing a `.mem` field must not change the host-side types.
 
-If you want `build watch` to rerun the tests when you edit a template or a fixture, add their paths to `TEST_HEADERS` too. They're read at run time, not compiled, but a change to them changes what the §6 tests see. Add them only once the files exist: watch stops at startup if a listed file is missing.
+If you want `devenv` to rerun the tests when you edit a template or a schema, add their directories (`"memory/templates"` and `"memory_test/schemas"`) to `directories` in `devenv.c` and rebuild it. The files are read at run time, not compiled, but a change to them changes what the §6 tests see. Add a directory only once it exists: `devenv` stops if it can't read one.
 
 ## 6. Wire the steps together
 
@@ -3796,7 +3789,7 @@ out/schema_types_smoke
 
 Expect no warnings and then `37 30 17`. If the compiler can't find the header, check that the test wrote `out/generated/schema_types/schema_types_check.h` and that you're in the repository root. If it cannot name `Stats`, inspect the order of the typedefs in that header. If `scores[2]` isn't a valid access, inspect the generated member declaration: it should read `int32_t scores[3];`.
 
-**Why a command and not a test.** A test could run the same compiler line through `run_process` and check the exit code. Then every `build` and every `build watch` save would start a second compiler and depend on `cl` or `cc` being on `PATH` inside the test program. Compiling generated code is the builder's job: Lesson 17 makes `build engine` generate the headers and compile them, every time. Until then, this check runs when you ask for it.
+**Why a command and not a test.** A test could run the same compiler line through `run_process` and check the exit code. Then every `build` and every save under `devenv` would start a second compiler and depend on `cl` or `cc` being on `PATH` inside the test program. The test program never runs a compiler, the same rule the host follows. Compiling generated code is the builder's job: Lesson 17 makes `build engine` generate the headers and compile them, every time. Until then, this check runs when you ask for it.
 
 ## 7. What the generator proved
 

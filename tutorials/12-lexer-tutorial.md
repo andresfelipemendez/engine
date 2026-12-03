@@ -7,7 +7,7 @@
 >
 > 🛡️ **Guarantee** progress: end of input is reported, never read past, and an invalid byte can't stall the scanner.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `build.exe` (or `./build`) compiles and runs the C99 utest program, and `memorymigration/memory/builder.c` holds the `TEST_SOURCES` and `TEST_HEADERS` lists. If you haven't seen why migration needs two descriptions, revisit [the copy-plan exercise](07-copy-plan-tutorial.md) first. Run every command from the repository root: in the **x64 Native Tools Command Prompt for VS** on Windows, or any terminal with `cc` on macOS or Linux. Start `build watch` in a second terminal if you like; every red and green below then appears as you save.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `build.exe` (or `./build`) compiles and runs the C99 utest program, and `memorymigration/memory/builder.c` holds the `TEST_SOURCES` list. If you haven't seen why migration needs two descriptions, revisit [the copy-plan exercise](07-copy-plan-tutorial.md) first. Run every command from the repository root: in the **x64 Native Tools Command Prompt for VS** on Windows, or any terminal with `cc` on macOS or Linux. Start `devenv` (`out\devenv.exe` or `out/devenv`) in a second terminal if you like; every red and green below then appears as you save.
 
 This lesson needs neither the shared test arena nor the DLL loader. The lexer allocates nothing, and every fixture is a string literal, so no test calls `test_arena_reset()`.
 
@@ -21,7 +21,7 @@ This lesson needs neither the shared test arena nor the DLL loader. The lexer al
 > 5. **Add the three tests you don't have:** `Peek.ReturnsMinusOneForALookPastTheEnd` (§3), `TokenSpan.IsEmptyWhenTheCursorHasNotMoved` (§4), and `Lexer.KeepsReturningEofAtTheEnd` (§4). Your finished code passes them on the first run, so do each one's mutation check to see it fail.
 > 6. **`Peek.LooksAheadWithoutMoving`:** write `EXPECT_EQ(0u, lex.pos)`, not `0`. Google Test warned about comparing a signed `0` with the `size_t` field. utest doesn't: it silences `-Wsign-compare` under clang, and MSVC `/W4` prints nothing for this line either (both checked). Write `0u` now because no compiler will remind you.
 > 7. **Keep `Lexer.ScansAStructHeaderAndBraces`.** It belongs to Lesson 13 and passes with your `struct` and brace support. The `SchemaParser` tests in `test.cpp` stay uncompiled until Lesson 13 ports them. The typos `ScansADecimalNumer` and `SkipsAlineComment` are harmless; fix them if you like.
-> 8. **Add the files to the build** as in §1 (`lexer_test.c` and `lexer.c` to `TEST_SOURCES`, `lexer.h` to `TEST_HEADERS`), then run `build.bat` or `./build.sh` once.
+> 8. **Add the files to the build** as in §1 (`lexer_test.c` and `lexer.c` to `TEST_SOURCES`), then run `build.bat` or `./build.sh` once.
 >
 > Verify with the per-suite loop in [the §9 checkpoint](#Run%20the%20whole%20lexer%20from%20the%20command%20line). Expect `Lexer` 16 (this lesson's 15 plus the struct test), `Peek` 5, `TokenSpan` 2, `IsNameStart` 2, `IsDigit` 2, `NameKind` 4, `IsSpace` 2, `SkipTrivia` 7: 40 in all.
 
@@ -126,7 +126,7 @@ Create the test file. `LEXER_OVER` builds a lexer over a string literal, and `si
 #define LEXER_OVER(text) { .source = (text), .length = sizeof(text) - 1, .pos = 0 }
 ```
 
-Now add both `.c` files and the header to the lists in `builder.c`, which you moved there in [Lesson 04](04-test-watch-tutorial.md). Put the sources before `PLATFORM_SOURCE`, which stays last:
+Now add both `.c` files to the list in `builder.c`, which you moved there in [Lesson 04](04-test-watch-tutorial.md). Put them before `PLATFORM_SOURCE`, which stays last:
 
 ```c file:memorymigration/memory/builder.c
 #define TEST_SOURCES                \
@@ -135,23 +135,12 @@ Now add both `.c` files and the header to the lists in `builder.c`, which you mo
     TESTS "lexer_test.c",           \
     LIBRARY "lexer.c",              \
     PLATFORM_SOURCE
-
-// ... existing test_compile_command ...
-
-#define TEST_HEADERS                \
-    TESTS "utest.h",                \
-    /* ... existing entries ... */ \
-    LIBRARY "builder.h",            \
-    LIBRARY "lexer.h",              \
-    "platform.h",                   \
-    "error.h",                      \
-    "engine_string.h"
 ```
 
-The `/* ... existing ... */` lines stand for your own entries; keep those. `build.exe` carries its own compiled copy of these lists, so after changing them run the bootstrap script once: `build.bat` on Windows, `./build.sh` on POSIX. If `build watch` is running, stop it with Ctrl+C first and start it again afterwards.
+The `/* ... existing ... */` lines stand for your own entries; keep those. If `devenv` is running, it picks the new list up when you save. Otherwise run the bootstrap script once: `build.bat` on Windows, `./build.sh` on POSIX.
 
 > [!success] Checkpoint
-> The build compiles `lexer.c` and `lexer_test.c` and prints the same `[  PASSED  ] N tests.` as before: no lexer tests exist yet. `Watch.EveryWatchedFileExists` now also checks `lexer.h`.
+> The build compiles `lexer.c` and `lexer_test.c` and prints the same `[  PASSED  ] N tests.` as before: no lexer tests exist yet.
 
 **Common failure:** `cannot open source file` (MSVC `C1083`) or `no such file or directory` names one of the new paths. Check the spelling in the list against the file on disk, then rerun the bootstrap script.
 

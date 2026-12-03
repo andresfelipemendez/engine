@@ -5,7 +5,7 @@
 >
 > ➡️ **Copy** only `hp` and reject a copy that crosses a block boundary.
 
-**Prerequisites.** Finish [05 · Test `memory_init`](05-memory-init-tutorial.md): `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filter=MemoryInit.*'`) passes 3 tests. Run every command from the repository root. No DLLs, generated headers, or new source files are needed: this lesson adds to `memory.h`, `memory.c`, and `memory_test.c`, which the builder already compiles. Keep `build watch` running if you like; it reruns the tests on every save.
+**Prerequisites.** Finish [05 · Test `memory_init`](05-memory-init-tutorial.md): `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filter=MemoryInit.*'`) passes 3 tests. Run every command from the repository root. No DLLs, generated headers, or new source files are needed: this lesson adds to `memory.h`, `memory.c`, and `memory_test.c`, which the builder already compiles. Keep `devenv` running if you like; it rebuilds and reruns the tests on every save.
 
 **Where this fits in migration.** Initialization gives the destination its own defaults; migration should preserve those defaults unless a source field replaces them. Start with one observable result: move **37 HP** to the destination while leaving its **12 ammo** and the source untouched. This lesson supplies the executor for one known `CopyOp`. Lesson 07 will decide which operation to give it.
 

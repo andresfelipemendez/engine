@@ -17,13 +17,13 @@
 
 ## Where this fits
 
-The engine's goal is a host that keeps engine state in memory it owns while engine code is rebuilt and reloaded. Three things in that sentence belong to the operating system: the memory ("owns"), the files the build reads and writes, and the compiler the host runs. Today they're scattered: `build.c` calls `system()`, `msvc.c` passes unterminated strings to `CreateFileA`, `close_file` does nothing, and there is no POSIX implementation at all.
+The engine's goal is a host that keeps engine state in memory it owns while engine code is rebuilt and reloaded. Three things in that sentence belong to the operating system: the memory ("owns"), the files the build reads and writes, and the compiler the build runs. Today they're scattered: `build.c` calls `system()`, `msvc.c` passes unterminated strings to `CreateFileA`, `close_file` does nothing, and there is no POSIX implementation at all.
 
 This lesson gives the engine one OS boundary and tests every function behind it:
 
 - **Pages** come first because they're why the layer exists. [Lesson 02](02-arena-tutorial.md)'s arena hands out slices of a block; [Lesson 03](03-lifetimes-tutorial.md) gets that block from `reserve_pages` and `commit_pages`; [Lesson 17](17-builder-tutorial.md)'s host reserves 32 GB once per engine instance and commits what the loaded engine asks for.
 - **Files** feed Lesson 04's test watcher (`file_time`), Lesson 13's schema reader and code emitter (`open_file`, `read_file`, `create_file`, `write_file`), and the reload pipeline.
-- **Processes** let the builder run the compiler and the test program without a shell, and later let the host run the builder.
+- **Processes** let the builder run the compiler and the test program without a shell, and let `devenv` run the builder (§7). The host never starts a process: it only loads what the build left on disk.
 
 `platform.h` is the contract. `msvc.c` implements it for Windows and `posix.c` for macOS and Linux. Engine code and tests include only `platform.h`, so they never see `<windows.h>`, `HANDLE`, or `fork`.
 
@@ -86,7 +86,7 @@ Open `engine_string.h` and rename its include guard so it can't collide with a s
 #endif
 ```
 
-`platform.h` includes it; you update that include in the next step. `devenv.c` includes `platform.h`, so it picks up the new header name without a separate include change. Don't use `String_to_buf` for a filesystem path: it truncates instead of failing.
+`platform.h` includes it; you update that include in the next step. Lesson 00's `devenv.c` doesn't include it, so it keeps running your tests while you change it. Don't use `String_to_buf` for a filesystem path: it truncates instead of failing.
 
 ### 1.2 Give every memory range a type
 
@@ -229,7 +229,7 @@ Three decisions to notice:
 // ... existing Error struct and SET_ERROR ...
 ```
 
-`load_env` and `load_library` stay Windows-only for now: nothing calls them on POSIX, so `posix.c` doesn't define them and nothing fails to link. [Lesson 14](14-dll-migration-tutorial.md) adds the POSIX `load_library`.
+`load_env` and `load_library` stay Windows-only for now: nothing calls them on POSIX, so `posix.c` doesn't define them and nothing fails to link. §7 gives `load_env` both versions. [Lesson 14](14-dll-migration-tutorial.md) adds the POSIX `load_library`.
 
 ### 1.3 Stub every function you'll call in the first build
 
@@ -2082,7 +2082,7 @@ Copy the identical function into `posix.c`. When reading the time fails, the fil
 
 ## 5. Processes: `run_process`
 
-`run_process` starts a program, waits for it, and reports its exit code. The builder uses it to run the compiler and the tests, and the reload pipeline uses it to run the builder.
+`run_process` starts a program, waits for it, and reports its exit code. The builder uses it to run the compiler and the tests, and `devenv` uses it to run the builder.
 
 The two platforms differ in one way you must know before writing the tests. On POSIX, `run_process` hands the line to `/bin/sh -c`, so it's parsed by the shell: `exit 3` and `a && b` work. On Windows, `CreateProcessA` starts the program named by the first word with no shell, so `exit` (a `cmd` built-in) is run as `cmd /c exit 3`. Commands in this repository are plain "program plus arguments" lines that mean the same thing on both.
 
@@ -2350,9 +2350,90 @@ Prove each failure path still reaches the exit status:
 - `build: run_process: CreateProcessA("cl ...") failed, err=2`: `cl` isn't on `PATH`. You're not in the Native Tools prompt.
 - On Linux, `'MAP_ANON' undeclared` or `'PATH_MAX' undeclared` in `posix.c` when compiling `build.c`: something includes a system header before `posix.c`. Keep the platform `#include` at the very top.
 
-## 7. What about `devenv.c`?
+## 7. Improve `devenv.c`
 
-`devenv.c` includes `platform.h` and `msvc.c`. Keep the rest of the prototype as-is, but change its `create_directory(S("build"), …)` and `open_file(S("devenvlib.dll"), …)` calls to use `PATH_LIT` so they still compile. Leave `load_library("devenvlib", …)` alone: a name the loader searches for is not an explicit DLL path. Lesson 17 rewrites the host on top of `run_process`, `file_time`, and the page functions you just tested.
+Since Lesson 00, `devenv` has been independent of this layer, so it kept running your tests while `msvc.c` was half written. The layer is tested now, so `devenv` can use it. Stop `devenv` (Ctrl+C) and change four things.
+
+**1. Move `load_env` behind the boundary.** In `platform.h`, replace `void load_env(void);` with:
+
+```c file:platform.h
+/* Makes the compiler available to this process and everything it starts. */
+bool load_env(void);
+```
+
+In `msvc.c`, delete the old `load_env` with its hardcoded paths. Cut everything Lesson 00 §8 added to `devenv.c`, from `ENV_FILE` through `load_env`, paste it there, and remove `static` from `load_env`. `fopen` and `getenv` make MSVC suggest its own variants (C4996), so make this the first line of `msvc.c`, before any include:
+
+```c file:msvc.c
+#define _CRT_SECURE_NO_WARNINGS
+```
+
+```c file:posix.c
+bool load_env(void)
+{
+    /* cc is on PATH in any terminal. */
+    return true;
+}
+```
+
+**2. Include the platform layer.** In `devenv.c`, replace the feature-macro block and every `#include` above `POLL_MS` with the lines below. Keep `is_source`, both `directory_stamp` functions, and the `dirent.h` and `sys/stat.h` includes. Delete both `sleep_ms` functions and the POSIX `load_env`.
+
+```c file:devenv.c
+/* First, before any system header: posix.c defines feature-test macros. */
+#ifdef _WIN32
+#include "msvc.c"
+#else
+#include "posix.c"
+#endif
+
+#include <stdio.h>
+#include <string.h>
+```
+
+**3. Use `run_process`.** Add `step` above `build_and_test`, and replace the two `system` calls:
+
+```c file:devenv.c
+/* Runs one command and says whether it succeeded; the program prints its own reasons. */
+static bool step(String command)
+{
+    Error err = {0};
+    int exit_code = 0;
+    if (!run_process(command, &exit_code, &err)) {
+        printf("devenv: %s\n", err.message);
+        return false;
+    }
+    return exit_code == 0;
+}
+
+static void build_and_test(void)
+{
+    printf("\n==== build ====\n");
+    if (step(S(COMPILE_BUILDER)) && step(S(RUN_BUILDER))) {
+        printf("==== PASS ====\n");
+    } else {
+        printf("==== FAIL ====\n");
+    }
+    fflush(stdout);
+}
+```
+
+**4. Give `build.c` the same start**, so `build.exe` works from any terminal too:
+
+```c file:build.c
+int main(void)
+{
+    if (!load_env()) {
+        printf("build: no compiler\n");
+        return 1;
+    }
+    // ... existing err, exit_code, and the two run_process calls ...
+```
+
+**Checkpoint.** Run the bootstrap script and start `out\devenv.exe`. A red and a green look exactly as they did in Lesson 00. The gain is in failures: rename `build.c` for a moment and save any source, and the compiler's own error appears; a program that can't start at all now prints `devenv: run_process: ...` with the reason.
+
+`devenv` and the host stay separate programs: loading a DLL is the host's job. Lesson 17 writes `host.c` on top of the page functions you just tested, and it never calls `run_process`.
+
+> [!note] What was run for this step
+> This `devenv.c` was assembled from these edits, compiled with MSVC (`/W4`, no warnings), and run on Windows on top of a scratch platform layer: the first build passed. `posix.c`'s half wasn't run.
 
 When a later lesson shows an older file signature, use this lesson's contract, not a second compatibility API:
 

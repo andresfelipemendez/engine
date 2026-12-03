@@ -1,7 +1,7 @@
-# 18 · Reload pipeline: rebuild, snapshot, load side by side, plan, migrate in place
+# 18 · Reload pipeline: notice, snapshot, load side by side, plan, migrate in place
 
 > [!info] What you'll accomplish
-> 🔨 **Rebuild** the engine through an injected build step: the tests hand in a fake that returns a prebuilt fixture, and `devenv` hands in the real `build engine`.
+> 👀 **Notice** a newly published engine DLL: `reload_poll` reads `current.txt` and reloads once per published path. The tests publish a fixture's path and call the same function `host.exe` calls, so the tests replicate the host.
 >
 > 📸 **Snapshot** V1's layout and state bytes into a reload arena that is reset at the start of every reload.
 >
@@ -11,23 +11,24 @@
 >
 > ↩️ **Roll back** any failure: V2 unloads, the snapshot bytes go back into the block, and V1 keeps running.
 >
-> 🔁 **Run** the loop: `devenv` watches `engine/`, reloads on every save, and keeps the engine's frame count alive across a schema change.
+> 🔁 **Run** the loop as two programs: `devenv` builds the engine on every save, and a running `host` reloads what was published, keeping the engine's frame count alive across a schema change. The host never runs a compiler.
 
-**Prerequisites.** Finish [03 · Lifetimes](03-lifetimes-tutorial.md), [04 · Test watch](04-test-watch-tutorial.md), [07 · Copy plan](07-copy-plan-tutorial.md), [09 · Live layout](09-live-layout-tutorial.md), [13 · Codegen](13-c-codegen-tutorial.md), [14 · DLL migration](14-dll-migration-tutorial.md), and [17 · Builder](17-builder-tutorial.md). `build.exe` (Windows) or `./build` (POSIX) passes every test, including Lesson 14's `EngineInstance.*` and `DllMigration.*` and Lesson 17's `EnginePath.*`. `build engine` compiles `engine/engine.c` (`struct Game { u32 frame i32 hp }`) to `out/engine/engine_<N>.dll` and writes its path to `out/engine/current.txt`, and `build host` makes an `out/devenv` that ticks it three times. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on macOS or Linux in any terminal with `cc`. The lessons assume a 64-bit build.
+**Prerequisites.** Finish [03 · Lifetimes](03-lifetimes-tutorial.md), [04 · Test watch](04-test-watch-tutorial.md), [07 · Copy plan](07-copy-plan-tutorial.md), [09 · Live layout](09-live-layout-tutorial.md), [13 · Codegen](13-c-codegen-tutorial.md), [14 · DLL migration](14-dll-migration-tutorial.md), and [17 · Builder](17-builder-tutorial.md). `build.exe` (Windows) or `./build` (POSIX) passes every test, including Lesson 14's `EngineInstance.*` and `DllMigration.*` and Lesson 17's `EnginePath.*`. `build engine` compiles `engine/engine.c` (`struct Game { u32 frame i32 hp }`) to `out/engine/engine_<N>.dll` and writes its path to `out/engine/current.txt`, and `build host` makes an `out/host` that ticks it three times. `out/devenv` watches the test sources, and `build devenv` compiles it. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on macOS or Linux in any terminal with `cc`. The lessons assume a 64-bit build.
 
 ## Where this fits
 
 Lesson 14 migrated `hp` between two **separate** blocks: each `engine_instance_open` reserved its own 32 GB, and `migrate_block` copied from one block into the other. [Lesson 17 §6](17-builder-tutorial.md#6.%20%60build%20engine%60) made `build engine` compile a uniquely named engine DLL, exit `0`, and only then write its path to `out/engine/current.txt` (the `ENGINE_CURRENT` macro); a failed build exits `1` and leaves `current.txt` alone. This lesson joins them into the reload a running host performs, **in one block that never moves**:
 
-![One reload: build, snapshot V1, open V2 beside V1, place V2 in V1's block, plan and copy from the snapshot, swap. Failures in the first three steps leave the block untouched; failures in the last three copy the snapshot back. Either way V2 unloads and V1 stays current.](diagrams/18-reload-pipeline.svg)
+![One reload: notice the published path, snapshot V1, open V2 beside V1, place V2 in V1's block, plan and copy from the snapshot, swap. Failures in the first three steps leave the block untouched; failures in the last three copy the snapshot back. Either way V2 unloads and V1 stays current.](diagrams/18-reload-pipeline.svg)
 
 **Predict:** step 4 lets V2's `engine_init` overwrite V1's block *before* the plan exists. Why is that safe? (Step 2 already copied every byte V1 owns into the reload arena. Every later failure copies them back, and step 5 copies from that copy.)
 
 What's real and what's faked:
 
-- **Change detection is not tested here.** `devenv` owns it, with Lesson 04's `watch_snapshot` and `should_rebuild`, which are already tested. The pipeline starts at "a change was reported".
-- **The build is injected.** `reload_engine` takes a `BuildFn`. The tests pass a fake that writes a prebuilt fixture's path, so the default suite never runs a compiler. §10 writes the real one, and one integration test you run on purpose uses it.
-- **One shot before a loop.** Following the project rule in `AGENTS.md`, the whole pipeline is proven by tests that call it once (§3, §9). Only then does §11 put it in `devenv`'s loop.
+- **The tests play the host.** `host.exe` is a loop that calls `reload_poll` every few frames. The tests call `reload_poll` with the same arguments, on a pointer file they write themselves. Whatever these tests assert is what the host does, because it's the same code.
+- **Nothing in this pipeline compiles.** The host never runs a compiler or `build.exe`, so the tests don't either. A new engine reaches the host as a path in a file. In a test, "publishing" is writing a prebuilt fixture's path into that file, which is the last thing `build engine` does.
+- **Source changes are someone else's job.** `devenv` notices a saved engine source and runs `build engine`, with Lesson 04's `directory_time` and `should_rebuild`, which are already tested. §11 wires that. The pipeline starts later, at "a path was published".
+- **One shot before a loop.** Following the project rule in `AGENTS.md`, the whole pipeline is proven by tests that call it once (§3, §9, §10). Only then does §12 put it in the host's loop.
 
 **How every checkpoint works.** Every function with logic in it is public and gets its own tests: write a test, add a stub so it compiles, watch an assertion fail, pass it with the simplest code, then write the next test that breaks the shortcut. When a test passes on its first run, you break the code on purpose to prove the test can fail. Work goes **outside in**: §3 writes the whole-pipeline test first and parks it; §4 to §8 build each step; §9 comes back to it. Red outputs below show clang's form; MSVC's C compiler prints only `Failure (Expected == Actual)` with the file and line ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)), and the `*_MSG` assertions print their message on both.
 
@@ -35,11 +36,12 @@ Every file the lesson touches:
 
 | File | What it holds | Compiled into |
 | --- | --- | --- |
-| `memorymigration/memory/reload.h/.c` (new) | the pipeline steps, `reload_engine`, `build_engine` | the test program; `out/devenv` |
+| `memorymigration/memory/reload.h/.c` (new) | the pipeline steps, `engine_instance_reload`, `reload_poll` | the test program; `out/host` |
 | `memorymigration/memory_test/reload_test.c` (new) | the tests | the test program |
 | `memorymigration/memory_test/dll_test.h` (new), `dll_test.c` | Lesson 14's probe helpers, shared with `reload_test.c` | the test program |
-| `memorymigration/memory/builder.c` | two new test sources and two new headers (§2.4); three more host sources (§11) | `build.exe` |
-| `devenv.c` (repository root) | Lesson 17's host, its loop rewritten in §11 | `out/devenv` (Windows `out\devenv.exe`), by `build host` |
+| `memorymigration/memory/builder.c` | two new test sources (§2.4); two more host sources (§12) | `build.exe`, `out/devenv` |
+| `devenv.c` (repository root) | a second watch set, for `engine/` (§11) | `out/devenv` (Windows `out\devenv.exe`), by `build devenv` |
+| `host.c` (repository root) | Lesson 17's host, its loop rewritten in §12 | `out/host` (Windows `out\host.exe`), by `build host` |
 
 Nothing in the fixture DLLs changes. Every test uses Lesson 14's fixtures exactly as `build` already compiles them.
 
@@ -49,7 +51,7 @@ Nothing in the fixture DLLs changes. Every test uses Lesson 14's fixtures exactl
 
 | Lifetime | Dies when | What lives there | Where |
 | --- | --- | --- | --- |
-| Process | `devenv` exits | the 32 GB engine reservation and the block in it | `EngineInstance.pages` (Lesson 14) |
+| Process | `host` exits | the 32 GB engine reservation and the block in it | `EngineInstance.pages` (Lesson 14) |
 | Module | the next successful swap | the current module's layout, `current.layout` | a **layout arena**, reset when V2 becomes current |
 | Reload | the next reload starts | V1's layout copy, V1's state bytes copy, V2's layout | a **reload arena**, reset at the start of every reload |
 
@@ -139,8 +141,19 @@ Create `memorymigration/memory/reload.h`. Every function the lesson builds is de
 
 #include "engine_host.h"
 
-/* Writes the path of a freshly built engine DLL into dll_path. Tests pass a fake that never compiles. */
-typedef bool (*BuildFn)(void *context, char *dll_path, size_t capacity, Error *err);
+/* What one poll of the pointer file did. */
+typedef enum {
+    RELOAD_NOTHING_NEW, /* nothing to do: no new path, or one that is still being written */
+    RELOAD_SWAPPED,     /* a new DLL was published, migrated into, and is now current */
+    RELOAD_REFUSED,     /* a new DLL was published and refused; V1 is current; err says why */
+    RELOAD_UNREADABLE   /* the pointer file could not be read; V1 is current; err says why */
+} ReloadResult;
+
+/* What the host remembers between polls of the pointer file. */
+typedef struct {
+    char seen[256];     /* the last published path this host acted on: loaded or refused */
+    char previous[256]; /* what the previous poll read, to tell a finished publish from one in progress */
+} ReloadWatch;
 
 typedef struct {
     EngineLayout layout;   /* V1's layout, packed into the reload arena */
@@ -162,28 +175,31 @@ bool reload_swap(EngineInstance *current, EngineInstance *next, Arena *layout_ar
 /* Snapshot, open, place, migrate, swap. On failure V1 is current with its own bytes. */
 bool engine_instance_reload(EngineInstance *current, const char *path, Arena *layout_arena,
                             Arena *reload_arena, Error *err);
-/* Builds, then reloads whatever the build produced. */
-bool reload_engine(EngineInstance *current, BuildFn build, void *build_context,
-                   Arena *layout_arena, Arena *reload_arena, Error *err);
 
-/* The real BuildFn: context is the command line, BUILDER_EXE " engine". */
-bool build_engine(void *context, char *dll_path, size_t capacity, Error *err);
+/* Starts the watch at the path the host just opened, so only a different path is news. */
+void reload_watch_init(ReloadWatch *watch, const char *loaded_path);
+/* Reads the DLL path published in current_path. Reloads when it names a DLL this host has not
+   acted on yet and two polls in a row read the same text. */
+ReloadResult reload_poll(EngineInstance *current, ReloadWatch *watch, String current_path,
+                         Arena *layout_arena, Arena *reload_arena, Error *err);
 
 #endif
 ```
 
 Some choices worth a sentence each:
 
-- **`BuildFn` takes a `void *context`.** The fake needs a fixture path, the real one a command line; one pointer carries either without the pipeline knowing which. The path comes back in a caller's buffer, not an allocation, the same contract as Lesson 17's `read_engine_path`.
-- **`reload.h` doesn't include `builder.h`.** Only `reload.c` needs `ENGINE_CURRENT`, so the pipeline's header stays free of the builder's path macros. Callers that pass `BUILDER_EXE " engine"` include `builder.h` themselves.
+- **There is no build step in this header.** The first version of this pipeline took a "build" function pointer and ran it before reloading. That put a compiler inside the host. Now the only thing that crosses from the build side to the runtime side is a path in a file, and `reload_poll` is the function that reads it.
+- **`reload_poll` returns an enum, not a `bool`.** A poll has four outcomes and the host treats each differently: most polls find nothing new and print nothing; a swap and a refusal each print one line; an unreadable pointer file prints once and waits.
+- **`ReloadWatch` is the host's memory between polls.** `seen` is why a path is acted on once, even when the reload was refused. `previous` is why a path is acted on only after two polls agree. §9.1 and §10 test both.
+- **The pointer file is a parameter.** `reload.h` doesn't include `builder.h`, and `reload.c` never names `out/engine/current.txt`. The host passes `S(ENGINE_CURRENT)`; the tests pass a file of their own, so a test can never disturb a host you left running.
 - **V2 is an `EngineInstance` too.** `reload_open` fills `next.module`; `reload_place` fills `next.block` and `next.layout`. Its `pages` stay zero: V2 borrows V1's reservation and never owns it, so nothing about V2 can ever release it.
 - **`reload_place` takes `PlatformPages *`, not an instance.** It commits through that pointer, so `current.pages.committed` grows in place. A copy of the struct would commit the OS pages and leave V1's bookkeeping behind.
 
-Create `memorymigration/memory/reload.c` with `#include "reload.h"`, `#include "builder.h"` (for `ENGINE_CURRENT` in §10), and `#include <string.h>`, and a stub for each of the seven functions that casts every parameter to `void` and returns `false`, as earlier lessons did. For example:
+Create `memorymigration/memory/reload.c` with `#include "reload.h"`, `#include <stdio.h>` (for `snprintf`), and `#include <string.h>`, and a stub for each of the seven functions that casts every parameter to `void`, as earlier lessons did. The five `bool` functions return `false`, `reload_watch_init` returns nothing, and `reload_poll` returns `RELOAD_NOTHING_NEW`. For example:
 
 ```c file:memorymigration/memory/reload.c
 #include "reload.h"
-#include "builder.h"
+#include <stdio.h>
 #include <string.h>
 
 bool reload_snapshot(const EngineInstance *current, Arena *reload_arena, ReloadSnapshot *out, Error *err)
@@ -205,25 +221,22 @@ Create `memorymigration/memory_test/reload_test.c` with three helpers:
 ```c file:memorymigration/memory_test/reload_test.c
 #include "utest.h"
 #include "reload.h"
-#include "builder.h"
 #include "dll_test.h"
 #include "test_arena.h"
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 
-/* Plays build.exe engine: reports a prebuilt fixture instead of compiling. context is its path; NULL fails. */
-static bool FakeBuild(void *context, char *dll_path, size_t capacity, Error *err)
+/* Where these tests publish, in place of out/engine/current.txt. */
+#define TEST_CURRENT "out/reload_test/current.txt"
+
+/* Plays build engine's last step: writes a DLL path where the host will look for it. */
+static bool Publish(const char *dll_path, Error *err)
 {
-    const char *fixture = context;
-    if (fixture == NULL) {
-        /* A real failed build leaves dll_path unspecified; empty keeps a mutation check safe. */
-        dll_path[0] = '\0';
-        SET_ERROR(err, "%s", "fake build failed");
-        return false;
-    }
-    snprintf(dll_path, capacity, "%s", fixture);
-    return true;
+    PlatformFile file = {0};
+    return create_directory(S("out/reload_test"), err)
+        && create_file(S(TEST_CURRENT), &file, err)
+        && write_file(&file, dll_path, strlen(dll_path), err)
+        && close_file(&file, err);
 }
 
 /* One arena per lifetime: the current module's layout, and one reload's scratch. */
@@ -240,15 +253,15 @@ static void Poison(Arena *arena)
 }
 ```
 
-- `FakeBuild` is the `BuildFn` every test passes. It never runs a compiler, so a test reloads in about a millisecond instead of seconds.
+- `Publish` does what `build engine` does after a successful compile: `create_file`, `write_file`, `close_file` on the pointer file (Lesson 17 §6.4). It never runs a compiler, so a test reloads in about a millisecond instead of seconds. The path it writes is a fixture `build` already compiled.
+- `TEST_CURRENT` is under `out/reload_test/`, not `out/engine/`. The real `current.txt` belongs to `build engine` and to any host that's running.
 - `SplitArenas` gives each test the two arenas from §1, carved from the shared test arena with Lesson 03's `arena_split`. 64 KB each is far more than these fixtures use. The 16-byte alignment is more than `snapshot_layout`'s `REGION_ALIGN` check needs (Lesson 14 §3.4).
 - `Poison` is [Lesson 03 §4](03-lifetimes-tutorial.md#4.%20The%20shared%20test%20arena)'s `0xCD` trick, applied to one arena: anything that still points into it afterwards reads `0xCD` bytes. Tests use it to prove a copy doesn't depend on the arena it came from.
 
-`builder.h` and `<stdlib.h>` are for §10's integration test: `BUILDER_EXE`, `ENGINE_CURRENT`, and `getenv`.
 
 ### 2.4 Add the files to the build
 
-In `memorymigration/memory/builder.c`, add the test and the library to `TEST_SOURCES` right after `engine_host.c`, and the two headers to `TEST_HEADERS` after `engine_host.h`:
+In `memorymigration/memory/builder.c`, add the test and the library to `TEST_SOURCES` right after `engine_host.c`:
 
 ```c file:memorymigration/memory/builder.c
 #define TEST_SOURCES                \
@@ -257,20 +270,13 @@ In `memorymigration/memory/builder.c`, add the test and the library to `TEST_SOU
     TESTS "reload_test.c",          \
     LIBRARY "reload.c",             \
     // ... PLATFORM_SOURCE, still last ...
-
-#define TEST_HEADERS                \
-    // ... existing entries through layout_snapshot.h ...
-    LIBRARY "engine_host.h",        \
-    LIBRARY "reload.h",             \
-    TESTS "dll_test.h",             \
-    // ... existing platform.h, error.h, engine_string.h ...
 ```
 
 **Checkpoint.** Run `build.exe` (or `./build`). Lesson 17's self-rebuild notices `builder.c` changed and rebuilds the builder before running the tests. Every earlier test still passes, and the new file has no tests yet. If you see `undefined symbol: _HoldImage` (clang) or `LNK2019: unresolved external symbol HoldImage` (MSVC), one of the three helpers in `dll_test.c` still says `static`.
 
 ## 3. Start outside: the whole reload in one test
 
-Write the test that describes the goal. V1 runs, `hp` is `37`. A change is reported; the fake build "produces" `engine_v2`. After the reload, V2's own code reads `hp = 37` and `ammo = 12` from the **same** block address, and V1's image is gone.
+Write the test that describes the goal, as the host would live it. V1 runs, `hp` is `37`. `engine_v2`'s path is published. The host polls, and after the reload V2's own code reads `hp = 37` and `ammo = 12` from the **same** block address, and V1's image is gone.
 
 ```c file:memorymigration/memory_test/reload_test.c
 // ... helpers ...
@@ -284,11 +290,19 @@ UTEST(Reload, MigratesHpIntoV2InPlace)
     ASSERT_TRUE(SplitArenas(test_arena_reset(), &layouts, &reload));
     EngineInstance current = {0};
     Error err = {0};
+    /* What host.exe does at startup: open the engine, and remember which path it is running. */
     ASSERT_TRUE_MSG(engine_instance_open(FIXTURE("engine_v1"), &layouts, &current, &err), err.message);
+    ReloadWatch watch = {0};
+    reload_watch_init(&watch, FIXTURE("engine_v1"));
     unsigned char *const base = current.block.base;
 
-    ASSERT_TRUE_MSG(reload_engine(&current, FakeBuild, FIXTURE("engine_v2"), &layouts, &reload, &err),
-                    err.message);
+    /* What build engine does last: the new DLL's path appears in the pointer file. */
+    ASSERT_TRUE_MSG(Publish(FIXTURE("engine_v2"), &err), err.message);
+    /* What host.exe does every few frames. The first poll only notices the new path. */
+    EXPECT_TRUE(reload_poll(&current, &watch, S(TEST_CURRENT), &layouts, &reload, &err) == RELOAD_NOTHING_NEW);
+    /* The second poll reads the same path again, so the publish is finished: reload. */
+    ReloadResult result = reload_poll(&current, &watch, S(TEST_CURRENT), &layouts, &reload, &err);
+    ASSERT_TRUE_MSG(result == RELOAD_SWAPPED, err.message);
 
     int32_t hp = 0;
     int32_t ammo = 0;
@@ -302,19 +316,26 @@ UTEST(Reload, MigratesHpIntoV2InPlace)
 }
 ```
 
-`engine_instance_open` is Lesson 14's, unchanged: it reserves 32 GB, commits V1's 16 bytes, runs V1's `engine_init`, and captures V1's layout into `layouts`, the arena whose lifetime is "until the next swap". The string literal from `FIXTURE` passes as the `void *` context without a cast; in C a string literal's type is `char[]`.
+`engine_instance_open` is Lesson 14's, unchanged: it reserves 32 GB, commits V1's 16 bytes, runs V1's `engine_init`, and captures V1's layout into `layouts`, the arena whose lifetime is "until the next swap".
+
+Read the three middle statements as three programs. `Publish` is the builder finishing. The two `reload_poll` calls are two turns of the host's loop, a quarter of a second apart in real life. There is no `devenv` in the test, and no compiler: by the time anything reaches the host, the DLL is a file on disk.
+
+**Why two polls.** The host and the builder are separate processes with no way to signal each other, and the builder rewrites `current.txt` in three steps (Lesson 17 §6.4). A poll that lands between the truncate and the write reads an empty file. So the host uses Lesson 04's settle rule: it acts on what it read only when the previous poll read the same thing. The results are compared with `==` inside `EXPECT_TRUE` because MSVC's C mode prints no values for `EXPECT_EQ` anyway (Lesson 00 §2), and this reads as the sentence it is.
 
 Run `out/memory_test '--filter=Reload.*'` (Windows: `out\memory_test.exe --filter=Reload.*`).
 
 > [!failure] Red
-> `reload_engine` is a stub:
+> `reload_poll` is a stub that always says "nothing new", so the first poll's check passes and the second fails, at the `ASSERT_TRUE_MSG` line:
 >
 > ```text
-> memorymigration/memory_test/reload_test.c:49: Failure
+> memorymigration/memory_test/reload_test.c:52: Failure
 >   Expected : true
 >     Actual : false
+>    Message : 
 > [  FAILED  ] Reload.MigratesHpIntoV2InPlace
 > ```
+>
+> Your line number depends on your helpers. The message is empty because nothing failed inside the pipeline: nothing ran.
 
 **Park it and go one level in.** Passing this honestly needs five steps that don't exist. Make the test's first statement a skip:
 
@@ -952,7 +973,7 @@ bool reload_swap(EngineInstance *current, EngineInstance *next, Arena *layout_ar
 Delete the `UTEST_SKIP` line from `Reload.MigratesHpIntoV2InPlace`.
 
 > [!failure] Red
-> `out/memory_test '--filter=Reload.*'`: `reload_engine` is still a stub, and the `ASSERT_TRUE_MSG` on it fails.
+> `out/memory_test '--filter=Reload.*'`: `reload_poll` is still a stub, and the `ASSERT_TRUE_MSG` on the second poll fails.
 
 > [!success] Green
 > Chain the steps, happy path only for now: any failure just returns.
@@ -977,24 +998,45 @@ bool engine_instance_reload(EngineInstance *current, const char *path, Arena *la
     }
     return true;
 }
+```
 
-bool reload_engine(EngineInstance *current, BuildFn build, void *build_context,
-                   Arena *layout_arena, Arena *reload_arena, Error *err)
+Then put the poll in front of it: read the published path, wait until two polls agree, reload. It doesn't ask yet whether the path is *new*; §10 breaks that.
+
+```c file:memorymigration/memory/reload.c
+// ... existing engine_instance_reload ...
+
+void reload_watch_init(ReloadWatch *watch, const char *loaded_path)
+{
+    snprintf(watch->seen, sizeof(watch->seen), "%s", loaded_path);
+    snprintf(watch->previous, sizeof(watch->previous), "%s", loaded_path);
+}
+
+ReloadResult reload_poll(EngineInstance *current, ReloadWatch *watch, String current_path,
+                         Arena *layout_arena, Arena *reload_arena, Error *err)
 {
     /* The same capacity as PlatformLibrary.name, which load_library copies the path into. */
-    char dll_path[256];
-    if (!build(build_context, dll_path, sizeof(dll_path), err)) {
-        return false;
+    char published[256];
+    if (!read_engine_path(current_path, published, sizeof(published), err)) {
+        return RELOAD_UNREADABLE;
     }
-    return engine_instance_reload(current, dll_path, layout_arena, reload_arena, err);
+    /* Lesson 04's settle rule: act only on text that two polls in a row agree on. */
+    bool settled = strcmp(published, watch->previous) == 0;
+    snprintf(watch->previous, sizeof(watch->previous), "%s", published);
+    if (!settled) {
+        return RELOAD_NOTHING_NEW;
+    }
+    if (!engine_instance_reload(current, published, layout_arena, reload_arena, err)) {
+        return RELOAD_REFUSED;
+    }
+    return RELOAD_SWAPPED;
 }
 ```
 
-`engine_instance_reload` is the contract's "reload from this path"; `reload_engine` adds the build in front. The path lives on the stack because it's only needed until `load_library` has copied it.
+`engine_instance_reload` means "reload from this path". `reload_poll` decides when. `published` lives on the stack because `load_library` copies it.
 
 Rerun `'--filter=Reload.*'`: `[  PASSED  ] 1 tests.` V2's own code reads `hp = 37` and `ammo = 12`, the block's base address never changed, and V1's image is gone. Run plain `build.exe` too: nothing else broke.
 
-The happy path works. The next four tests are about the other path. Look at the `return false` inside the `||` chain: by then V2's `init` may have rewritten the block, and nothing puts V1's bytes back.
+The happy path works. The rest of §9 is about the other path, and calls `engine_instance_reload` directly: what's under test there is the reload, not when it starts. Look at the `return false` inside the `||` chain: by then V2's `init` may have rewritten the block, and nothing puts V1's bytes back.
 
 ### 9.2 Restore V1 when the plan is refused
 
@@ -1072,7 +1114,7 @@ UTEST(Reload, UnloadsV2WhenItsInitFails)
 ```
 
 > [!failure] Red
-> `EXPECT_TRUE(ImageWasReleased(...))` fails: the rejected candidate is still mapped. Every refused save in a long `devenv` session would leak one module.
+> `EXPECT_TRUE(ImageWasReleased(...))` fails: the rejected candidate is still mapped. Every refused DLL in a long `host` session would leak one module.
 
 > [!success] Green
 > After the restore, close V2's module, with a separate `Error` so the close can't overwrite the reason the reload failed:
@@ -1087,38 +1129,12 @@ UTEST(Reload, UnloadsV2WhenItsInitFails)
 
 When `reload_swap` failed after unloading V1... it can't: §8.2 made the size check its only refusal after which anything changed, and it comes before the unload. When `reload_swap` fails at V1's unload, V1 is still loaded and V2 gets closed here, which is right.
 
-### 9.4 Keep V1 when the build fails
-
-```c file:memorymigration/memory_test/reload_test.c
-// ... Reload.UnloadsV2WhenItsInitFails ...
-
-UTEST(Reload, KeepsV1WhenTheBuildFails)
-{
-    Arena layouts;
-    Arena reload;
-    ASSERT_TRUE(SplitArenas(test_arena_reset(), &layouts, &reload));
-    EngineInstance current = {0};
-    Error err = {0};
-    ASSERT_TRUE_MSG(engine_instance_open(FIXTURE("engine_v1"), &layouts, &current, &err), err.message);
-
-    EXPECT_FALSE(reload_engine(&current, FakeBuild, NULL, &layouts, &reload, &err));
-    EXPECT_STREQ("fake build failed", err.message);
-    int32_t hp = 0;
-    int32_t ammo = 0;
-    EXPECT_TRUE(ReadValues(&current, &hp, &ammo));
-    EXPECT_EQ(37, hp);
-    EXPECT_TRUE_MSG(engine_instance_close(&current, &err), err.message);
-}
-```
-
-A compile error in `engine.c` is the most common failed reload you'll see. It passes: `reload_engine` already stops on `false`. Mutation check: replace the `if (!build(...)) { return false; }` block with a bare `build(build_context, dll_path, sizeof(dll_path), err);`. The pipeline then tries to load the empty path `FakeBuild` left behind and reports `load_library`'s message instead (on macOS: ``load_library: dlopen("") failed: ...``), so `EXPECT_STREQ` fails. Restore it. This is why `FakeBuild` writes an empty string on failure: the mutation stays a clean assertion instead of reading an uninitialized buffer.
-
-### 9.5 Reset the reload arena every reload
+### 9.4 Reset the reload arena every reload
 
 So far every test reloaded once, from a freshly split arena. A running host reloads again and again with the same one.
 
 ```c file:memorymigration/memory_test/reload_test.c
-// ... Reload.KeepsV1WhenTheBuildFails ...
+// ... Reload.UnloadsV2WhenItsInitFails ...
 
 UTEST(Reload, ResetsTheReloadArenaEveryReload)
 {
@@ -1177,7 +1193,7 @@ bool engine_instance_reload(EngineInstance *current, const char *path, Arena *la
 
 The reset is safe for exactly the reason §8 copies V2's layout out: after a swap, `current.layout` lives in the layout arena, so nothing that outlives a reload points into the reload arena. Try the other order as a check: comment out the `snapshot_layout` copy in `reload_swap` and set `current->layout = next->layout;` instead. `ReloadSwap.MakesV2Current` fails at `EXPECT_STREQ("Player", ...)` after `Poison` (on clang: `Actual : "ÍÍÍÍ..."` or similar `0xCD` bytes). Restore it.
 
-**Checkpoint.** `'--filter=Reload.*'` reports `[  PASSED  ] 5 tests.` Run plain `build.exe`: the whole suite passes, with no `[  SKIPPED ]` line yet.
+**Checkpoint.** `'--filter=Reload.*'` reports `[  PASSED  ] 4 tests.` Run plain `build.exe`: the whole suite passes, with no `[  SKIPPED ]` line.
 
 > [!tip] Optional refactor: `engine_instance_open` is `reserve` plus two steps
 > `reload_open` repeats the checks inside Lesson 14's `engine_instance_open`, and `reload_place` repeats its commit, `init`, and capture. With the suite green, you can say so in code. Replace the body of `engine_instance_open` in `engine_host.c`, and add `#include "reload.h"` after `#include "engine_host.h"` there:
@@ -1201,151 +1217,350 @@ The reset is safe for exactly the reason §8 copies V2's layout out: after a swa
 > }
 > ```
 >
-> Lesson 14's seven `EngineInstance.*` tests are the safety net; rerun them, then the whole suite. Opening and reloading are now visibly the same steps, minus the reservation and plus the snapshot, migrate, and swap. The cost is a dependency: anything that compiles `engine_host.c` must now compile `reload.c` too. The test program already does, and §11 adds it to `HOST_SOURCES`.
+> Lesson 14's seven `EngineInstance.*` tests are the safety net; rerun them, then the whole suite. Opening and reloading are now visibly the same steps, minus the reservation and plus the snapshot, migrate, and swap. The cost is a dependency: anything that compiles `engine_host.c` must now compile `reload.c` too. The test program already does, and §12 adds it to `HOST_SOURCES`.
 
-## 10. The real build step
+## 10. Reload once per published path
 
-The pipeline is proven with a fake. The real `BuildFn` runs Lesson 17's builder and reads the path it published. Every piece it needs exists already:
+`reload_poll` now reloads whenever two polls agree, and two polls nearly always agree. These tests ask the host's question: is this path news? They form their own set, `ReloadPoll.*`. Run it with `out/memory_test '--filter=ReloadPoll.*'` (Windows: `out\memory_test.exe --filter=ReloadPoll.*`).
 
-- **`BUILDER_EXE " engine"`** is the command: `build.exe engine` on Windows, `./build engine` on POSIX. The `./` matters there: `run_process` hands the line to `sh`, which looks up a bare `build` on `PATH`, not in the current directory. The two literals join into one string, so the command needs no formatting.
-- **Exit status** is [Lesson 17 §6](17-builder-tutorial.md#6.%20%60build%20engine%60)'s contract: `0` means a new DLL exists and `current.txt` names it; `1` means it doesn't, and `current.txt` still names the last good build. The builder may print `build: rebuilding myself` first and rerun itself; that's still one process from the caller's side.
-- **`read_engine_path(S(ENGINE_CURRENT), ...)`** from `engine_host.h` ([Lesson 17 §7.1](17-builder-tutorial.md#7.1%20%60read_engine_path%60%3A%20the%20host's%20side%20of%20%60current.txt%60)) reads that path into a buffer, terminated for `load_library`, and refuses one that doesn't fit.
+### 10.1 Do nothing while the path is unchanged
 
-### 10.1 `build_engine`: run the builder, then read its answer
-
-```c file:memorymigration/memory/reload.c
-bool build_engine(void *context, char *dll_path, size_t capacity, Error *err)
-{
-    const char *command = context;
-    int exit_code = 0;
-    if (!run_process(String_cstr(command), &exit_code, err)) {
-        return false;
-    }
-    if (exit_code != 0) {
-        SET_ERROR(err, "%s failed (exit code %d)", command, exit_code);
-        return false;
-    }
-    /* build engine writes this only after the DLL compiled, so it names a complete file. */
-    return read_engine_path(S(ENGINE_CURRENT), dll_path, capacity, err);
-}
-```
-
-It has no unit test. Each decision in it is tested elsewhere (`run_process` in Lesson 01, the exit-code contract and `read_engine_path` in Lesson 17), and testing what's left would mean faking a process to check four lines. Reading `current.txt` only after `build engine` exits `0` is what makes Lesson 17's plain overwrite safe enough: the file is never read while the builder is writing it. After a failed build, `build_engine` never reads it, so the pipeline never sees the stale path; `reload_engine` stops at the `false` (§9.4's test).
-
-### 10.2 One integration test, run on purpose
-
-The fake proves the pipeline; this test proves the real build plugs into it. Add it at the end of `reload_test.c`:
+This is the host's normal state, four times a second for hours: the pointer file names the DLL that's already running.
 
 ```c file:memorymigration/memory_test/reload_test.c
 // ... Reload tests ...
 
-UTEST(ReloadIntegration, RebuildsTheRealEngine)
+UTEST(ReloadPoll, DoesNothingWhileThePathIsUnchanged)
 {
-#ifdef _MSC_VER
-/* MSVC deprecates getenv for _dupenv_s (C4996); standard C has only getenv. */
-#pragma warning(suppress : 4996)
-#endif
-    const char *enabled = getenv("ENGINE_INTEGRATION");
-    if (enabled == NULL) {
-        UTEST_SKIP("set ENGINE_INTEGRATION=1 to run: it compiles the engine");
-    }
     Arena layouts;
     Arena reload;
     ASSERT_TRUE(SplitArenas(test_arena_reset(), &layouts, &reload));
-    Error err = {0};
-    char v1_path[256];
-    ASSERT_TRUE_MSG(read_engine_path(S(ENGINE_CURRENT), v1_path, sizeof(v1_path), &err), err.message);
     EngineInstance current = {0};
-    ASSERT_TRUE_MSG(engine_instance_open(v1_path, &layouts, &current, &err), err.message);
-    unsigned char *const base = current.block.base;
+    Error err = {0};
+    ASSERT_TRUE_MSG(engine_instance_open(FIXTURE("engine_v1"), &layouts, &current, &err), err.message);
+    ReloadWatch watch = {0};
+    reload_watch_init(&watch, FIXTURE("engine_v1"));
+    /* The pointer file names the DLL that is already running. */
+    ASSERT_TRUE_MSG(Publish(FIXTURE("engine_v1"), &err), err.message);
 
-    ASSERT_TRUE_MSG(reload_engine(&current, build_engine, BUILDER_EXE " engine", &layouts, &reload, &err),
-                    err.message);
+    ReloadResult first = reload_poll(&current, &watch, S(TEST_CURRENT), &layouts, &reload, &err);
+    ReloadResult second = reload_poll(&current, &watch, S(TEST_CURRENT), &layouts, &reload, &err);
 
-    /* build engine names every DLL it compiles differently. */
-    EXPECT_STRNE(v1_path, current.module.library.name);
-    EXPECT_TRUE(current.block.base == base);
+    EXPECT_TRUE(first == RELOAD_NOTHING_NEW);
+    EXPECT_TRUE(second == RELOAD_NOTHING_NEW);
+    /* No reload started: nothing was snapshotted into the reload arena. */
+    EXPECT_EQ((size_t)0, reload.used);
     EXPECT_TRUE_MSG(engine_instance_close(&current, &err), err.message);
 }
 ```
 
-It isn't in the default suite, because the default suite is what `build` and `build watch` run on every save:
-
-- **It needs a compiler and takes a while.** It runs `build engine`: generate, compile, link. That's a quarter of a second on macOS in verification and more with MSVC, on every save, for a check whose answer only changes when Lesson 17's code does.
-- **It would run the builder from inside the builder.** `build` runs the tests; this test would run `build engine`, which may decide to rebuild itself by renaming the running `build.exe` ([Lesson 17 §4](17-builder-tutorial.md#4.%20The%20rename%2C%20rebuild%2C%20rerun%20dance)), while the outer `build.exe` is still waiting for the tests.
-- **It depends on the checkout, not on fixtures.** It reads whatever `out/engine/current.txt` says, so its result depends on what you built last.
-
-[`UTEST_SKIP`](https://github.com/sheredom/utest.h) reports it as skipped, so it stays visible in every run and doesn't fail the build. `getenv` is standard C ([C99 §7.20.4.5](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)); MSVC flags it with [C4996](https://learn.microsoft.com/en-us/cpp/error-messages/compiler-warnings/compiler-warning-level-3-c4996), and [`#pragma warning(suppress)`](https://learn.microsoft.com/en-us/cpp/preprocessor/warning) silences that warning for the next line only. Clang never sees the pragma.
-
-**Checkpoint.** Build the engine once so `current.txt` names a DLL built from the current sources, then run the test with the variable set:
-
-```text
-build.exe engine
-set ENGINE_INTEGRATION=1
-out\memory_test.exe --filter=ReloadIntegration.*
-set ENGINE_INTEGRATION=
-```
-
-```sh
-./build engine
-ENGINE_INTEGRATION=1 out/memory_test '--filter=ReloadIntegration.*'
-```
+> [!failure] Red
+> Both result checks and the `reload.used` check fail: each poll ran a whole reload of V1 into itself.
 
 > [!success] Green
-> Observed on macOS:
->
-> ```text
-> [ RUN      ] ReloadIntegration.RebuildsTheRealEngine
-> build: engine out/engine/engine_1.so
-> [       OK ] ReloadIntegration.RebuildsTheRealEngine (261098583ns)
-> [  PASSED  ] 1 tests.
-> ```
->
-> The middle line is the builder's own output. On Windows, `cl` and `link` print a few lines before it (`engine.c`, `Creating library out\engine\engine_1.lib ...`). A plain `build.exe` run still shows `[  SKIPPED ] ReloadIntegration.RebuildsTheRealEngine`.
+> Compare with the path the host last acted on, and record it after a swap:
 
-Common failures:
+```c file:memorymigration/memory/reload.c
+    snprintf(watch->previous, sizeof(watch->previous), "%s", published);
+    if (strcmp(published, watch->seen) == 0) {
+        return RELOAD_NOTHING_NEW;
+    }
+    if (!settled) {
+        return RELOAD_NOTHING_NEW;
+    }
+    if (!engine_instance_reload(current, published, layout_arena, reload_arena, err)) {
+        return RELOAD_REFUSED;
+    }
+    snprintf(watch->seen, sizeof(watch->seen), "%s", published);
+    return RELOAD_SWAPPED;
+```
 
-- **`layouts are incompatible`**: `current.txt` named a DLL built from different sources than the ones on disk, for example after a refused reload in `devenv` (§11). Run `build engine` once more, then the test.
-- **`./build engine failed (exit code 1)`**: the engine didn't compile. Run the command yourself and read the compiler's error.
-- **`./build engine failed (exit code 127)`** on POSIX: `sh` didn't find the builder. Run the test from the repository root, where `./build` is.
+### 10.2 Don't retry a refused DLL
 
-## 11. The host loop: `devenv`
+```c file:memorymigration/memory_test/reload_test.c
+// ... ReloadPoll.DoesNothingWhileThePathIsUnchanged ...
 
-Everything the loop decides is tested: `should_rebuild` decides when, `first_changed` names the file, `watch_snapshot` reads the disk (Lesson 04), and `reload_engine` does the rest (this lesson). What's left is sleeping, printing, and calling the engine once a frame. Like Lesson 04's watch loop, it has no unit test; testing it would mean faking time, files, and a compiler to check thirty lines of glue. The manual checkpoint below runs it for real.
+UTEST(ReloadPoll, DoesNotRetryARefusedDll)
+{
+    Arena layouts;
+    Arena reload;
+    ASSERT_TRUE(SplitArenas(test_arena_reset(), &layouts, &reload));
+    EngineInstance current = {0};
+    Error err = {0};
+    ASSERT_TRUE_MSG(engine_instance_open(FIXTURE("engine_v1"), &layouts, &current, &err), err.message);
+    ReloadWatch watch = {0};
+    reload_watch_init(&watch, FIXTURE("engine_v1"));
+    ASSERT_TRUE_MSG(Publish(FIXTURE("engine_bad"), &err), err.message);
 
-### 11.1 Rewrite `devenv.c`
+    EXPECT_TRUE(reload_poll(&current, &watch, S(TEST_CURRENT), &layouts, &reload, &err) == RELOAD_NOTHING_NEW);
+    ReloadResult refused = reload_poll(&current, &watch, S(TEST_CURRENT), &layouts, &reload, &err);
+    EXPECT_TRUE(refused == RELOAD_REFUSED);
+    EXPECT_STREQ("layouts are incompatible", err.message);
+    /* A quarter of a second later the same refused path is still published. */
+    ReloadResult again = reload_poll(&current, &watch, S(TEST_CURRENT), &layouts, &reload, &err);
+    EXPECT_TRUE(again == RELOAD_NOTHING_NEW);
 
-[Lesson 17 §7.2](17-builder-tutorial.md#7.2%20%60devenv.c%60)'s `devenv.c` opens the engine `current.txt` names, ticks it three times, and exits. Keep its startup and turn the three ticks into a loop that sleeps, polls `engine/`, and reloads. Replace the file:
+    /* V1 is still current, with its own bytes. */
+    int32_t hp = 0;
+    int32_t ammo = 0;
+    EXPECT_TRUE(ReadValues(&current, &hp, &ammo));
+    EXPECT_EQ(37, hp);
+    EXPECT_TRUE_MSG(engine_instance_close(&current, &err), err.message);
+}
+```
 
-```c file:devenv.c
-#include "memorymigration/memory/engine_host.h"
-#include "memorymigration/memory/builder.h"
-#include "memorymigration/memory/reload.h"
+> [!failure] Red
+> `EXPECT_TRUE(again == RELOAD_NOTHING_NEW)` fails. A host would load, refuse, and unload the same DLL four times a second, printing a line each time, until you published something else.
+
+> [!success] Green
+> Move the `seen` line above the attempt, so a refused path counts as acted on. This is the finished function:
+
+```c file:memorymigration/memory/reload.c
+ReloadResult reload_poll(EngineInstance *current, ReloadWatch *watch, String current_path,
+                         Arena *layout_arena, Arena *reload_arena, Error *err)
+{
+    /* The same capacity as PlatformLibrary.name, which load_library copies the path into. */
+    char published[256];
+    if (!read_engine_path(current_path, published, sizeof(published), err)) {
+        return RELOAD_UNREADABLE;
+    }
+    /* Lesson 04's settle rule: act only on text that two polls in a row agree on. */
+    bool settled = strcmp(published, watch->previous) == 0;
+    snprintf(watch->previous, sizeof(watch->previous), "%s", published);
+    if (strcmp(published, watch->seen) == 0) {
+        return RELOAD_NOTHING_NEW;
+    }
+    if (!settled) {
+        return RELOAD_NOTHING_NEW;
+    }
+    /* Recorded before the attempt: a refused DLL is not tried again on the next poll. */
+    snprintf(watch->seen, sizeof(watch->seen), "%s", published);
+    if (!engine_instance_reload(current, published, layout_arena, reload_arena, err)) {
+        return RELOAD_REFUSED;
+    }
+    return RELOAD_SWAPPED;
+}
+```
+
+Remembering one path is enough because `build engine` gives every build a new name. A fixed DLL arrives as `engine_5`, never as a second `engine_4`.
+
+### 10.3 Wait while the pointer file is still changing
+
+```c file:memorymigration/memory_test/reload_test.c
+// ... ReloadPoll.DoesNotRetryARefusedDll ...
+
+UTEST(ReloadPoll, WaitsWhileThePointerFileIsStillChanging)
+{
+    Arena layouts;
+    Arena reload;
+    ASSERT_TRUE(SplitArenas(test_arena_reset(), &layouts, &reload));
+    EngineInstance current = {0};
+    Error err = {0};
+    ASSERT_TRUE_MSG(engine_instance_open(FIXTURE("engine_v1"), &layouts, &current, &err), err.message);
+    ReloadWatch watch = {0};
+    reload_watch_init(&watch, FIXTURE("engine_v1"));
+
+    /* Caught between the builder's truncate and its write: the file exists and is empty. */
+    ASSERT_TRUE_MSG(Publish("", &err), err.message);
+    EXPECT_TRUE(reload_poll(&current, &watch, S(TEST_CURRENT), &layouts, &reload, &err) == RELOAD_NOTHING_NEW);
+    /* The write lands before the next poll. The text changed again, so wait once more. */
+    ASSERT_TRUE_MSG(Publish(FIXTURE("engine_v2"), &err), err.message);
+    EXPECT_TRUE(reload_poll(&current, &watch, S(TEST_CURRENT), &layouts, &reload, &err) == RELOAD_NOTHING_NEW);
+    EXPECT_EQ((size_t)0, reload.used);
+
+    ReloadResult result = reload_poll(&current, &watch, S(TEST_CURRENT), &layouts, &reload, &err);
+    EXPECT_TRUE_MSG(result == RELOAD_SWAPPED, err.message);
+    EXPECT_TRUE_MSG(engine_instance_close(&current, &err), err.message);
+}
+```
+
+It passes on its first run, so prove it can fail. The tempting wrong rule is "wait one poll after noticing anything". Replace the `settled` line with `bool settled = strcmp(watch->previous, watch->seen) != 0;`. Only this test goes red: the second poll reloads, although the text changed since the first. Restore the line.
+
+### 10.4 Report an unreadable pointer file
+
+```c file:memorymigration/memory_test/reload_test.c
+// ... ReloadPoll.WaitsWhileThePointerFileIsStillChanging ...
+
+UTEST(ReloadPoll, ReportsAnUnreadablePointerFile)
+{
+    Arena layouts;
+    Arena reload;
+    ASSERT_TRUE(SplitArenas(test_arena_reset(), &layouts, &reload));
+    EngineInstance current = {0};
+    Error err = {0};
+    ASSERT_TRUE_MSG(engine_instance_open(FIXTURE("engine_v1"), &layouts, &current, &err), err.message);
+    ReloadWatch watch = {0};
+    reload_watch_init(&watch, FIXTURE("engine_v1"));
+
+    ReloadResult result = reload_poll(&current, &watch, S("out/reload_test/never_published.txt"),
+                                      &layouts, &reload, &err);
+
+    EXPECT_TRUE(result == RELOAD_UNREADABLE);
+    EXPECT_TRUE_MSG(strstr(err.message, "never_published.txt") != NULL, err.message);
+    EXPECT_TRUE_MSG(engine_instance_close(&current, &err), err.message);
+}
+```
+
+It passes at once too. Mutation check: return `RELOAD_NOTHING_NEW` in place of `RELOAD_UNREADABLE`. The first check goes red: a host would sit silent after someone deleted `out/engine`. Restore it.
+
+**Checkpoint.** `'--filter=ReloadPoll.*'` reports `[  PASSED  ] 4 tests.` and plain `build.exe` passes everything, with no `[  SKIPPED ]` line.
+
+> [!note] What was run for this section
+> `reload_poll`, `MigratesHpIntoV2InPlace`'s two polls, and these four tests were compiled on Windows with MSVC (`/W4`, no warnings) and run against a **stub** of `engine_instance_reload`. The reds of §10.1 and §10.2 and the mutations of §10.3 and §10.4 were observed there. §10.2's `ReadValues` check needs the real fixtures, so it wasn't run. Neither was the combination with your real DLL migration, nor anything on POSIX.
+
+## 11. `devenv` builds the engine on save
+
+The runtime half is proven: give the host a published path and it does the right thing. Now something has to publish one whenever you save an engine source. That's `devenv`, and it's the loop you already have, with a second set of directories.
+
+| Set | Directories | On a settled change |
+| --- | --- | --- |
+| tests | `.`, `memory`, `memory_test` (and any you added in Lesson 14) | run `build tests`; if green, call the test program |
+| engine | `engine` | run `build engine`, and stop there |
+
+The second row ends at the build. `devenv` doesn't load the DLL and doesn't tell the host anything. `build engine` publishes a path, and that's the whole handover. ([Lesson 19](19-devenv-tutorial.md) makes `devenv` start the host process; the handover stays the same.)
+
+Each set needs its own `built`, `previous`, and `current`, so saving an engine source never reruns the tests or the other way round. Move those three arrays, with the directories and the action, into a `WatchSet`. The body of the old loop becomes `watch_set_poll`. Here is the whole file:
+
+`````c file:devenv.c
+/* First, before any system header: posix.c defines feature-test macros. */
+#ifdef _WIN32
+#include "msvc.c"
+#else
+#include "posix.c"
+#endif
+#include "memory/arena.c"
+#include "memory/builder.c"
 
 #include <stdio.h>
 #include <string.h>
 
+#define POLL_MS 250
+#define MAX_DIRECTORIES 4
+
+/* Some directories, Lesson 04's three snapshots of them, and what a settled change runs. */
+typedef struct {
+    const char *directories[MAX_DIRECTORIES];
+    size_t count;
+    void (*on_change)(void);
+    FileTimeStamp built[MAX_DIRECTORIES];
+    FileTimeStamp previous[MAX_DIRECTORIES];
+    FileTimeStamp current[MAX_DIRECTORIES];
+} WatchSet;
+
+static bool snapshot(WatchSet *set, Error *err)
+{
+    for (size_t i = 0; i < set->count; i += 1) {
+        PathView path = { .data = set->directories[i], .length = strlen(set->directories[i]) };
+        if (!directory_time(path, &set->current[i], err)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* One poll of one set: the body of Lesson 04's loop. */
+static bool watch_set_poll(WatchSet *set)
+{
+    Error err = {0};
+    if (!snapshot(set, &err)) {
+        printf("devenv: %s\n", err.message);
+        return false;
+    }
+    if (should_rebuild(set->built, set->previous, set->current, set->count)) {
+        size_t changed = first_changed(set->built, set->current, set->count);
+        printf("\n==== %s changed ====\n", set->directories[changed]);
+        memcpy(set->built, set->current, sizeof(set->built));
+        set->on_change();
+    }
+    memcpy(set->previous, set->current, sizeof(set->previous));
+    return true;
+}
+/* Runs one command and says whether it succeeded; the program prints its own reasons. */
+static bool step(String command)
+{
+    Error err = {0};
+    int exit_code = 0;
+    if (!run_process(command, &exit_code, &err)) {
+        printf("devenv: %s\n", err.message);
+        return false;
+    }
+    return exit_code == 0;
+}
+static void build_and_test(void)
+{
+    /* Each step runs only if the one before was green. */
+    if (step(S(BUILDER_EXE " tests")) && step(S(TEST_EXE))) {
+        printf("==== PASS: tests ====\n");
+    } else {
+        printf("==== FAIL: tests ====\n");
+    }
+}
+/* Triggers the build and stops. devenv never loads the DLL; a running host notices it. */
+static void build_engine(void)
+{
+    if (step(S(BUILDER_EXE " engine"))) {
+        printf("==== PUBLISHED: a running host picks it up ====\n");
+    } else {
+        printf("==== FAIL: engine not published, a running host keeps its engine ====\n");
+    }
+}
+static WatchSet tests = { .directories = { ".", "memory", "memory_test" }, .count = 3, .on_change = build_and_test };
+static WatchSet engine = { .directories = { "engine" }, .count = 1, .on_change = build_engine };
+int main(void)
+{
+    if (!load_env()) {
+        printf("devenv: no compiler\n");
+        return 1;
+    }
+    for (;;) {
+        if (!watch_set_poll(&tests) || !watch_set_poll(&engine)) {
+            return 1;
+        }
+        fflush(stdout);
+        sleep_ms(POLL_MS);
+    }
+}
+```
+
+- **No decision is new.** `directory_time`, `should_rebuild`, and `first_changed` are Lesson 04's tested functions. `WatchSet` only lets the loop body run twice.
+- **`on_change` is a function pointer** because the two sets differ in exactly two things: what they watch, and what a settled change runs.
+- **Both sets build at startup**, because both `built` arrays start at zeros. A host that's already running reloads that first engine build like any other.
+- **The unused entries of the arrays stay 0.** `should_rebuild` and `first_changed` get `set->count`, so they never look at them. If you added directories in Lesson 14, set `.count` to match; `MAX_DIRECTORIES` must hold them all.
+
+**Checkpoint.** Stop any running `devenv`, then `build.exe devenv` and `out\devenv.exe` (POSIX: `./build devenv`, `out/devenv`). No host is needed. It builds and runs the tests, then builds the engine. Save `engine/engine.c` unchanged. Expect the compiler's output between these lines, with your own engine number:
+
+```text
+==== engine changed ====
+build: engine out\engine\engine_3.dll
+==== PUBLISHED: a running host picks it up ====
+```
+
+Delete a semicolon in `engine.c` and save: the compiler's error, `build: compiling the engine failed (exit code 2)`, then `==== FAIL: engine not published, a running host keeps its engine ====`. `current.txt` still names the last good engine. Put the semicolon back and save.
+
+## 12. The host loop
+
+Everything the loop decides is tested: `reload_poll` decides when to reload, and does it. What's left is sleeping, printing, and calling the engine once a frame. Like `devenv`'s loop, it has no unit test; the checkpoint runs it for real.
+
+### 12.1 Rewrite `host.c`
+
+[Lesson 17 §7.2](17-builder-tutorial.md#7.2%20%60host.c%60)'s `host.c` opens the engine `current.txt` names, ticks it three times, and exits. Keep its startup and turn the three ticks into a loop that polls the pointer file. Replace the file:
+
+```c file:host.c
+#include "memorymigration/memory/engine_host.h"
+/* Only for ENGINE_CURRENT. The host links no builder code. */
+#include "memorymigration/memory/builder.h"
+#include "memorymigration/memory/reload.h"
+
+#include <stdio.h>
+
 /* One frame at about 60 updates a second. */
 #define FRAME_MS 16
-/* Check the sources every 15 frames, about four times a second, like build watch. */
+/* Look for a newly published engine every 15 frames, about four times a second. */
 #define POLL_FRAMES 15
 /* Print the frame count about once a second. */
 #define PRINT_FRAMES 60
 
 typedef uint32_t (ENGINE_CALL *UpdateFn)(void *state);
-
-#ifdef _WIN32
-#define ENGINE_SOURCE_DIR "engine\\"
-#else
-#define ENGINE_SOURCE_DIR "engine/"
-#endif
-
-/* A change to any of these means: build the engine again and reload it. */
-static const char *const engine_files[] = {
-    ENGINE_SOURCE_DIR "engine.c",
-    ENGINE_SOURCE_DIR "engine.mem",
-};
-#define ENGINE_FILE_COUNT (sizeof(engine_files) / sizeof(engine_files[0]))
 
 static UpdateFn find_update(EngineInstance *engine)
 {
@@ -1357,7 +1572,7 @@ int main(void)
     Error err = {0};
     char dll_path[256];
     if (!read_engine_path(S(ENGINE_CURRENT), dll_path, sizeof(dll_path), &err)) {
-        printf("devenv: %s (run build engine first)\n", err.message);
+        printf("host: %s (run build engine first)\n", err.message);
         return 1;
     }
 
@@ -1365,7 +1580,7 @@ int main(void)
     /* shortcut: an 8 MB reload arena caps the engine's state at a little under 8 MB; grow it with the state. */
     size_t bytes = 16u << 20;
     if (!reserve_pages(bytes, &pages, &err) || !commit_pages(&pages, bytes, &err)) {
-        printf("devenv: %s\n", err.message);
+        printf("host: %s\n", err.message);
         return 1;
     }
     Arena arena;
@@ -1373,66 +1588,57 @@ int main(void)
     Arena layouts;
     Arena reload;
     if (!arena_split(&arena, 64u << 10, 16, &layouts) || !arena_split(&arena, 8u << 20, 16, &reload)) {
-        printf("devenv: the host arena is too small\n");
+        printf("host: the host arena is too small\n");
         return 1;
     }
 
     EngineInstance engine = {0};
     if (!engine_instance_open(dll_path, &layouts, &engine, &err)) {
-        printf("devenv: %s: %s\n", dll_path, err.message);
+        printf("host: %s: %s\n", dll_path, err.message);
         return 1;
     }
     UpdateFn update = find_update(&engine);
     if (update == NULL) {
-        printf("devenv: %s has no engine_update\n", dll_path);
+        printf("host: %s has no engine_update\n", dll_path);
         return 1;
     }
 
-    FileTimeStamp built[ENGINE_FILE_COUNT];
-    FileTimeStamp previous[ENGINE_FILE_COUNT];
-    FileTimeStamp current[ENGINE_FILE_COUNT];
-    /* Missing at startup means a typo in the list, not an editor mid-save: stop. */
-    if (!watch_snapshot(engine_files, ENGINE_FILE_COUNT, built, &err)) {
-        printf("devenv: %s\n", err.message);
-        return 1;
-    }
-    memcpy(previous, built, sizeof(built));
-    printf("devenv: running %s, watching %u files, Ctrl+C to stop\n", dll_path, (unsigned)ENGINE_FILE_COUNT);
+    /* The path this host already acted on. Only a different published path is news. */
+    ReloadWatch watch = {0};
+    reload_watch_init(&watch, dll_path);
+    printf("host: running %s, Ctrl+C to stop\n", dll_path);
 
     bool waiting = false;
     for (uint64_t tick = 1;; tick += 1) {
         if (tick % POLL_FRAMES == 0) {
-            if (!watch_snapshot(engine_files, ENGINE_FILE_COUNT, current, &err)) {
-                /* Usually an editor between removing and renaming a file; say so once. */
+            ReloadResult result = reload_poll(&engine, &watch, S(ENGINE_CURRENT), &layouts, &reload, &err);
+            if (result == RELOAD_UNREADABLE) {
+                /* The pointer file is gone, usually because out/engine was deleted; say so once. */
                 if (!waiting) {
-                    printf("devenv: waiting for %s\n", err.message);
+                    printf("host: waiting for %s\n", err.message);
                     waiting = true;
                 }
             } else {
                 waiting = false;
-                if (should_rebuild(built, previous, current, ENGINE_FILE_COUNT)) {
-                    size_t changed = first_changed(built, current, ENGINE_FILE_COUNT);
-                    printf("devenv: %s changed, reloading\n", engine_files[changed]);
-                    /* Record what this build saw: a refused reload waits for the next save. */
-                    memcpy(built, current, sizeof(built));
-                    if (reload_engine(&engine, build_engine, BUILDER_EXE " engine", &layouts, &reload, &err)) {
-                        printf("devenv: reloaded %s\n", engine.module.library.name);
-                    } else {
-                        printf("devenv: kept %s: %s\n", engine.module.library.name, err.message);
-                    }
-                    /* The current module may have changed: never call through the old one's pointer. */
-                    update = find_update(&engine);
-                    if (update == NULL) {
-                        printf("devenv: %s has no engine_update\n", engine.module.library.name);
-                        return 1;
-                    }
+            }
+            if (result == RELOAD_SWAPPED) {
+                printf("host: reloaded %s\n", engine.module.library.name);
+            }
+            if (result == RELOAD_REFUSED) {
+                printf("host: kept %s, refused %s: %s\n", engine.module.library.name, watch.seen, err.message);
+            }
+            if (result == RELOAD_SWAPPED || result == RELOAD_REFUSED) {
+                /* The current module may have changed: never call through the old one's pointer. */
+                update = find_update(&engine);
+                if (update == NULL) {
+                    printf("host: %s has no engine_update\n", engine.module.library.name);
+                    return 1;
                 }
-                memcpy(previous, current, sizeof(previous));
             }
         }
         uint32_t frame = update(engine.block.base);
         if (frame % PRINT_FRAMES == 0) {
-            printf("devenv: frame %u\n", (unsigned)frame);
+            printf("host: frame %u\n", (unsigned)frame);
         }
         /* When stdout is a pipe or file it is fully buffered; show this frame's output now. */
         fflush(stdout);
@@ -1443,45 +1649,48 @@ int main(void)
 
 What changed from Lesson 17's version, and why:
 
+- **The poll is the only new idea, and the tests already call it.** `reload_watch_init` after opening, `reload_poll` every few frames: the same two calls as `Reload.MigratesHpIntoV2InPlace`, with `S(ENGINE_CURRENT)` where the test passes `S(TEST_CURRENT)`.
+- **No `run_process`, no `file_time`, no source path.** The host can't tell a build by `devenv` from one you ran by hand. A host shipped without a compiler would run this same code.
 - **Two arenas instead of one.** Lesson 17's 64 KB arena held the layout snapshot for the life of the process. Now there are §1's two lifetimes: `layouts` for the current module's layout, `reload` for one reload's scratch, both split from one 16 MB host reservation. The engine's block is still its own 32 GB reservation, made once by `engine_instance_open`; every reload commits inside it, and `engine.block.base` never changes for the life of the process.
-- **The loop is Lesson 04's, with a frame in it.** Same `built`/`previous`/`current` arrays, same settle rule, same "say so once" for a file missing mid-save. The difference is that the engine runs between polls: 15 frames of `engine_update`, then one poll.
 - **The host still never reads `frame`.** It prints what `engine_update` returns, every 60th frame, so a reload that loses the count shows up as the numbers starting over.
-- **The reload runs inside a frame.** While `build engine` compiles, the engine doesn't update: the frame stalls for the length of a compile, then continues with the migrated state. Moving the build to a background thread is a later lesson's job.
-- **`update` is looked up again after every reload attempt.** After a swap, the old pointer points into an unloaded image; calling it would jump into unmapped code. After a refused reload, the lookup returns the same function.
-- **A refused reload prints and keeps running.** `built` already records the refused save, so the loop waits for your next one instead of rebuilding in a circle.
+- **The engine keeps running while the compiler works.** The compile happens in another process. The only frame that stalls is the one that loads, migrates, and swaps.
+- **`update` is looked up again after every attempt.** After a swap, the old pointer points into an unloaded image; calling it would jump into unmapped code. After a refused reload, the lookup returns the same function.
 - **No `engine_instance_close` at the end.** The loop only ends with Ctrl+C, and the OS unmaps everything when the process exits.
-- **`ENGINE_SOURCE_DIR`** is local because `SLASH` is private to `builder.c`. The watched paths use each platform's separator, like `ENGINE_DIR` in `builder.h`.
 
-### 11.2 Add the new sources to `build host`
+### 12.2 Add the new sources to `build host`
 
-`devenv.c` now calls `watch_snapshot`, `should_rebuild`, and `first_changed` (in `builder.c`), `reload_engine` and `build_engine` (in `reload.c`), and, through the pipeline, `migrate_block` and the `build_copy_plan` it calls (in `memory.c`). [Lesson 17 §7.3](17-builder-tutorial.md#7.3%20%60host_compile_command%60%20and%20%60build%20host%60)'s `HOST_SOURCES` doesn't compile any of them yet. Append them, before `PLATFORM_SOURCE`:
+`host.c` now calls `reload_poll` (in `reload.c`) and, through the pipeline, `migrate_block` and the `build_copy_plan` it calls (in `memory.c`). Append both to [Lesson 17 §7.3](17-builder-tutorial.md#7.3%20%60host_compile_command%60%20and%20%60build%20host%60)'s list, before `PLATFORM_SOURCE`:
 
 ```c file:memorymigration/memory/builder.c
 #define HOST_SOURCES                \
-    "devenv.c",                     \
+    "host.c",                       \
     LIBRARY "engine_host.c",        \
     LIBRARY "layout_snapshot.c",    \
     LIBRARY "arena.c",              \
-    LIBRARY "builder.c",            \
     LIBRARY "reload.c",             \
     LIBRARY "memory.c",             \
     PLATFORM_SOURCE
 ```
 
-`builder.c` brings its own compile-command arrays into `devenv` with it; they're a few hundred bytes of string pointers nothing in the host reads. Then build both, from the repository root:
+`builder.c` still isn't there. Then build, from the repository root:
 
 ```text
 build.exe engine
 build.exe host
 ```
 
-POSIX: `./build engine`, `./build host`. Saving `builder.c` makes the next `build.exe` rebuild itself first (`build: rebuilding myself`), as in Lesson 17. The host builds with `/W4` (or `-Wall -Wextra -pedantic`) and no warnings.
+POSIX: `./build engine`, `./build host`. Saving `builder.c` makes the next `build.exe` rebuild itself first (`build: rebuilding myself`), as in Lesson 17. The host should build with `/W4` (or `-Wall -Wextra -pedantic`) and no warnings. An undefined `reload_poll` or `migrate_block` (MSVC: `LNK2019: unresolved external symbol`) means one of the two lines is missing.
 
-If the link fails with an undefined `watch_snapshot`, `reload_engine`, or `migrate_block` (MSVC: `LNK2019: unresolved external symbol`), one of the three lines is missing.
+### 12.3 Checkpoint: keep the frame count alive across a schema change
 
-### 11.3 Checkpoint: keep the frame count alive across a schema change
+Two terminals, both in the repository root:
 
-1. Start the host in its own terminal: `out\devenv.exe` (POSIX: `out/devenv`). It prints `devenv: running out\engine\engine_N.dll, watching 2 files, Ctrl+C to stop`, then a `frame` line about once a second.
+```text
+terminal 1:  out\host.exe        (POSIX: out/host)
+terminal 2:  out\devenv.exe      (POSIX: out/devenv)
+```
+
+1. Terminal 1 prints `host: running out\engine\engine_N.dll, Ctrl+C to stop`, then a `frame` line about once a second. Terminal 2 runs the tests once and waits.
 2. **Add a field** in front of `frame` in `engine/engine.mem` and save:
 
    ```text file:engine/engine.mem
@@ -1494,61 +1703,68 @@ If the link fails with an undefined `watch_snapshot`, `reload_engine`, or `migra
 
    `frame` moves from offset 0 to offset 4, and `hp` from 4 to 8. That's the in-place copy from §7: V2's `init` zeroes the block, and the plan copies `frame` and `hp` by name from the snapshot to their new offsets. `lives` is new, so it keeps V2's default.
 3. **Make an incompatible change**: change `u32 frame` to `i32 frame` and save. The engine still compiles; the plan refuses the kind change.
-4. Change it back to `u32`, save, and watch it reload again. Stop with Ctrl+C.
+4. Change it back to `u32`, save, and watch it reload again. Stop both with Ctrl+C.
 
 > [!success] Green
-> Observed on macOS, saving at step 2 and step 3:
+> Expected, for steps 2 and 3. Your numbers differ, and `cl` and `link` print extra lines in terminal 2:
 >
 > ```text
-> devenv: running out/engine/engine_2.so, watching 2 files, Ctrl+C to stop
-> devenv: frame 60
-> devenv: frame 120
-> devenv: engine/engine.mem changed, reloading
-> build: engine out/engine/engine_3.so
-> devenv: reloaded out/engine/engine_3.so
-> devenv: frame 180
-> devenv: frame 240
-> devenv: frame 300
-> devenv: engine/engine.mem changed, reloading
-> build: engine out/engine/engine_4.so
-> devenv: kept out/engine/engine_3.so: layouts are incompatible
-> devenv: frame 360
-> devenv: frame 420
+> terminal 2 (devenv)                                    terminal 1 (host)
+>                                                        host: frame 120
+> ==== engine changed ====
+> build: engine out\engine\engine_3.dll
+> ==== PUBLISHED: a running host picks it up ====
+>                                                        host: reloaded out\engine\engine_3.dll
+>                                                        host: frame 180
+>                                                        host: frame 240
+> ==== engine changed ====
+> build: engine out\engine\engine_4.dll
+> ==== PUBLISHED: a running host picks it up ====
+>                                                        host: kept out\engine\engine_3.dll, refused out\engine\engine_4.dll: layouts are incompatible
+>                                                        host: frame 300
 > ```
 >
-> After the first reload the count continues at 180, not 60: V2's `init` set `frame` to `0`, and the migration copied the old value over it. After the second, the build succeeded but the reload was refused, and V1 (here `engine_3`) kept counting. The `build:` lines are the builder's own output, from the child process `run_process` started.
+> After the first reload the count continues at 180, not 60: V2's `init` set `frame` to `0`, and the migration copied the old value over it. After the second, the *build* succeeded, so `devenv` says PUBLISHED; the *reload* was refused, so the host says so once and `engine_3` keeps counting. Those are two different verdicts from two different programs.
 
-On Windows the same run reloaded `engine_1.dll` → `engine_2.dll` and refused `engine_3.dll`, with `cl`'s file names and `link`'s `Creating library ...` lines between the `devenv:` lines. The count climbs more slowly there: [`Sleep`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleep) rounds to the system timer's resolution, so 16 ms is often closer to 31. A new file name per build is what lets `engine_2.dll` load while `engine_1.dll` is still loaded: Windows won't let the linker overwrite a DLL a process has loaded ([Lesson 17 §6](17-builder-tutorial.md#6.%20%60build%20engine%60)).
+> [!note] What was run for this section
+> Both programs were compiled on Windows with MSVC (`/W4`, no warnings) and run side by side, with the engine layer and the engine compile **stubbed**. Observed: a save reloaded the host 1.0 to 1.2 s later; a broken source published nothing and the host kept ticking; fixing it reloaded; a refused DLL was reported once and not retried; a deleted `current.txt` printed one `waiting` line. Keeping `frame` across the real schema change was observed on macOS with an earlier version of this lesson, where one program built and reloaded. The two-terminal run with your real engine is yours to confirm.
 
-**Predict, then check.** After step 3, quit `devenv` and start it again without saving anything. What does it run, and with what count? (It loads `engine_4`, the refused `i32 frame` build, because `current.txt` names the newest **successful build**, not the running module. Its count starts from `0`: state lives in the host's pages, and a new process has new pages.)
+**Predict, then check.**
+
+1. Stop `devenv`, leave the host running, and run `build.exe engine` by hand. Does the host reload? (Yes. It watches what was published, not who published it.)
+2. While a slow engine build runs, do `host: frame` lines stop? (No. The compiler is in another process.)
+3. After step 3's refused build, quit the host and start it again without saving anything. What does it run, and with what count? (It loads `engine_4`, the refused `i32 frame` build, because `current.txt` names the newest **successful build**, not the running module. Its count starts from `0`: state lives in the host's pages, and a new process has new pages.)
 
 Common failures:
 
-- **`devenv: ... (run build engine first)`**: there's no `out/engine/current.txt` yet. Run `build engine`.
-- **`LNK1104: cannot open file 'out\devenv.exe'`** from `build host`: `devenv` is still running, and Windows won't let the linker replace a running executable (the same as `out\memory_test.exe` in Lesson 04). Stop it with Ctrl+C first.
-- **Don't stop it with `taskkill /im devenv.exe`.** Visual Studio's IDE is also called [`devenv.exe`](https://learn.microsoft.com/en-us/visualstudio/ide/reference/devenv-command-line-switches), and `/im` matches every process with that name. Use Ctrl+C in its terminal, or Task Manager's path column to pick the right one.
-- **Nothing happens after a save**: the file isn't `engine/engine.c` or `engine/engine.mem`. Add it to `engine_files` and rebuild the host.
-- **`devenv: kept ...: build.exe engine failed (exit code 1)`**: the engine didn't compile; the builder's error is printed just above. Fix it and save again; V1 kept running meanwhile.
-- **`out/engine/` fills up with `engine_N` files.** Every build keeps its DLL, because a running host may still have it loaded. Delete old ones while `devenv` isn't running.
+- **`host: ... (run build engine first)`**: there's no `out/engine/current.txt` yet. Run `build engine`.
+- **`devenv` says PUBLISHED and the host says nothing**: the host was started from another directory, or it's an old `host.exe` that only ticks three times. Run `build.exe host` and start it from the repository root.
+- **Nothing happens in `devenv` after a save**: the file isn't directly inside a watched directory, or isn't a `.c`, `.h`, `.mem`, or `.inc` file. Add its directory to the set and run `build.exe devenv`.
+- **`LNK1104: cannot open file 'out\host.exe'` or `'out\devenv.exe'`**: that program is still running, and Windows won't let the linker replace a running executable. Stop it with Ctrl+C first.
+- **Don't stop yours with `taskkill /im devenv.exe`.** Visual Studio's IDE is also called [`devenv.exe`](https://learn.microsoft.com/en-us/visualstudio/ide/reference/devenv-command-line-switches), and `/im` matches every process with that name. Use Ctrl+C in its terminal.
+- **`host: waiting for ...current.txt...`**: the pointer file was deleted while the host runs. Stop the host before cleaning `out/engine/`. The next build starts again at `engine_0`, a name the host may still have loaded, or may have acted on already and will ignore.
+- **`out/engine/` fills up with `engine_N` files.** Every build keeps its DLL, because a running host may still have it loaded. Delete old ones while no host is running.
+
+On Windows the count climbs more slowly: [`Sleep`](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-sleep) rounds to the system timer's resolution, so 16 ms is often closer to 31, and a poll every 15 frames is closer to half a second.
 
 ## What you proved
 
-- **A reload is six public, test-driven steps**: build (injected), `reload_snapshot`, `reload_open`, `reload_place`, `migrate_block` from the snapshot, `reload_swap`. `Reload.MigratesHpIntoV2InPlace` runs all of them with a fake build: V2's own code reads `hp = 37` and `ammo = 12` at the same base address, and V1's image is released.
+- **The tests replicate the host.** `Reload.MigratesHpIntoV2InPlace` publishes a path and calls `reload_watch_init` and `reload_poll`, the two calls `host.c` makes. V2's own code then reads `hp = 37` and `ammo = 12` at the same base address, and V1's image is released.
+- **A reload is five public, test-driven steps** behind one poll: `reload_snapshot`, `reload_open`, `reload_place`, `migrate_block` from the snapshot, `reload_swap`.
+- **One published path, one attempt.** `ReloadPoll.*` pins down that an unchanged path does nothing, a refused DLL isn't retried, a half-written pointer file is waited out, and an unreadable one is reported.
 - **Lifetimes decide where every byte goes.** The snapshot and V2's trial layout live in a reload arena reset at the start of every reload; the current layout lives in a layout arena reset only at a swap. `Reload.ResetsTheReloadArenaEveryReload` reloads V1 → V2 → V1 with one pair of arenas.
 - **In place is safe because the copies read the snapshot.** V2's `init` rewrites the block before the plan exists, and copying from the block would read `0` (§7).
-- **Every failure leaves V1 current with its own bytes**: a failed build, a candidate refused before it touches the block (`wrong_abi`, `snapshot_v1`, `zero_state`), and a candidate refused after it did (`init_fails`, `engine_bad`, a layout arena too small). Rejected modules are unloaded.
-- **The real build plugs in**: `ReloadIntegration.RebuildsTheRealEngine`, run on purpose, reloads a freshly compiled engine into the same block.
-- **`devenv` reloads on save**, keeps the engine's `frame` count across a field added in front of it, and refuses an incompatible change while V1 keeps running.
+- **Every failure leaves V1 current with its own bytes**: a candidate refused before it touches the block (`wrong_abi`, `snapshot_v1`, `zero_state`), and a candidate refused after it did (`init_fails`, `engine_bad`, a layout arena too small). Rejected modules are unloaded. A failed *build* never reaches the host at all, because it publishes nothing.
+- **Building and reloading are separate programs.** `devenv` turns a save into a published DLL; `host` turns a published DLL into migrated state. Neither tells the other what to do.
 
-What you haven't proved: the loop itself has no unit test, only the manual run. The reload blocks the frame while the compiler runs. A state bigger than the 8 MB reload arena is refused rather than handled. And nothing checks that V2's `engine_update` is compatible with V1's: the host trusts the ABI version.
+What you haven't proved: the two loops have no unit tests, only the manual run. A state bigger than the 8 MB reload arena is refused rather than handled. If the builder stalls between truncating and writing `current.txt` for longer than one poll, the host tries the partial path, refuses it once, and picks up the complete path afterwards. And nothing checks that V2's `engine_update` is compatible with V1's: the host trusts the ABI version.
 
-Next: back to the [roadmap](README.md). Arrays ([Lesson 15](15-array-migration-tutorial.md)) go through this same pipeline unchanged, because `migrate_block` already copies whatever the plan says.
+Next: [19 · `devenv`](19-devenv-tutorial.md) improves it once more: one command opens your editor, the host, and the debugger. Arrays ([Lesson 15](15-array-migration-tutorial.md)) go through this same pipeline unchanged, because `migrate_block` already copies whatever the plan says.
 
 ## Sources and further reading
 
 - Microsoft, [`VirtualAlloc`](https://learn.microsoft.com/en-us/windows/win32/api/memoryapi/nf-memoryapi-virtualalloc): committing an already-committed page "does not cause the function to fail", which is what lets V2 commit inside V1's range without disturbing it.
 - Microsoft, [`LoadLibraryA`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibrarya): loading a module that's already loaded returns the existing one, which is why every engine build needs its own file name.
-- WG14, [C99 draft N1256](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf): §7.21.2.1 for why `memcpy` between overlapping objects is undefined; §7.20.4.5 for `getenv`.
-- sheredom, [`utest.h`](https://github.com/sheredom/utest.h): `UTEST_SKIP` for parked and opt-in tests.
-- Microsoft, [Compiler warning C4996](https://learn.microsoft.com/en-us/cpp/error-messages/compiler-warnings/compiler-warning-level-3-c4996) and [`#pragma warning`](https://learn.microsoft.com/en-us/cpp/preprocessor/warning): why MSVC flags `getenv`, and how `suppress` limits the silence to one line.
+- WG14, [C99 draft N1256](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf): §7.21.2.1 for why `memcpy` between overlapping objects is undefined.
+- sheredom, [`utest.h`](https://github.com/sheredom/utest.h): `UTEST_SKIP` for parked tests.
 - Ryan Fleury, [Untangling Lifetimes: The Arena Allocator](https://www.rfleury.com/p/untangling-lifetimes-the-arena-allocator): the per-lifetime arenas §1 applies to a reload.

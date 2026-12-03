@@ -268,7 +268,7 @@ UTEST(MemberLayout, PlacesFirstMemberAtZero)
 }
 ```
 
-Add both source files to `TEST_SOURCES` in `memorymigration/memory/builder.c`, before `PLATFORM_SOURCE`, and the header to `TEST_HEADERS` so `build watch` sees edits to it:
+Add both source files to `TEST_SOURCES` in `memorymigration/memory/builder.c`, before `PLATFORM_SOURCE`:
 
 ```c file:memorymigration/memory/builder.c
 #define TEST_SOURCES                \
@@ -276,16 +276,9 @@ Add both source files to `TEST_SOURCES` in `memorymigration/memory/builder.c`, b
     TESTS "layout_test.c",          \
     LIBRARY "member_layout.c",      \
     PLATFORM_SOURCE
-
-// ... (existing test_compile_command and test_compile_command_count) ...
-
-#define TEST_HEADERS                \
-    // ... (your existing headers, ending with "engine_string.h") ...
-    "engine_string.h",              \
-    LIBRARY "member_layout.h"
 ```
 
-The `// ...` lines mark entries you keep; don't type them into the macro. Every line except the last ends with `\`, so add one to the line that used to be last in `TEST_HEADERS`. `build.exe` carries its own compiled copy of these lists (Lesson 04 §3), so rerun the bootstrap script once: `build.bat` on Windows, `./build.sh` on POSIX.
+The `// ...` lines mark entries you keep; don't type them into the macro. Every line except the last ends with `\`. A running `devenv` picks the list up on save; otherwise rerun the bootstrap script once: `build.bat` on Windows, `./build.sh` on POSIX.
 
 > [!failure] Red
 > The bootstrap script builds and runs the tests. `MemberLayout.PlacesFirstMemberAtZero` fails: the stub returns `(size_t)-1`. Under clang:
@@ -347,15 +340,7 @@ size_t member_offset(size_t cursor, size_t alignment)
 }
 ```
 
-Run `out\memory_test.exe --filter=MemberLayout.*` (POSIX: `out/memory_test '--filter=MemberLayout.*'`) after the build. Both cases should pass. Now append one `Record` test to compare the full calculation from §4 with the compiler. Add `#include "fixtures/record_fixture.h"` below `#include "member_layout.h"` at the top of `layout_test.c`, so the compiler test uses the same `Record` definition as §1. The path is relative to `layout_test.c`, so neither compiler needs another include directory. Add the fixture to `TEST_HEADERS` too, after `member_layout.h`, and rerun the bootstrap script for the list change:
-
-```c file:memorymigration/memory/builder.c
-    // ... (your existing TEST_HEADERS entries)
-    LIBRARY "member_layout.h",      \
-    TESTS "fixtures/record_fixture.h"
-```
-
-The forward slash works on Windows too: the platform layer's `open_file` passes the path to `CreateFileA`, which accepts `/` as a separator ([Microsoft: Naming files, paths, and namespaces](https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file#namespaces): the Windows file I/O functions convert `/` to `\`). `Watch.EveryWatchedFileExists` from Lesson 04 checks the new entry.
+Run `out\memory_test.exe --filter=MemberLayout.*` (POSIX: `out/memory_test '--filter=MemberLayout.*'`) after the build. Both cases should pass. Now append one `Record` test to compare the full calculation from §4 with the compiler. Add `#include "fixtures/record_fixture.h"` below `#include "member_layout.h"` at the top of `layout_test.c`, so the compiler test uses the same `Record` definition as §1. The path is relative to `layout_test.c`, so neither compiler needs another include directory.
 
 Use four explicit calls instead of walking the AST yet. In C the struct's name is `struct Record`; the fixture has no `typedef`. Start with the obvious guess for the struct size, the byte after the last member:
 

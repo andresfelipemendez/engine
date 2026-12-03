@@ -7,7 +7,7 @@
 >
 > 🛡️ **Reject** null and undersized blocks without writing a header, and prove it with the arena's poison.
 
-**Prerequisites.** Finish Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md). You need `test_arena_reset()` from Lesson 03, and from Lesson 04 the `TEST_SOURCES` and `TEST_HEADERS` lists in `memorymigration/memory/builder.c`. Run every command from the repository root: in the **x64 Native Tools Command Prompt for VS** on Windows, or any terminal with `cc` on macOS or Linux.
+**Prerequisites.** Finish Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md). You need `test_arena_reset()` from Lesson 03, and from Lesson 04 the `TEST_SOURCES` list in `memorymigration/memory/builder.c`. Run every command from the repository root: in the **x64 Native Tools Command Prompt for VS** on Windows, or any terminal with `cc` on macOS or Linux.
 
 **Where this fits in migration.** The host supplies writable bytes; engine-side initialization gives those bytes a structure. Here the test plays the host and checks the simplest header before there are any regions to migrate. In Lesson 08, initialization will reserve regions as well; in Lesson 14, the destination DLL initializes its own block before the host copies values into it.
 
@@ -76,7 +76,7 @@ Create the test file with its includes only. `test_arena.h` brings in `Arena` an
 #include "test_arena.h"
 ```
 
-Now open `memorymigration/memory/builder.c` and add the files to Lesson 04's lists. In `TEST_SOURCES`, add two lines directly before `PLATFORM_SOURCE`, which stays last. In `TEST_HEADERS`, add `memory.h` after `builder.h`:
+Now open `memorymigration/memory/builder.c` and add the files to Lesson 04's list: two lines directly before `PLATFORM_SOURCE`, which stays last. Headers need no entry, because `devenv` watches whole directories.
 
 ```c file:memorymigration/memory/builder.c
 #define TEST_SOURCES                \
@@ -84,28 +84,19 @@ Now open `memorymigration/memory/builder.c` and add the files to Lesson 04's lis
     TESTS "memory_test.c",          \
     LIBRARY "memory.c",             \
     PLATFORM_SOURCE
-
-// ... existing test_compile_command and test_compile_command_count ...
-
-#define TEST_HEADERS                \
-    // ... existing lines through LIBRARY "builder.h" ...
-    LIBRARY "memory.h",             \
-    "platform.h",                   \
-    // ... existing error.h and engine_string.h lines ...
 ```
 
 The `// ...` lines mark code you keep; don't type them into the macro. Every line except the last ends with `\`.
 
-`build.exe` carries its own compiled copy of these lists (Lesson 04 §3), so rebuild it. If `build watch` is running, stop it with Ctrl+C first. Then run the bootstrap script, which rebuilds the builder and runs the tests once: `build.bat` on Windows, `./build.sh` on POSIX. To keep watching afterwards, pass the argument through: `build.bat watch` or `./build.sh watch`.
+If `devenv` is running, it picks the new list up when you save. Otherwise run the bootstrap script, which rebuilds the builder and runs the tests once: `build.bat` on Windows, `./build.sh` on POSIX.
 
 > [!success] Green
-> The same tests as at the end of Lesson 04 pass, plus nothing new: `memory_test.c` has no tests yet. `Watch.EveryWatchedFileExists` now also checks that `memorymigration/memory/memory.h` exists.
+> The same tests as at the end of Lesson 04 pass, plus nothing new: `memory_test.c` has no tests yet.
 
 **Common failures**
 
-- `Watch.EveryWatchedFileExists` fails with a `Message :` naming `memory.h`: the path in `TEST_HEADERS` has a typo, or the file is somewhere else.
 - `cannot open source file` (MSVC `C1083`) or `no such file or directory` for `memory_test.c`: you listed it before creating it, or it's in `memorymigration/memory/` instead of `memory_test/`.
-- The new files seem to be ignored, and a later test you add never runs: `build.exe` still has the old lists. Rerun the bootstrap script.
+- The new files seem to be ignored, and a later test you add never runs: `build.exe` still has the old list. Rerun the bootstrap script, or save with `devenv` running.
 
 To see only this lesson's tests after a build, filter by set:
 
@@ -274,6 +265,6 @@ Run `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filt
 
 - `memory_init` writes a header with `front` just past itself and `back` at the block's end, on bytes the test took from the shared arena.
 - A null block and an undersized block are rejected, and the poison shows the undersized one got no header.
-- The memory library and its tests are in the builder's lists, so `build` and `build watch` pick them up.
+- The memory library and its tests are in the builder's lists, so `build` and `devenv` pick them up.
 
 What you haven't proved: nothing reads or moves state yet. Move on once valid storage initializes and both invalid inputs are rejected. **Next:** [06 · First memory migration test](06-first-memory-migration-test.md) adds its tests to this same `memory_test.c`.

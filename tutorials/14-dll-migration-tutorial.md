@@ -24,6 +24,8 @@
 
 Lesson 18's reload pipeline is built from these pieces: it snapshots V1's layout into a per-reload arena, opens V2 beside V1, and calls `migrate_block`. Lesson 17 makes `build` produce real engine DLLs the same way it produces this lesson's fixtures.
 
+**The test program plays the host.** `host.exe` doesn't exist until Lesson 17, and when it does, it's a loop around `engine_host.c`, the library you write here. The tests call those same functions on fixture DLLs, so every assertion in this lesson is an assertion about what the host does at runtime. Neither one ever runs a compiler: the DLLs are already on disk when they load them, put there by `build`.
+
 **How every checkpoint works.** Every function with logic in it is public and gets its own tests. You write a test, add a stub so it compiles, watch an assertion fail, pass it with the simplest code (often a hard-coded value), then write the next test that breaks the shortcut. When a test passes on its first run, you break the code on purpose to prove the test can fail. If a check has to come before its test because the failing run would crash, the lesson says so and pins the check right after.
 
 Red outputs below show clang's form, which prints both values (`Actual : 0 vs 16`). MSVC's C compiler prints only `Failure (Expected == Actual)` with the file and line ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60) explains why); `*_MSG` assertions print their message on both.
@@ -43,7 +45,7 @@ Here is every file the lesson touches:
 | `memorymigration/memory/arena.h/.c` | `arena_push` (new), `arena_alloc` | the test program; `build.exe`; every fixture DLL that copies a layout |
 | `memorymigration/memory/layout_snapshot.h/.c` (new) | copy a layout into an arena; `capture_layout` | the test program; the same fixture DLLs |
 | `memorymigration/memory/memory.h/.c` | `migrate_block` (new) | the test program |
-| `memorymigration/memory/engine_host.h/.c` (new) | open and close modules and instances | the test program (Lesson 17's host too) |
+| `memorymigration/memory/engine_host.h/.c` (new) | open and close modules and instances | the test program (and `host.exe` from Lesson 17) |
 | `memorymigration/memory/engine_api.h` | `ENGINE_EXPORT` (new, if Lesson 13 didn't add it) | everything above, and every generated output |
 | `memorymigration/memory/templates/memory_layout_suffix.inc` | the exported functions every generated layout gets | each generated `memory_layout.inc` |
 | `platform.h`, `msvc.c`, `posix.c` (repository root) | `library_symbol`, `unload_library` (new); POSIX `load_library` (new) | the test program; `build.exe` |
@@ -465,7 +467,7 @@ void arena_reset(Arena *arena)
 
 The snapshot code runs **inside each DLL**: the DLL knows its private tables and copies them into the arena the host lends it. It's also ordinary portable C, so the test program compiles it too, and the tests call it directly. Compiling the same `.c` file into both is deliberate: the library and the DLLs can't drift apart.
 
-Create `memorymigration/memory/layout_snapshot.h` and `layout_snapshot.c`, and `memorymigration/memory_test/snapshot_test.c`. Add the two `.c` files to `TEST_SOURCES` in `memorymigration/memory/builder.c`, directly before `PLATFORM_SOURCE`, and the header to `TEST_HEADERS`:
+Create `memorymigration/memory/layout_snapshot.h` and `layout_snapshot.c`, and `memorymigration/memory_test/snapshot_test.c`. Add the two `.c` files to `TEST_SOURCES` in `memorymigration/memory/builder.c`, directly before `PLATFORM_SOURCE`:
 
 ```c file:memorymigration/memory/builder.c
 #define TEST_SOURCES                \
@@ -473,16 +475,9 @@ Create `memorymigration/memory/layout_snapshot.h` and `layout_snapshot.c`, and `
     TESTS "snapshot_test.c",        \
     LIBRARY "layout_snapshot.c",    \
     PLATFORM_SOURCE
-
-// ... existing test_compile_command ...
-
-#define TEST_HEADERS                \
-    // ... existing entries through LIBRARY "engine_api.h" ...
-    LIBRARY "layout_snapshot.h",    \
-    // ... existing platform.h, error.h, engine_string.h ...
 ```
 
-The lists changed, so rerun the bootstrap script once (`build.bat` / `./build.sh`): `build.exe` carries its own compiled copy of them (Lesson 04 §3).
+A running `devenv` picks the new list up on save. Otherwise rerun the bootstrap script once (`build.bat` / `./build.sh`): `build.exe` carries its own compiled copy of the list (Lesson 04 §3).
 
 ```c file:memorymigration/memory/layout_snapshot.h
 #ifndef LAYOUT_SNAPSHOT_H
@@ -1388,7 +1383,7 @@ Two facts shape how. The generated files must exist **before** anything includes
 
 The order inside `build` becomes: generate the schemas, run each fixture command, then compile and run the tests. §4.1 adds the fixture DLLs to the same command list.
 
-**Tell the builder what to generate and compile.** In `memorymigration/memory/builder.h`, after the `watched_files` declarations, add:
+**Tell the builder what to generate and compile.** In `memorymigration/memory/builder.h`, after the existing `extern` declarations, add:
 
 ```c file:memorymigration/memory/builder.h
 // ... existing extern declarations ...
@@ -1450,28 +1445,16 @@ const char *const test_compile_command[] = {
 };
 ```
 
-`TEST_OBJECTS` stays out of `TEST_SOURCES` on purpose: `watched_files` is built from `TEST_SOURCES`, and an object file is an output, not something you edit. Watch the files you **do** edit instead. Add a third list after `TEST_HEADERS` and include it in `watched_files`, skipping any template Lesson 13 already put in `TEST_HEADERS`:
+`TEST_OBJECTS` stays out of `TEST_SOURCES` on purpose: an object file is an output, not something you edit. The schemas and templates are inputs you **do** edit, in directories `devenv` doesn't watch yet. Add them in `devenv.c`, skipping any that Lesson 13 already added, then stop `devenv` and run the bootstrap script:
 
-```c file:memorymigration/memory/builder.c
-// ... existing TEST_HEADERS ...
-
-/* Generated from or compiled into fixtures, not into the test program. */
-#define FIXTURE_FILES                               \
-    TESTS "generated_v1.c",                         \
-    TESTS "generated_v2.c",                         \
-    TESTS "schemas" SLASH "player-v1.mem",          \
-    TESTS "schemas" SLASH "player-v2.mem",          \
-    LIBRARY "templates" SLASH "memory_layout_prefix.inc", \
-    LIBRARY "templates" SLASH "memory_layout_suffix.inc"
-
-const char *const watched_files[] = { TEST_SOURCES, TEST_HEADERS, FIXTURE_FILES };
-// ... existing watched_file_count ...
+```c file:devenv.c
+static const char *const directories[] = { ".", "memory", "memory_test", "memory_test/schemas", "memory/templates" };
 ```
 
-`Watch.EveryWatchedFileExists` (Lesson 04 §6.4) checks this list, so add each file to it only once the file exists. Finally, the two lists `build` runs, before `build_command`:
+A fixture's `.c` file lives directly in `memory_test/`, so it's watched already. Now add the two lists `build` runs, before `build_command`:
 
 ```c file:memorymigration/memory/builder.c
-// ... existing watched_files and watched_file_count ...
+// ... existing test_compile_command_count ...
 
 /* build generates each schema into its directory before running any fixture command. */
 const FixtureSchema fixture_schemas[] = {
@@ -1509,7 +1492,7 @@ The list is named for what fills most of it from §4.1 on; the first two entries
 // ... existing <stdio.h>, <string.h>, POLL_MS ...
 ```
 
-Then add `build_fixtures` above `build_and_test`, give `build_and_test` the arena, and call `build_fixtures` first:
+Then add `build_fixtures` above `compile_tests`, give `compile_tests` and `build_and_test` the arena, and call `build_fixtures` first in `compile_tests`. That one call covers both ways the test program gets built: plain `build`, and `build tests`, the command `devenv` runs on every save ([Lesson 04 §7](04-test-watch-tutorial.md#7.%20Split%20the%20jobs%2C%20then%20improve%20%60devenv.c%60)).
 
 ```c file:build.c
 /* Generates the schemas, then runs every fixture command. Not unit-tested: glue over tested calls, like build_and_test. */
@@ -1545,26 +1528,38 @@ int build_fixtures(Arena *arena)
     return 0;
 }
 
+int compile_tests(Arena *arena, String compile_command)
+{
+    Error err = {0};
+    int exit_code = 0;
+
+    /* Fixtures first: the test program links the objects they produce. */
+    if (build_fixtures(arena) != 0) {
+        return 1;
+    }
+    // ... existing compile step ...
+}
+
 int build_and_test(Arena *arena, String compile_command)
 {
     Error err = {0};
     int exit_code = 0;
 
-    if (build_fixtures(arena) != 0) {
+    if (compile_tests(arena, compile_command) != 0) {
         return 1;
     }
-    // ... existing compile and run steps ...
+    // ... existing run step ...
 }
 ```
 
-Change the three callers to pass the arena: `build_and_test(arena, compile_command)` twice in `watch`, and `build_and_test(&arena, compile_command)` in `main`. In `main`, raise the commitment so one schema's parse tree and output text fit beside the command line:
+Change the two calls in `main` to pass the arena: `build_and_test(&arena, compile_command)` and `compile_tests(&arena, compile_command)`. `devenv.c` doesn't change for this: it only runs `build tests` and reads the exit status. In `main`, raise the commitment so one schema's parse tree and output text fit beside the command line:
 
 ```c file:build.c
 int main(int argc, char **argv)
 {
     Error err = {0};
     PlatformPages pages = {0};
-    /* 1 MB: the command line, the timestamp arrays, and scratch for generating one schema at a time. */
+    /* 1 MB: the command line and scratch for generating one schema at a time. */
     size_t bytes = 1u << 20;
     // ... existing reserve_pages, commit_pages, arena_init, build_command, and argv dispatch ...
 }
@@ -1573,7 +1568,7 @@ int main(int argc, char **argv)
 Four decisions to notice:
 
 - **The call assumes Lesson 13's `generate_memory_file(Arena *, String schema_path, String output_dir, Error *)`.** If your signature differs, keep its arguments and change only this call. Lesson 13's acceptance tests call the same function; this is the first caller outside the tests.
-- **`Arena scratch = *arena;` per schema.** Generation needs scratch memory (the schema text, the tree, the emitted text), and nothing from it survives once the files are written. A copy of the cursor gives every schema the same bytes again, the frame-arena idea from Lesson 03 without a reset call. The `watch` loop's timestamp arrays sit below `arena->used`, so they're never overwritten.
+- **`Arena scratch = *arena;` per schema.** Generation needs scratch memory (the schema text, the tree, the emitted text), and nothing from it survives once the files are written. A copy of the cursor gives every schema the same bytes again, the frame-arena idea from Lesson 03 without a reset call. The compile command `main` built earlier sits below `arena->used`, so it's never overwritten.
 - **`String_cstr`** (from `engine_string.h`) wraps a terminated C string in a `String`; the `S()` macro only takes literals.
 - **A failed fixture stops the build** and prints the whole command line, so you can paste it into a terminal and read the compiler's errors on their own.
 
@@ -1797,17 +1792,6 @@ const char *const fixture_dll_commands[] = {
 ```
 
 `-I out/generated/v1` makes `#include "memory_layout.inc"` find V1's generated file; `-I memorymigration/memory` (in the macro) finds `layout_snapshot.h` and `arena.h`. `layout_snapshot.c` and `arena.c` are compiled into the DLL because the template's exports call them: each DLL carries its own copy, and only the `Arena` **type** crosses the boundary. `cl` takes `-D` as well as `/D`, like `-I`.
-
-Add the three new sources to `FIXTURE_FILES` so `build watch` rebuilds when you edit them:
-
-```c file:memorymigration/memory/builder.c
-#define FIXTURE_FILES                               \
-    // ... existing generated_v1.c and generated_v2.c ...
-    TESTS "fixture_probe.c",                        \
-    TESTS "snapshot_fixture.c",                     \
-    TESTS "abi_fixture.c",                          \
-    // ... existing schemas and templates ...
-```
 
 Rerun the bootstrap script. The suite still passes, and `out/fixtures/` now holds `snapshot_v1`, `wrong_abi`, `no_layout`, and `no_version` (`.dll` or `.so`). `build` rebuilds every fixture on every run, so a DLL can never be older than the generated file it includes.
 
@@ -2039,7 +2023,7 @@ Clearing the handle turns a second unload of the same library into an obvious fa
 
 **Predict:** why check the version *before* resolving the layout exports, when both lookups are cheap? (A different version might export functions with the same names and different signatures. Calling one through the wrong function-pointer type is undefined behavior.)
 
-Create `memorymigration/memory/engine_host.h` and `engine_host.c`. Add `engine_host.c` to `TEST_SOURCES` after `dll_test.c`, and `engine_host.h` to `TEST_HEADERS` after `layout_snapshot.h`. In `dll_test.c`, replace the `engine_api.h` and `../../platform.h` includes with `#include "engine_host.h"`, which brings in both. Rerun the bootstrap script.
+Create `memorymigration/memory/engine_host.h` and `engine_host.c`. Add `engine_host.c` to `TEST_SOURCES` after `dll_test.c`. In `dll_test.c`, replace the `engine_api.h` and `../../platform.h` includes with `#include "engine_host.h"`, which brings in both. Rerun the bootstrap script.
 
 ```c file:memorymigration/memory/engine_host.h
 #ifndef ENGINE_HOST_H
@@ -2433,15 +2417,9 @@ Make the incompatible candidate: create `memorymigration/memory_test/schemas/pla
 struct Player { i32 ammo u32 hp }
 ```
 
-Then tell `build` about all of it in `builder.c`: one more schema, three more DLLs, and two more watched files.
+Then tell `build` about all of it in `builder.c`: one more schema and three more DLLs.
 
 ```c file:memorymigration/memory/builder.c
-// ... existing FIXTURE_FILES entries through abi_fixture.c ...
-    TESTS "engine_fixture.c",                       \
-    // ... existing schemas ...
-    TESTS "schemas" SLASH "player-bad.mem",         \
-    // ... existing templates ...
-
 const FixtureSchema fixture_schemas[] = {
     // ... existing v1 and v2 ...
     { .schema = TESTS "schemas" SLASH "player-bad.mem", .output_dir = GENERATED "bad" },
@@ -2616,7 +2594,7 @@ ENGINE_EXPORT bool ENGINE_CALL engine_init(void *block, uint64_t size, Error *er
 }
 ```
 
-Add it to `FIXTURE_FILES` after `engine_fixture.c`, and three DLLs to the end of `fixture_dll_commands`. Rerun the bootstrap script.
+Add three DLLs to the end of `fixture_dll_commands`. Rerun the bootstrap script.
 
 ```c file:memorymigration/memory/builder.c
 const char *const fixture_dll_commands[] = {

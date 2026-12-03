@@ -1,4 +1,4 @@
-# 00 · Bootstrap: one command builds and runs the tests
+# 00 · Bootstrap: save a file, see the tests run
 
 > [!info] What you'll accomplish
 > 🧹 **Remove** the Visual Studio projects and Google Test, so nothing but C source and a C compiler builds this engine.
@@ -8,18 +8,24 @@
 > 🔨 **Write** `build.c`, a tiny C program that compiles the tests and runs them. You type the compiler command once, to build `build.c` itself; after that, `build` does the rest.
 >
 > 🔴 **See a red**: a failing test prints its file and line, and `build` exits with status 1. Then turn it green.
+>
+> 👀 **Start `devenv`**: the smallest version of your development environment. Save a file, and the tests recompile and run about a second later.
+>
+> ⚡ **Skip `vcvars64.bat`**: `devenv` loads saved compiler paths in milliseconds, from any terminal, and only runs the slow script when they stop working.
 
 **Prerequisites.** On Windows, open the **x64 Native Tools Command Prompt for VS** (there's a shortcut in the repository root) so `cl` is on `PATH`. On macOS or Linux, any terminal with `cc` (clang or GCC). Run every command in this lesson from the repository root.
 
 ## Where this fits
 
-The engine's end goal is a host that rebuilds engine code, loads the new DLL beside the old one, and migrates live memory between them. That host will run a build tool on every change. This lesson starts that tool, in C, and uses it for the job you need first: compiling and running tests.
+The engine's end goal is a running host that loads a new engine DLL beside the old one and migrates live memory between them. The host never builds anything: it only notices that a new DLL has appeared. Building is a separate job with its own two programs, and you start both in this lesson. `build.exe` runs the compiler. `devenv.exe` is your development environment: here it runs `build.exe` every time you save. It gets better as you go, one small step at a time (§9 lists the steps); by [Lesson 19](19-devenv-tutorial.md) it also opens your text editor, starts the host, and attaches the debugger to it. The [roadmap](README.md#Four%20programs) shows all four programs side by side.
+
+This lesson uses the builder for the job you need first: compiling and running tests. That order isn't a detour. The tests are where the host's behavior gets written down: from Lesson 14 on, they load DLLs and migrate memory through the same functions `host.exe` will call.
 
 Until now, tests ran in Visual Studio's Test Explorer through Google Test, which is C++. That meant `extern "C"` blocks in every header, C++20 test files, a NuGet package, and a project file per library. Replacing all of it with one C program has three effects you'll rely on later:
 
 - **Tests are C99**, like the engine. Library headers no longer need `#ifdef __cplusplus` guards.
 - **The same builder runs on Windows and POSIX.** Lesson 01 adds `posix.c` next to `msvc.c`, and the same tests run against both.
-- **The reload pipeline in Lesson 18 calls this builder.** Whatever you teach it here, the host can run later.
+- **`devenv` runs this builder on every save.** From this lesson on, a save recompiles and reruns the tests. In Lesson 18 a save to an engine source builds a new DLL, and the running host picks it up on its own.
 
 The approach follows Tsoding's [nob.h](https://github.com/tsoding/nob.h) ("no build"): the build script is a C program, built by the same compiler it drives. Lesson 17 adds nob's best trick, a builder that notices its own source changed and rebuilds itself.
 
@@ -149,7 +155,7 @@ cc -std=c99 -Wall -Wextra -g -o build build.c
 
 On POSIX, make the script executable once: `chmod +x build.sh`. The `.gitignore` already ignores `build`, `*.exe`, and `out`, so none of these outputs show up in `git status`.
 
-The repository root already has an older `build.bat` (`cl devenv.c`) and `build.c` ("Hello from build!"). Replace both entirely. `devenv.c` comes back in Lesson 17, built by this builder.
+The repository root already has an older `build.bat` (`cl devenv.c`) and `build.c` ("Hello from build!"). Replace both entirely. Leave `devenv.c` on disk: §7 rewrites it. If you have an empty `host.c`, leave it too; Lesson 17 fills it in.
 
 > [!failure] Red
 > Run `build.bat` (Windows) or `./build.sh` (POSIX). Expect the compile lines, then:
@@ -172,7 +178,7 @@ This red proves the important part: the assertion failed, the test program exite
 > [!success] Green
 > Change the expectation in `bootstrap_test.c` to `ASSERT_EQ(2, 1 + 1);` and rename the test to `Bootstrap.RunsATest`. Run the bootstrap script again. Expect `[  PASSED  ] 1 tests.` and exit status `0`.
 
-From now on, after any edit, run `build.exe` (or `./build`) directly. You only rerun the script when `build.c` itself changes. Lesson 17 removes even that.
+From now on, after any edit, run `build.exe` (or `./build`) directly; §7 makes a program do that for you. You only rerun the script when `build.c` itself changes. Lesson 17 removes even that.
 
 **Common failures**
 
@@ -191,7 +197,355 @@ raddbg out\memory_test.exe --filter=Bootstrap.*
 
 On POSIX, use `lldb out/memory_test -- '--filter=Bootstrap.*'` or `gdb --args out/memory_test '--filter=Bootstrap.*'`. Quote the filter: zsh, the default macOS shell, otherwise tries to expand `*` as a file pattern and stops with `no matches found`. The `--filter` argument goes to utest, so you can debug one test at a time. `out\memory_test.exe --list-tests` prints every registered name.
 
-## 7. Predict, then check
+## 7. `devenv`: save a file, see the tests run
+
+You have one command. Now let a program type it for you. `devenv` does one thing in this lesson: when a source file changes, it compiles and runs the builder. That compiles and runs the tests.
+
+It needs to answer one question, "did anything change?", and the cheapest answer is one number. Add up the last-write times of every `.c` and `.h` file in a few directories. A save, a new file, or a deleted file changes the sum.
+
+The loop keeps two numbers: `built`, the sum the last build saw, and `previous`, the sum from the last poll. **Build when the sum differs from `built` and equals `previous`**: something changed, and it has stopped changing. Without the second half, `devenv` could compile a file your editor has only half written.
+
+The repository root has an older `devenv.c`, a prototype that runs `cl` and opens `devenvlib.dll`. Replace it entirely. It uses only the C library and a few OS calls, on purpose: you're about to spend a lesson rewriting `platform.h` and `msvc.c`, and the tool that runs your tests shouldn't break with them.
+
+```c file:devenv.c
+#ifdef _WIN32
+#define _CRT_SECURE_NO_WARNINGS
+#else
+#define _POSIX_C_SOURCE 200809L
+#endif
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define POLL_MS 250
+
+/* ---- what each OS does differently ---- */
+
+static bool is_source(const char *name)
+{
+    size_t length = strlen(name);
+    return length > 2 && (strcmp(name + length - 2, ".c") == 0 || strcmp(name + length - 2, ".h") == 0);
+}
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+#define COMPILE_BUILDER "cl /nologo /std:c11 /W4 /Zi build.c /Fe:.\\build.exe /Fo:out\\ /Fd:out\\"
+#define RUN_BUILDER ".\\build.exe"
+
+static void sleep_ms(unsigned milliseconds)
+{
+    Sleep(milliseconds);
+}
+
+/* Adds up the write times of a directory's sources. Any save, new file, or deletion changes the sum. */
+static uint64_t directory_stamp(const char *directory)
+{
+    char pattern[MAX_PATH];
+    uint64_t sum = 0;
+    WIN32_FIND_DATAA entry;
+    snprintf(pattern, sizeof(pattern), "%s\\*", directory);
+    HANDLE search = FindFirstFileA(pattern, &entry);
+    if (search == INVALID_HANDLE_VALUE) {
+        return 0;
+    }
+    do {
+        if (is_source(entry.cFileName)) {
+            sum += ((uint64_t)entry.ftLastWriteTime.dwHighDateTime << 32) | entry.ftLastWriteTime.dwLowDateTime;
+        }
+    } while (FindNextFileA(search, &entry));
+    FindClose(search);
+    return sum;
+}
+
+#else
+#include <dirent.h>
+#include <sys/stat.h>
+#include <time.h>
+
+#define COMPILE_BUILDER "cc -std=c99 -Wall -Wextra -g -o build build.c"
+#define RUN_BUILDER "./build"
+
+static void sleep_ms(unsigned milliseconds)
+{
+    struct timespec time = { .tv_sec = milliseconds / 1000, .tv_nsec = (long)(milliseconds % 1000) * 1000000 };
+    nanosleep(&time, NULL);
+}
+
+static uint64_t directory_stamp(const char *directory)
+{
+    uint64_t sum = 0;
+    DIR *search = opendir(directory);
+    if (search == NULL) {
+        return 0;
+    }
+    for (struct dirent *entry = readdir(search); entry != NULL; entry = readdir(search)) {
+        char path[1024];
+        struct stat info;
+        snprintf(path, sizeof(path), "%s/%s", directory, entry->d_name);
+        if (is_source(entry->d_name) && stat(path, &info) == 0) {
+            /* st_mtime counts whole seconds; the size tells most quick second saves apart. */
+            sum += (uint64_t)info.st_mtime * 1000003u + (uint64_t)info.st_size;
+        }
+    }
+    closedir(search);
+    return sum;
+}
+#endif
+
+/* ---- the program ---- */
+
+/* Every .c and .h directly inside these is watched. */
+static const char *const directories[] = { ".", "memory", "memory_test" };
+
+static uint64_t sources_stamp(void)
+{
+    uint64_t sum = 0;
+    for (size_t i = 0; i < sizeof(directories) / sizeof(directories[0]); i += 1) {
+        sum += directory_stamp(directories[i]);
+    }
+    return sum;
+}
+
+static void build_and_test(void)
+{
+    printf("\n==== build ====\n");
+    fflush(stdout);
+    /* build.c is compiled too, so a test file you just added to its list is picked up. */
+    if (system(COMPILE_BUILDER) == 0 && system(RUN_BUILDER) == 0) {
+        printf("==== PASS ====\n");
+    } else {
+        printf("==== FAIL ====\n");
+    }
+    fflush(stdout);
+}
+
+int main(void)
+{
+    /* 0 is no build yet, so the first settled poll builds. */
+    uint64_t built = 0;
+    uint64_t previous = 0;
+    for (;;) {
+        uint64_t current = sources_stamp();
+        /* Changed since the last build, and not still changing. */
+        if (current != built && current == previous) {
+            built = current;
+            build_and_test();
+        }
+        previous = current;
+        sleep_ms(POLL_MS);
+    }
+}
+```
+
+What to notice:
+
+- **`built` starts at 0**, which no real sum equals, so the second poll always builds. There's no separate "first build" code.
+- **`built = current` happens before the build.** If you save again while the compiler runs, the next poll sees a new sum and builds again. And a red build doesn't retry itself: it waits for your next save.
+- **`build.c` is compiled on every save.** It costs a fraction of a second. In return, a test file you add to `COMPILE_TESTS` is compiled and run on that same save, with nothing to restart.
+- **There is no list of files**, only directories. A new test file is watched the moment it exists.
+- **`out/` isn't watched.** The build writes there, and a watched output would trigger builds forever.
+- **`.\\build.exe`, not `build.exe`.** Windows doesn't always search the current directory for a bare name.
+
+`directories` uses the layout after [Lesson 01 §0](01-platform-layer-tutorial.md#0.%20Move%20the%20library%20and%20tests%20to%20the%20repository%20root), which moves both folders to the root. Until you do that move, write `"memorymigration/memory"` and `"memorymigration/memory_test"`. A directory that doesn't exist adds nothing to the sum.
+
+Have the bootstrap script compile it too:
+
+```bat file:build.bat
+@echo off
+if not exist out mkdir out
+cl /nologo /std:c11 /W4 /Zi build.c /Fe:build.exe /Fo:out\ /Fd:out\ || exit /b 1
+cl /nologo /std:c11 /W4 /Zi devenv.c /Fe:out\devenv.exe /Fo:out\ /Fd:out\ || exit /b 1
+build.exe %*
+```
+
+```sh file:build.sh
+#!/bin/sh
+set -e
+mkdir -p out
+cc -std=c99 -Wall -Wextra -g -o build build.c
+cc -std=c99 -Wall -Wextra -g -o out/devenv devenv.c
+./build "$@"
+```
+
+> [!warning] Check one line of `build.c` first
+> If yours says `if(!system(TEST_EXE)!=0)`, the `!` is extra: it turns a passing run into exit status 1, so `devenv` would print FAIL over green tests. Make it `if (system(TEST_EXE) != 0)`.
+
+Run the bootstrap script, then start `devenv` by its path, in its own terminal, still in the Native Tools prompt:
+
+```text
+out\devenv.exe           (Windows)
+out/devenv               (macOS, Linux)
+```
+
+Always type the `out\` on Windows: in that prompt, plain `devenv` means Visual Studio. If an old `devenv.exe` is still in the repository root, delete it.
+
+> [!failure] Red
+> Change `ASSERT_EQ(2, 1 + 1)` to `ASSERT_EQ(3, 1 + 1)` in `bootstrap_test.c` and save. Don't touch the terminal. About a second later:
+>
+> ```text
+> ==== build ====
+> build.c
+> test_main.c
+> bootstrap_test.c
+> ...
+> [  FAILED  ] Bootstrap.RunsATest
+> ==== FAIL ====
+> ```
+
+> [!success] Green
+> Change it back and save: `==== PASS ====`.
+
+Delete the semicolon after the assertion and save. Predict: does a test run? (No. The compiler's error appears and then `FAIL`. `build` never reaches the test program, so you can't mistake yesterday's result for today's.) Put it back. Ctrl+C stops `devenv`.
+
+## 8. From any terminal, without waiting for `vcvars64.bat`
+
+On Windows, `devenv` only works in the Native Tools prompt, because that prompt ran `vcvars64.bat`. Running it takes over a second on every start. But what it does is simple: it sets `PATH`, `INCLUDE`, and `LIB` to directories that only change when Visual Studio or the Windows SDK changes. So save its result and reuse it:
+
+1. If the compiler already works, do nothing.
+2. Otherwise load the saved paths. If the compiler works now, done. This is what happens nearly every time.
+3. Otherwise run `vcvars64.bat` once, save what it set, and load that.
+
+Step 3 is what a hardcoded copy can't do. The old `load_env` in `msvc.c` hardcodes `MSVC\14.51.36231`. Compare that with what's installed:
+
+```bat
+dir "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Tools\MSVC"
+```
+
+On the machine this was written on, that version is gone: an update replaced it.
+
+"Works" has to mean more than "`cl` exists", or a removed SDK would go unnoticed until the first `#include <stdio.h>`. `compiler_works` looks for one file from each place a build needs, with [`_searchenv_s`](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/searchenv-s-wsearchenv-s), which searches the directories in an environment variable. It starts no process, so it's fast.
+
+Add this to the `_WIN32` half of `devenv.c`, after `directory_stamp`. Correct `VCVARS` if your Visual Studio is elsewhere:
+
+```c file:devenv.c
+/* The compiler paths, saved by the last run of vcvars64.bat. */
+#define ENV_FILE "out\\vcvars.env"
+/* Change this one line when you move to another Visual Studio. */
+#define VCVARS "C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Auxiliary\\Build\\vcvars64.bat"
+/* Starts from an almost empty environment, so only what vcvars64.bat adds is saved.
+   "set LIB" prints every variable that starts with LIB, so LIBPATH too. */
+#define DUMP_VCVARS \
+    "set INCLUDE=& set LIB=& set LIBPATH=& set \"PATH=%SystemRoot%\\System32;%SystemRoot%\"" \
+    "& call \"" VCVARS "\" >nul 2>nul && (set PATH & set INCLUDE & set LIB) > " ENV_FILE
+
+static bool found(const char *file, const char *variable)
+{
+    char path[_MAX_PATH] = "";
+    return _searchenv_s(file, variable, path, sizeof(path)) == 0 && path[0] != '\0';
+}
+
+/* One file from each place a build needs: the compiler, the CRT, and the Windows SDK. */
+static bool compiler_works(void)
+{
+    return found("cl.exe", "PATH") && found("link.exe", "PATH")
+        && found("vcruntime.h", "INCLUDE") && found("stdio.h", "INCLUDE") && found("windows.h", "INCLUDE")
+        && found("vcruntime.lib", "LIB") && found("ucrt.lib", "LIB") && found("kernel32.lib", "LIB");
+}
+
+/* Every line is NAME=value. What we start later inherits these. */
+static void apply_env_file(void)
+{
+    static char line[32768];
+    static char path[2 * 32768];
+    FILE *file = fopen(ENV_FILE, "r");
+    if (file == NULL) {
+        return;
+    }
+    while (fgets(line, sizeof(line), file) != NULL) {
+        line[strcspn(line, "\r\n")] = '\0';
+        if (_strnicmp(line, "PATH=", 5) == 0) {
+            /* The compiler first, then everything you already had. */
+            const char *old = getenv("PATH");
+            snprintf(path, sizeof(path), "%s;%s", line, old != NULL ? old : "");
+            _putenv(path);
+        } else {
+            _putenv(line);
+        }
+    }
+    fclose(file);
+}
+
+static bool load_env(void)
+{
+    if (compiler_works()) {
+        return true;
+    }
+    apply_env_file();
+    if (compiler_works()) {
+        return true;
+    }
+    printf("devenv: saved compiler paths don't work, running vcvars64.bat once\n");
+    fflush(stdout);
+    CreateDirectoryA("out", NULL);
+    system(DUMP_VCVARS);
+    apply_env_file();
+    return compiler_works();
+}
+```
+
+In the POSIX half, `cc` is always on `PATH`:
+
+```c file:devenv.c
+static bool load_env(void)
+{
+    return true;
+}
+```
+
+And call it first in `main`:
+
+```c file:devenv.c
+int main(void)
+{
+    if (!load_env()) {
+        printf("devenv: no compiler\n");
+        return 1;
+    }
+    // ... existing built, previous, and loop ...
+```
+
+- **The dump is three variables and their neighbors**, not everything `set` prints: your environment can hold passwords and tokens, and those don't belong in a file. `out/` is ignored by git, so the file stays on your machine.
+- **`_putenv` changes this process, and children inherit it.** `cl`, `build.exe`, and the `cl` that `build.exe` starts all see the saved paths.
+- **`PATH` keeps its old value** after the compiler's directories, so your editor and other tools are still found.
+
+**Checkpoint.** Run the bootstrap script one last time from the Native Tools prompt. Then open an ordinary terminal, `cd` to the repository root, and run `out\devenv.exe`:
+
+1. First start: `devenv: saved compiler paths don't work, running vcvars64.bat once`, then a build.
+2. Stop it and start it again: no such line. The build starts at once.
+3. Open `out\vcvars.env`, change one digit of the MSVC version everywhere, save, and start `devenv`. The line is back, the file is correct again, and the build works.
+
+Measured here: 1.06 s with `vcvars64.bat`, 8 to 9 ms with the saved paths.
+
+> [!note] What was run for §7 and §8
+> On Windows with MSVC (`/W4`, no warnings), on a copy of this repository: red, green, a syntax error, a new test file, adding it to `COMPILE_TESTS`, and then editing it, all without restarting `devenv`; each result appeared about 1.0 s after the save. The three steps of §8's checkpoint, for the MSVC version and for the SDK version. §7 was also run on Ubuntu with `cc`, red and green. Nothing was run on macOS.
+
+**Common failures**
+
+- **Nothing prints at all**: `devenv` wasn't started from the repository root, so it found no sources.
+- **`devenv: no compiler`**: the path in `VCVARS` doesn't exist. Find `vcvars64.bat` under your Visual Studio folder and correct it.
+- **`LNK1104: cannot open file 'out\memory_test.exe'`**: the test program is open in a debugger. Close it and save again.
+- **`LNK1104: cannot open file 'out\devenv.exe'` in the bootstrap script**: `devenv` is running. Stop it first.
+- **You installed a newer MSVC and the old one is still there**: the saved paths still work, so they're kept. Delete `out\vcvars.env` to switch.
+
+## 9. How `devenv` grows
+
+It's the same program from here to the end of the roadmap. Each step changes a few lines:
+
+| Lesson | What `devenv` gains |
+| --- | --- |
+| 00 | Save: compile and run the tests. Compiler paths from a saved file. |
+| [01](01-platform-layer-tutorial.md#7.%20Improve%20%60devenv.c%60) | Runs on your platform layer: `run_process` and `sleep_ms` instead of its own. |
+| [04](04-test-watch-tutorial.md) | Change detection becomes tested functions, and it names the directory that changed. |
+| [17](17-builder-tutorial.md) | The builder rebuilds itself, so `devenv` stops doing it; `build devenv` compiles `devenv`. |
+| [18](18-reload-pipeline-tutorial.md) | A second set of sources: saving the engine builds a new DLL. |
+| [19](19-devenv-tutorial.md) | Opens your editor, starts the host, attaches raddbg. |
+
+## 10. Predict, then check
 
 Add a second test, then predict the output before you run it:
 
@@ -205,11 +559,12 @@ UTEST(Bootstrap, KeepsGoingAfterAnExpect)
 }
 ```
 
-How many failure lines does it print, and what if the first check were `ASSERT_EQ`? `EXPECT_EQ` records both failures; `ASSERT_EQ` returns from the test after the first. Run it, compare, then delete this test: it was only there to check your prediction, and leaving it would keep the build red.
+How many failure lines does it print, and what if the first check were `ASSERT_EQ`? `EXPECT_EQ` records both failures; `ASSERT_EQ` returns from the test after the first. Save it with `devenv` running, compare, then delete this test: it was only there to check your prediction, and leaving it would keep the build red.
 
 ## What you proved
 
 - `build` compiles the tests with one explicit file list and passes the test program's status through. A red is visible both on screen and as exit status `1`.
 - Tests are C99 and need no C++ or IDE.
+- `devenv` recompiles and reruns the tests on every save, from any terminal, and repairs its own compiler paths.
 
-What you haven't proved: the builder still depends on the shell through `system()`, and nothing here touches memory or files. **Next:** [01 · Platform layer](01-platform-layer-tutorial.md) gives the engine its own OS boundary (pages, files, processes) on Windows and POSIX, and the builder switches to it.
+What you haven't proved: the builder and `devenv` still depend on the shell through `system()`, the watch rule has no unit test yet (Lesson 04 adds them), and nothing here touches memory or files. **Next:** [01 · Platform layer](01-platform-layer-tutorial.md) gives the engine its own OS boundary (pages, files, processes) on Windows and POSIX, and both tools switch to it. Leave `devenv` running while you work through it.
