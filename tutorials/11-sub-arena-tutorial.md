@@ -5,7 +5,7 @@
 >
 > 🧪 **Prove** that local cursors are independent and scratch bytes can be reused.
 
-**Prerequisites.** Finish [Lesson 08](08-memory-index-tutorial.md): `out\memory_test.exe --filter=Memory*` (POSIX: `out/memory_test '--filter=Memory*'`) passes 5 tests. Work from the repository root. Declarations go in `memorymigration/memory/memory.h` before `#endif`, code in `memory.c`, tests in `memorymigration/memory_test/memory_test.c`; the builder already compiles all three. Run `build.exe` (POSIX: `./build`) after each step. None of these helpers is required by the DLL ABI.
+**Prerequisites.** Finish [Lesson 08](08-memory-index-tutorial.md): `out\memory_test.exe --filter=Memory*` (POSIX: `out/memory_test '--filter=Memory*'`) passes 5 tests. Work from the repository root. Declarations go in `memorymigration/memory/memory.h` before `#endif`, code in `memory.c`, tests in `memorymigration/memory_test/memory_test.c`; the builder already compiles all three. Save after each step. None of these helpers is required by the DLL ABI.
 
 **Where this fits in migration.** The root index lays out the block but does not decide which bytes can be reused after a phase ends. Persistent state may need to survive a reload; scratch bytes do not. Reserve independent ranges so resetting scratch can't release live state. This optional lesson models the state ranges that an arena-backed array can occupy in [Lesson 15](15-array-migration-tutorial.md), not the host's separate arena for layout snapshots.
 
@@ -82,7 +82,7 @@ UTEST(SubArenas, ReservesSeparateAlignedRanges)
 ```
 
 > [!failure] Red
-> Run `build.exe`. `SubArenas.ReservesSeparateAlignedRanges` fails at the first reservation (clang: `Expected : true`, `Actual : false`; MSVC prints only the file and line, see [Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)). If it fails earlier at `front`, complete Lesson 08 first.
+> Save. `SubArenas.ReservesSeparateAlignedRanges` fails at the first reservation (clang: `Expected : true`, `Actual : false`; MSVC prints only the file and line, see [Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)). If it fails earlier at `front`, complete Lesson 08 first.
 
 > [!success] Green
 > Replace the stub body below. Use a fixed four-byte **offset boundary** for this byte-only lesson. The storage in the tests comes from `arena_alloc` with alignment `16`, but the range start alone doesn't establish alignment for arbitrary types, and local byte allocations aren't individually rounded. See [Lesson 02 §4](02-arena-tutorial.md#4.%20Align%20the%20address,%20including%20the%20padding%20in%20the%20fit%20check) before adding typed allocations. This first version trusts the index and assumes the range fits; §§1.1–1.2 add one guard per failure.
@@ -146,7 +146,7 @@ UTEST(SubArenas, CountsPaddingBeforeCheckingFit)
 > The nine-byte request succeeds: scratch starts at `84`, and `front` moves to `93`, one byte past `back` (clang: `Expected : (81u) == (index->front)`, `Actual : 81 vs 93`). The later checks fail too, because the eight-byte request now starts after the bad one. Reservation writes no state bytes, so the overrun shows up only in the assertions.
 
 > [!success] Green
-> Insert the fit check after the padding calculation and before `start`. Run `build.exe`, then `out\memory_test.exe --filter=SubArenas.*` (POSIX: `out/memory_test '--filter=SubArenas.*'`): expect `[  PASSED  ] 2 tests.` If the nine-byte request still succeeds, check that you compare against `usable`, not `gap`.
+> Insert the fit check after the padding calculation and before `start`. Save, then `out\memory_test.exe --filter=SubArenas.*` (POSIX: `out/memory_test '--filter=SubArenas.*'`): expect `[  PASSED  ] 2 tests.` If the nine-byte request still succeeds, check that you compare against `usable`, not `gap`.
 
 ```c file:memorymigration/memory/memory.c
 /* ... inside memory_reserve_sub_arena, after the padding calculation ... */

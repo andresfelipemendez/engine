@@ -1,0 +1,12 @@
+CompileFlags:
+  Add: [-std=c99, -Wall, -Wextra]
+---
+If:
+  PathMatch: .*\.h
+CompileFlags:
+  Add: [-xc-header]
+---
+If:
+  PathMatch: posix\.c
+Diagnostics:
+  Suppress: '*'

@@ -5,7 +5,7 @@
 >
 > 📏 **Compute** member offsets and compare the result with the compiler.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `build.exe` (Windows) or `./build` (POSIX) compiles and runs the C99 test program from the lists in `memorymigration/memory/builder.c`. Revisit [Lesson 02's arena alignment](02-arena-tutorial.md#4.%20Align%20the%20address%2C%20including%20the%20padding%20in%20the%20fit%20check): §5 reuses its remainder rule. For the parser sketch, use the [Lesson 12 scanner](12-lexer-tutorial.md) with `struct` and braces from [Lesson 13 §2](13-c-codegen-tutorial.md#2.%20Teach%20the%20lexer%20just%20three%20new%20tokens) and the `Parser`, `parser_init`, `take`, and `spelling_is` from [Lesson 13 §§3.3–3.5](13-c-codegen-tutorial.md#3.3%20%60parser_init%60:%20load%20the%20first%20token). For the runnable checkpoint, you only need the `Record` fixture in §1 and the tests in §5; you can skip the parser sketch in §§2–3. `member_offset` is library code, so it goes in `memorymigration/memory/`; keep the fixtures and tests in `memorymigration/memory_test/`. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `devenv` compiles and runs the C99 test program from the lists in `memorymigration/memory/builder.c`. Revisit [Lesson 02's arena alignment](02-arena-tutorial.md#4.%20Align%20the%20address%2C%20including%20the%20padding%20in%20the%20fit%20check): §5 reuses its remainder rule. For the parser sketch, use the [Lesson 12 scanner](12-lexer-tutorial.md) with `struct` and braces from [Lesson 13 §2](13-c-codegen-tutorial.md#2.%20Teach%20the%20lexer%20just%20three%20new%20tokens) and the `Parser`, `parser_init`, `take`, and `spelling_is` from [Lesson 13 §§3.3–3.5](13-c-codegen-tutorial.md#3.3%20%60parser_init%60:%20load%20the%20first%20token). For the runnable checkpoint, you only need the `Record` fixture in §1 and the tests in §5; you can skip the parser sketch in §§2–3. `member_offset` is library code, so it goes in `memorymigration/memory/`; keep the fixtures and tests in `memorymigration/memory_test/`. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
 
 **Where this fits in migration.** The main path in [Lesson 13](13-c-codegen-tutorial.md) asks the compiler for `offsetof` and `sizeof`; the host doesn't implement the compiler's layout rules. This optional detour lets you predict those numbers yourself. First parse a small C declaration into an abstract syntax tree (AST), a structured description of its declarations. Then compute its layout under one target's rules and compare with the compiler. If parsing and layout disagree, neither lesson changes what the runtime host reads from a DLL. Work through one struct first; the parser snippets are a sketch, not a complete C parser.
 
@@ -19,7 +19,7 @@
 > 3. In C a struct tag is not a type name. Write `struct Record` in `offsetof` and `sizeof`, and give `OneMember` and `TwoMembers` a `typedef`, as §5 shows.
 > 4. Delete the `#ifdef __cplusplus` / `extern "C"` blocks from `member_layout.h`. Tests are C now. `member_layout.c` doesn't change.
 > 5. The tests use no `malloc`, so nothing moves to the test arena.
-> 6. Add the files to `builder.c` as in §5, rerun `build.bat` (POSIX: `./build.sh`), then run `out\memory_test.exe --filter=MemberLayout.*` (POSIX: `out/memory_test '--filter=MemberLayout.*'`). Expect `[  PASSED  ] 3 tests.`
+> 6. Add the files to `builder.c` as in §5, save, then run `out\memory_test.exe --filter=MemberLayout.*` (POSIX: `out/memory_test '--filter=MemberLayout.*'`). Expect `[  PASSED  ] 3 tests.`
 
 ## 1. Pick a tiny grammar and an expected result
 
@@ -278,10 +278,10 @@ Add both source files to `TEST_SOURCES` in `memorymigration/memory/builder.c`, b
     PLATFORM_SOURCE
 ```
 
-The `// ...` lines mark entries you keep; don't type them into the macro. Every line except the last ends with `\`. A running `devenv` picks the list up on save; otherwise rerun the bootstrap script once: `build.bat` on Windows, `./build.sh` on POSIX.
+The `// ...` lines mark entries you keep; don't type them into the macro. Every line except the last ends with `\`. `devenv` picks the list up when you save: it recompiles the builder before every build.
 
 > [!failure] Red
-> The bootstrap script builds and runs the tests. `MemberLayout.PlacesFirstMemberAtZero` fails: the stub returns `(size_t)-1`. Under clang:
+> Save. `MemberLayout.PlacesFirstMemberAtZero` fails: the stub returns `(size_t)-1`. Under clang:
 >
 > ```text
 > memorymigration/memory_test/layout_test.c:13: Failure
@@ -291,10 +291,10 @@ The `// ...` lines mark entries you keep; don't type them into the macro. Every 
 >
 > MSVC prints only `memorymigration\memory_test\layout_test.c:13: Failure (Expected == Actual)`, without the values ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
 
-**Common failure:** `cannot open source file` (MSVC `C1083`) or `no such file or directory` for `layout_test.c` or `member_layout.c` means a path in `TEST_SOURCES` has a typo. An unresolved `member_offset` at link time means `LIBRARY "member_layout.c"` is missing from `TEST_SOURCES`, or you didn't rerun the bootstrap script after editing the list.
+**Common failure:** `cannot open source file` (MSVC `C1083`) or `no such file or directory` for `layout_test.c` or `member_layout.c` means a path in `TEST_SOURCES` has a typo. An unresolved `member_offset` at link time means `LIBRARY "member_layout.c"` is missing from `TEST_SOURCES`, or you haven't saved the list.
 
 > [!success] Green
-> Fake it: return the cursor unchanged. Run `build.exe` (POSIX: `./build`). At the start of this struct there is no padding.
+> Fake it: return the cursor unchanged. Save. At the start of this struct there is no padding.
 
 ```c file:memorymigration/memory/member_layout.c
 size_t member_offset(size_t cursor, size_t alignment)
@@ -321,7 +321,7 @@ UTEST(MemberLayout, PadsBeforeAnInt)
 ```
 
 > [!failure] Red
-> Run `build.exe`. The helper gives offset 1, while the compiler puts `count` at offset 4 (clang: `Actual : 4 vs 1`).
+> Save. The helper gives offset 1, while the compiler puts `count` at offset 4 (clang: `Actual : 4 vs 1`).
 
 > [!success] Green
 > Replace the body with the padding calculation below. This helper is for the small test inputs; validate overflow and alignment before applying it to a general layout.
@@ -375,7 +375,7 @@ UTEST(MemberLayout, MatchesRecordIncludingTailPadding)
 > All four offset assertions pass, but the size assertion fails with `24` versus `17` (clang: `Actual : 24 vs 17`). The members are placed correctly; the struct also needs tail padding so the next `Record` in an array starts on an eight-byte boundary.
 
 > [!success] Green
-> Replace the last line with the round-up from §4. `member_offset` already rounds a cursor up to an alignment, so reuse it with the struct's alignment, which another probe measures. Run `build.exe`, then the `MemberLayout` filter: expect `[  PASSED  ] 3 tests.`
+> Replace the last line with the round-up from §4. `member_offset` already rounds a cursor up to an alignment, so reuse it with the struct's alignment, which another probe measures. Save, then the `MemberLayout` filter: expect `[  PASSED  ] 3 tests.`
 
 ```c file:memorymigration/memory_test/layout_test.c
 // ... (your existing DoubleAlignProbe typedef)
@@ -398,7 +398,7 @@ If the exact offsets differ, check the target and packing before changing the ru
 
 ## What you proved
 
-Run `build.exe` (POSIX: `./build`), then `out\memory_test.exe --filter=MemberLayout.*`. Expect `[  PASSED  ] 3 tests.` and exit status `0` from `build`.
+Save, then `out\memory_test.exe --filter=MemberLayout.*`. Expect `[  PASSED  ] 3 tests.` and `==== PASS ====` from `devenv`.
 
 - `member_offset` places a member at the next multiple of its alignment, and the same rule gives a struct's tail padding, checked against the compiler's `offsetof` and `sizeof` for `Record`.
 - The parser sketch in §§2–3 is not compiled into the tests, so nothing here proves it parses `Record`. Wire it to a caller with its own tests before relying on it.

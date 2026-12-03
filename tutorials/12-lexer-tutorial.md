@@ -7,7 +7,7 @@
 >
 > 🛡️ **Guarantee** progress: end of input is reported, never read past, and an invalid byte can't stall the scanner.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `build.exe` (or `./build`) compiles and runs the C99 utest program, and `memorymigration/memory/builder.c` holds the `TEST_SOURCES` list. If you haven't seen why migration needs two descriptions, revisit [the copy-plan exercise](07-copy-plan-tutorial.md) first. Run every command from the repository root: in the **x64 Native Tools Command Prompt for VS** on Windows, or any terminal with `cc` on macOS or Linux. Start `devenv` (`out\devenv.exe` or `out/devenv`) in a second terminal if you like; every red and green below then appears as you save.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `devenv` compiles and runs the C99 utest program, and `memorymigration/memory/builder.c` holds the `TEST_SOURCES` list. If you haven't seen why migration needs two descriptions, revisit [the copy-plan exercise](07-copy-plan-tutorial.md) first. Run every command from the repository root: in the **x64 Native Tools Command Prompt for VS** on Windows, or any terminal with `cc` on macOS or Linux. Start `devenv` (`.\devenv.exe` or `./devenv`) in a second terminal; every red and green below appears as you save.
 
 This lesson needs neither the shared test arena nor the DLL loader. The lexer allocates nothing, and every fixture is a string literal, so no test calls `test_arena_reset()`.
 
@@ -21,7 +21,7 @@ This lesson needs neither the shared test arena nor the DLL loader. The lexer al
 > 5. **Add the three tests you don't have:** `Peek.ReturnsMinusOneForALookPastTheEnd` (§3), `TokenSpan.IsEmptyWhenTheCursorHasNotMoved` (§4), and `Lexer.KeepsReturningEofAtTheEnd` (§4). Your finished code passes them on the first run, so do each one's mutation check to see it fail.
 > 6. **`Peek.LooksAheadWithoutMoving`:** write `EXPECT_EQ(0u, lex.pos)`, not `0`. Google Test warned about comparing a signed `0` with the `size_t` field. utest doesn't: it silences `-Wsign-compare` under clang, and MSVC `/W4` prints nothing for this line either (both checked). Write `0u` now because no compiler will remind you.
 > 7. **Keep `Lexer.ScansAStructHeaderAndBraces`.** It belongs to Lesson 13 and passes with your `struct` and brace support. The `SchemaParser` tests in `test.cpp` stay uncompiled until Lesson 13 ports them. The typos `ScansADecimalNumer` and `SkipsAlineComment` are harmless; fix them if you like.
-> 8. **Add the files to the build** as in §1 (`lexer_test.c` and `lexer.c` to `TEST_SOURCES`), then run `build.bat` or `./build.sh` once.
+> 8. **Add the files to the build** as in §1 (`lexer_test.c` and `lexer.c` to `TEST_SOURCES`), then save.
 >
 > Verify with the per-suite loop in [the §9 checkpoint](#Run%20the%20whole%20lexer%20from%20the%20command%20line). Expect `Lexer` 16 (this lesson's 15 plus the struct test), `Peek` 5, `TokenSpan` 2, `IsNameStart` 2, `IsDigit` 2, `NameKind` 4, `IsSpace` 2, `SkipTrivia` 7: 40 in all.
 
@@ -137,14 +137,14 @@ Now add both `.c` files to the list in `builder.c`, which you moved there in [Le
     PLATFORM_SOURCE
 ```
 
-The `/* ... existing ... */` lines stand for your own entries; keep those. If `devenv` is running, it picks the new list up when you save. Otherwise run the bootstrap script once: `build.bat` on Windows, `./build.sh` on POSIX.
+The `/* ... existing ... */` lines stand for your own entries; keep those. `devenv` picks the new list up when you save: it recompiles the builder before every build.
 
 > [!success] Checkpoint
 > The build compiles `lexer.c` and `lexer_test.c` and prints the same `[  PASSED  ] N tests.` as before: no lexer tests exist yet.
 
-**Common failure:** `cannot open source file` (MSVC `C1083`) or `no such file or directory` names one of the new paths. Check the spelling in the list against the file on disk, then rerun the bootstrap script.
+**Common failure:** `cannot open source file` (MSVC `C1083`) or `no such file or directory` names one of the new paths. Check the spelling in the list against the file on disk, then save.
 
-`build.exe` runs every test in the program. To run one test, or one suite, call the test program with utest's `--filter`: `out\memory_test.exe --filter=Lexer.ScansAStar` on Windows, `out/memory_test '--filter=Lexer.*'` on POSIX. Quote the filter on POSIX: zsh, the macOS default shell, otherwise treats `*` as a file pattern and stops with `no matches found`.
+A save runs every test in the program. To run one test, or one suite, call the test program with utest's `--filter`: `out\memory_test.exe --filter=Lexer.ScansAStar` on Windows, `out/memory_test '--filter=Lexer.*'` on POSIX. Quote the filter on POSIX: zsh, the macOS default shell, otherwise treats `*` as a file pattern and stops with `no matches found`.
 
 ## 2. Start from the outside: `lexer_next`
 
@@ -170,7 +170,7 @@ UTEST(Lexer, ScansAStar)
 ```
 
 > [!failure] Red
-> Run `build.exe` (or `./build`). The token is `TOK_EOF` (kind `0`) with length `0`. Under clang:
+> Save. The token is `TOK_EOF` (kind `0`) with length `0`. Under clang:
 >
 > ```text
 > [ RUN      ] Lexer.ScansAStar
@@ -1229,7 +1229,7 @@ After the error, `pos` is at the end of input, so the third call returns EOF. A 
 
 ## 9. The finished scanner
 
-Compare your `lexer.c` with this listing. It is this lesson's baseline; if your file still handles `struct` and braces, keep those cases. Run `build.exe` (or `./build`). If a helper test doesn't link (MSVC `LNK2019 unresolved external symbol`, or clang `Undefined symbols`), check that the definition in `lexer.c` is no longer `static` and that `lexer.c` is in `TEST_SOURCES`.
+Compare your `lexer.c` with this listing. It is this lesson's baseline; if your file still handles `struct` and braces, keep those cases. Save. If a helper test doesn't link (MSVC `LNK2019 unresolved external symbol`, or clang `Undefined symbols`), check that the definition in `lexer.c` is no longer `static` and that `lexer.c` is in `TEST_SOURCES`.
 
 ```c file:memorymigration/memory/lexer.c
 #include "lexer.h"
@@ -1370,11 +1370,11 @@ Token lexer_next(Lexer *lex)
 
 Every `case` returns, and so must `default`. Writing `default: token(lex, TOK_ERROR, start);` without `return` still compiles: control falls out of the `switch` and off the end of `lexer_next`, and using that missing return value is undefined behavior ([C99 §6.9.1p12](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). MSVC only warns ([C4715](https://learn.microsoft.com/en-us/cpp/error-messages/compiler-warnings/compiler-warning-level-1-c4715), "not all control paths return a value"); clang warns with `-Wreturn-type`. A test may even pass by luck, with whatever bytes happen to be in the returned `Token`. That really happens: with the `return` missing, `Lexer.AdvancesPastAnUnknownByte` passed under MSVC `/Od` in this lesson's verification and failed under clang with garbage in all three fields.
 
-`build` prints warnings but still exits `0`, so read the compiler output, not just the last test line. To make the build refuse this mistake, add one flag to each branch of `test_compile_command` in `builder.c`: `"/we4715"` after `"/W4"` (the [`/we`](https://learn.microsoft.com/en-us/cpp/build/reference/compiler-option-warning-level) option turns one warning into an error), and `"-Werror=return-type"` after `"-pedantic"`. Then run the bootstrap script. With the `return` deleted, compiling stops at `lexer.c` with `error C4715` or `error: non-void function does not return a value in all control paths`, and `build` prints `build: compiling the tests failed`. This step is optional, and later lessons don't depend on it.
+A warning doesn't fail the build, so read the compiler output, not just the last test line. To make the build refuse this mistake, add one flag to each branch of `test_compile_command` in `builder.c`: `"/we4715"` after `"/W4"` (the [`/we`](https://learn.microsoft.com/en-us/cpp/build/reference/compiler-option-warning-level) option turns one warning into an error), and `"-Werror=return-type"` after `"-pedantic"`. Then save. With the `return` deleted, compiling stops at `lexer.c` with `error C4715` or `error: non-void function does not return a value in all control paths`, and `build` prints `build: compiling the tests failed`. This step is optional, and later lessons don't depend on it.
 
 ### Run the whole lexer from the command line
 
-`build.exe` runs every test, so its last line counts this lesson's tests together with every earlier lesson's. To check the lexer suite by suite, call the test program once per suite. utest's `--filter` takes a single pattern, where `*` matches any run of characters; it has no Google Test-style list such as `Lexer.*:Peek.*`. A loop runs the eight filters in one command.
+A save runs every test, so the last line counts this lesson's tests together with every earlier lesson's. To check the lexer suite by suite, call the test program once per suite. utest's `--filter` takes a single pattern, where `*` matches any run of characters; it has no Google Test-style list such as `Lexer.*:Peek.*`. A loop runs the eight filters in one command.
 
 On POSIX:
 
@@ -1401,7 +1401,7 @@ IsSpace: [  PASSED  ] 2 tests.
 SkipTrivia: [  PASSED  ] 7 tests.
 ```
 
-That's 39 tests, and the full `build.exe` total should be 39 higher than before you started this lesson. If you already added Lesson 13's `Lexer` cases (such as `Lexer.ScansAStructHeaderAndBraces`), `Lexer` is higher by that many. A failing suite also shows its `[  FAILED  ]` lines (on POSIX, only the last one); rerun just that suite, for example `out\memory_test.exe --filter=Peek.*`, to see the failure output. `out\memory_test.exe --list-tests` prints every registered name, one per line, if you want to see which suite a test landed in.
+That's 39 tests, and the full run's total should be 39 higher than before you started this lesson. If you already added Lesson 13's `Lexer` cases (such as `Lexer.ScansAStructHeaderAndBraces`), `Lexer` is higher by that many. A failing suite also shows its `[  FAILED  ]` lines (on POSIX, only the last one); rerun just that suite, for example `out\memory_test.exe --filter=Peek.*`, to see the failure output. `out\memory_test.exe --list-tests` prints every registered name, one per line, if you want to see which suite a test landed in.
 
 Common failures:
 

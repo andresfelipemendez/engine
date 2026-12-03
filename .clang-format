@@ -1,0 +1,16 @@
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: ForContinuationAndIndentation
+BreakBeforeBraces: Linux
+PointerAlignment: Left
+DerivePointerAlignment: false
+ColumnLimit: 0
+AlignAfterOpenBracket: DontAlign
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+# Include order can matter (windows.h), so leave it alone.
+SortIncludes: Never
+IncludeBlocks: Preserve
+Cpp11BracedListStyle: false

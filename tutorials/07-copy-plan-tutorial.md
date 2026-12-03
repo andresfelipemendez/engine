@@ -109,7 +109,7 @@ static EngineLayout PlayerLayout(RegionLayout *region, const FieldLayout *fields
 
 **Why the probe.** C99 has no way to ask for a type's alignment: `alignof` is C++11, and C11 spells it `_Alignof`. A struct can measure it instead. After the one-byte `c`, the compiler must start `value` at the next multiple of `int32_t`'s alignment, so `offsetof(I32AlignProbe, value)` is that alignment: `4` on x64 and ARM64. `I32_ALIGNMENT` is a macro, not a `static const` variable, because `offsetof` is an integer constant expression and a static initializer such as `kV1Fields` needs one ([C99 §6.6 and §7.17](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)).
 
-**How to run one set.** Every checkpoint below names a set, such as `FindField.*`. After a build, run only that set with `out\memory_test.exe --filter=FindField.*`, or on POSIX `out/memory_test '--filter=FindField.*'` (quote it in zsh). A plain `build.exe` or `./build`, or a save while `devenv` is running, runs everything.
+**How to run one set.** Every checkpoint below names a set, such as `FindField.*`. After a build, run only that set with `out\memory_test.exe --filter=FindField.*`, or on POSIX `out/memory_test '--filter=FindField.*'` (quote it in zsh). A save, while `devenv` is running, runs everything.
 
 ## 2. Start from the outside: `build_copy_plan`
 
@@ -1208,4 +1208,4 @@ Answer before opening the answers, then add each one as a test.
 
 **What this lesson proved.** The planner matches by name, refuses incompatible matches and malformed layouts, and publishes either a complete plan or nothing. It borrows both layouts only for the duration of the call: a `CopyOp` holds byte offsets and sizes, not pointers. That's why Lesson 14 can unload a DLL after copying its layout into a host arena and still plan against it.
 
-Move on when every set passes: `CopyPlan` 10, `FindField` 4, `FieldsCompatible` 3, `RangeFits` 4, `StorageSize` 3, `ValidLayout` 11, and `FindRegion` 3, plus the Lesson 05 and 06 sets and the full `build` run. [08 · Memory index](08-memory-index-tutorial.md) and [09 · Describe a live block](09-live-layout-tutorial.md) show where the engine gets the region offsets these fixtures wrote by hand.
+Move on when every set passes: `CopyPlan` 10, `FindField` 4, `FieldsCompatible` 3, `RangeFits` 4, `StorageSize` 3, `ValidLayout` 11, and `FindRegion` 3, plus the Lesson 05 and 06 sets and the full run in `devenv`. [08 · Memory index](08-memory-index-tutorial.md) and [09 · Describe a live block](09-live-layout-tutorial.md) show where the engine gets the region offsets these fixtures wrote by hand.

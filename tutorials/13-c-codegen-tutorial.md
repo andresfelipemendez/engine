@@ -11,7 +11,7 @@
 >
 > 📚 **Extend** the parser to handle multiple structs, earlier-defined types, pointers, and fixed arrays.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `build.exe` (Windows) or `./build` (POSIX) compiles and runs the C99 test program from the lists in `memorymigration/memory/builder.c`, and every test that needs memory takes it from `test_arena_reset()` ([Lesson 03](03-lifetimes-tutorial.md)). You also need [02 · Arena](02-arena-tutorial.md), the file functions from [01 · Platform layer](01-platform-layer-tutorial.md#4.%20Files), and [12 · Lexer](12-lexer-tutorial.md) with its tests in `lexer_test.c`. The generator's source and templates live in `memorymigration/memory/` beside the lexer; its tests go in `memorymigration/memory_test/generate_memory_test.c`, and its fixtures in `memorymigration/memory_test/schemas/`. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `devenv` compiles and runs the C99 test program from the lists in `memorymigration/memory/builder.c`, and every test that needs memory takes it from `test_arena_reset()` ([Lesson 03](03-lifetimes-tutorial.md)). You also need [02 · Arena](02-arena-tutorial.md), the file functions from [01 · Platform layer](01-platform-layer-tutorial.md#4.%20Files), and [12 · Lexer](12-lexer-tutorial.md) with its tests in `lexer_test.c`. The generator's source and templates live in `memorymigration/memory/` beside the lexer; its tests go in `memorymigration/memory_test/generate_memory_test.c`, and its fixtures in `memorymigration/memory_test/schemas/`. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
 
 **Pick your checkpoint.** [§3.2](#3.2%20Start%20from%20the%20outside:%20%60parse_schema%60) gives the parser a caller-owned arena from the first test. If your lexer and field parser already pass, go to [§3.7](#Parse%20one%20field%20into%20the%20arena) to build the struct parser. If you already built the earlier fixed-size parser (`SCHEMA_MAX_FIELDS`) under Google Test, work through the porting callout below first. When the single-struct parser is green, [§3.9](#3.9%20Parse%20multiple%20structs%20in%20one%20string) adds `SchemaDocument.KeepsTwoDefinitionsInOrder`. §§3.10–3.11 add earlier-defined types, pointers, and arrays before you emit C in §4. The layout generator in §§5–6 still targets the scalar DLL fixtures.
 
@@ -28,7 +28,7 @@ Predict which stage first knows that `hp` moved by four **memory** bytes. Compar
 >
 > **Port the tests to C.**
 >
-> 1. Create `memorymigration/memory_test/generate_memory_test.c` with the include block from §3.1 and register it and `generate_memory.c` in `builder.c` as §3.1 shows. Rerun `build.bat` / `./build.sh` once.
+> 1. Create `memorymigration/memory_test/generate_memory_test.c` with the include block from §3.1 and register it and `generate_memory.c` in `builder.c` as §3.1 shows. Save.
 > 2. Move these tests from `test.cpp` to the new file: `ParserInit` (2), `Take` (5), `SpellingIs` (4), `ParseField` (6), every `ParseStruct` test, and `ParseSchema.RejectsTextAfterTheStruct`. Change `TEST(` to `UTEST(`. The assertion names and argument order stay the same. `Lexer.ScansAStructHeaderAndBraces` already moved to `lexer_test.c` with Lesson 12's port; §2 shows its C form.
 > 3. Change every `= {}` to `= {0}`. Replace `ASSERT_NE(nullptr, x)` with `ASSERT_TRUE(x != NULL)` and `EXPECT_EQ(nullptr, x)` with `EXPECT_TRUE(x == NULL)`.
 > 4. Delete `SchemaParser.ParsesOneField` and `SchemaParser.ParsesTwoField`: they duplicate §3.2's `ParseSchema` tests (and `ParsesTwoField` declares `hp` twice, which §3.12 shows a C compiler rejects). Delete `kScratchPath`, `openScratch`, `ReadBack`, `EmitFn`, `EmitText`, and `EmitStruct.EmitsOneFieldStruct` too: §4 replaces the scratch file with in-memory text. (Your `ReadBack` wrote `'\n'` where the terminator belongs, and your `emit_struct` fake is one `\n` short, so that test was red anyway.)
@@ -45,7 +45,7 @@ Predict which stage first knows that `hp` moved by four **memory** bytes. Compar
 >
 > **Old §§4–6 names.** If you read ahead in the Google Test version: `write_layout_file`, `open_output`, `finish_output`, and every `FILE *` emitter parameter are gone. Emitters append to a `Text` (§4.1), `emit_layout_file` (§6.4) replaces `write_layout_file`, and `write_text_file` (§6.1) is the only function that writes a file.
 >
-> **Verify the port.** Run `build.exe`, then `out\memory_test.exe --filter=ParserInit.*`, `--filter=Take.*`, `--filter=SpellingIs.*`, and `--filter=ParseField.*` (POSIX: `out/memory_test '--filter=Take.*'` and so on). Expect `[  PASSED  ] 2 tests.`, `5`, `4`, and `6`. Every remaining failure in `ParseStruct` or `ParseSchema` is an assertion that a §3.7 or §3.8 step fixes. Then delete the moved tests from `test.cpp`; the builder doesn't compile it.
+> **Verify the port.** Save, then `out\memory_test.exe --filter=ParserInit.*`, `--filter=Take.*`, `--filter=SpellingIs.*`, and `--filter=ParseField.*` (POSIX: `out/memory_test '--filter=Take.*'` and so on). Expect `[  PASSED  ] 2 tests.`, `5`, `4`, and `6`. Every remaining failure in `ParseStruct` or `ParseSchema` is an assertion that a §3.7 or §3.8 step fixes. Then delete the moved tests from `test.cpp`; the builder doesn't compile it.
 
 **How the checkpoints work.** Test each starter parser function directly. Start with a compiling stub so the first failure is an *assertion*, not a compile error or a crash. Make the smallest change that passes, then add a case that breaks the shortcut.
 
@@ -124,7 +124,7 @@ UTEST(Lexer, ScansAStructHeaderAndBraces)
 `EXPECT_EQ_MSG` prints `which` with a failure, so the output tells you *which* token was wrong. utest has no `<<` streaming, so the message is formatted into a buffer first. Add `#include <stdio.h>` at the top of `lexer_test.c` if it isn't there, for `snprintf`.
 
 > [!failure] Red
-> Run `build.exe` (POSIX: `./build`). Expect three failures in `Lexer.ScansAStructHeaderAndBraces`, with `Message : token 0`, `token 2`, and `token 5`: token 0 is `TOK_IDENTIFIER` instead of `TOK_KW_STRUCT`, and tokens 2 and 5 are `TOK_ERROR` instead of the brace kinds. Under clang, utest prints enum values as numbers (for example `Actual : 6 vs 2`); compare them with the order in your `TokenKind`. Under MSVC it prints `Failure (Expected == Actual)` and the message, without values ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
+> Save. Expect three failures in `Lexer.ScansAStructHeaderAndBraces`, with `Message : token 0`, `token 2`, and `token 5`: token 0 is `TOK_IDENTIFIER` instead of `TOK_KW_STRUCT`, and tokens 2 and 5 are `TOK_ERROR` instead of the brace kinds. Under clang, utest prints enum values as numbers (for example `Actual : 6 vs 2`); compare them with the order in your `TokenKind`. Under MSVC it prints `Failure (Expected == Actual)` and the message, without values ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
 
 > [!success] Green (keyword)
 > In `memorymigration/memory/lexer.c`, add the `struct` check to `name_kind` before its fallback. Rerun: token 0 now passes; tokens 2 and 5 still fail.
@@ -254,7 +254,7 @@ Register both `.c` files in `memorymigration/memory/builder.c`. Append them to `
     PLATFORM_SOURCE
 ```
 
-The `// ...` lines stand for your existing entries; don't paste them inside the macro. A running `devenv` picks the list up on save; otherwise rerun the bootstrap script once: `build.bat` (Windows) or `./build.sh` (POSIX). Everything that passed before still passes, and the new file adds no tests yet.
+The `// ...` lines stand for your existing entries; don't paste them inside the macro. `devenv` picks the list up when you save: it recompiles the builder before every build. Everything that passed before still passes, and the new file adds no tests yet.
 
 - `undefined symbol: parse_schema` or `unresolved external symbol` later in this section: a declaration has no stub in `generate_memory.c` yet. Every step below adds the stub with the declaration.
 - `generate_memory_test.c: No such file` from the compiler: the `TESTS` entry and the file name disagree. The builder only compiles what the list names.
@@ -316,7 +316,7 @@ UTEST(ParseSchema, ParsesOneFieldStruct)
 `sizeof(text) - 1` is the length without the terminating zero byte: the lexer works with a byte count, not a C string. `StructDecl decl = {0};` zero-fills the struct: in C, members without an initializer are set to zero ([C99 §6.7.8 ¶21](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). `test_arena_reset()` comes first in every test that needs memory: it poisons whatever the previous test used with `0xCD`, empties the shared arena, and hands it back, so `arena->used` starts at `0` ([Lesson 03](03-lifetimes-tutorial.md)). The parser keeps its arena for as long as you read the `StructDecl`; the test does, because the arena isn't reset until the next test starts.
 
 > [!failure] Red
-> Run `build.exe` (POSIX: `./build`), or only this set with `out\\memory_test.exe --filter=ParseSchema.*` (POSIX: `out/memory_test '--filter=ParseSchema.*'`). Both assertions in `ParseSchema.ParsesOneFieldStruct` fail: `parse_schema` returns `false` and `field_count` stays `0`.
+> Save; to rerun only this set, use `out\\memory_test.exe --filter=ParseSchema.*` (POSIX: `out/memory_test '--filter=ParseSchema.*'`). Both assertions in `ParseSchema.ParsesOneFieldStruct` fail: `parse_schema` returns `false` and `field_count` stays `0`.
 
 > [!success] Green
 > Fake the count. Replace the stub's `(void)out;` and `return false;`:
@@ -942,7 +942,7 @@ UTEST(ParseStruct, ParsesOneFieldStruct)
 ```
 
 > [!failure] Red
-> Run `build.exe` (POSIX: `./build`). `ParseStruct.ParsesOneFieldStruct` fails at `ASSERT_TRUE`; no field is read.
+> Save. `ParseStruct.ParsesOneFieldStruct` fails at `ASSERT_TRUE`; no field is read.
 
 > [!success] Green
 > Fake it. Hard-code the name, and take one slot from the arena for a hard-coded `hp` field: the test checks the slot and the arena cursor as well as the name. Rerun the test.
@@ -1971,7 +1971,7 @@ UTEST(TextInit, StartsEmptyInsideTheArena)
 ```
 
 > [!failure] Red
-> Run `build.exe` (POSIX: `./build`). `TextInit.StartsEmptyInsideTheArena` stops at `ASSERT_TRUE`: the stub returns `false`.
+> Save. `TextInit.StartsEmptyInsideTheArena` stops at `ASSERT_TRUE`: the stub returns `false`.
 
 > [!success] Green
 > Take the bytes from the arena, terminate them, and fill in the struct. Add `#include <stdarg.h>` and `#include <stdio.h>` to `generate_memory.c` now; `text_append` needs both. Rerun.
@@ -1987,7 +1987,7 @@ bool text_init(Text *text, Arena *arena, size_t capacity)
 }
 ```
 
-Mutation check: delete `data[0] = '\0';` and run the **whole** suite with `build.exe`. The `EXPECT_STREQ` fails, because the first byte is `0xCD`, poison from whatever an earlier test used. Run it alone with `--filter=TextInit.*` and it may pass: only bytes a previous test used are poisoned, and a fresh page reads as zeros. Restore the line.
+Mutation check: delete `data[0] = '\0';` and save, which runs the **whole** suite. The `EXPECT_STREQ` fails, because the first byte is `0xCD`, poison from whatever an earlier test used. Run it alone with `--filter=TextInit.*` and it may pass: only bytes a previous test used are poisoned, and a fresh page reads as zeros. Restore the line.
 
 The next test asks for more than the arena has. Build a small arena over 8 bytes of the test arena, the same way §3.7's `RewindsWhenTheNextFieldDoesNotFit` did:
 
@@ -3631,19 +3631,19 @@ UTEST(GenerateMemoryFile, RejectsNonScalarFields)
 }
 ```
 
-The paths are relative to the repository root, where `build` starts the test program. Every rejection test checks its message, so the stub's `false` can't pass for the right answer.
+The paths are relative to the repository root, where `devenv` starts the test program. Every rejection test checks its message, so the stub's `false` can't pass for the right answer.
 
 > [!failure] Red
 > Run `out\memory_test.exe --filter=GenerateMemoryFile.*` (POSIX: `out/memory_test '--filter=GenerateMemoryFile.*'`). All six fail: the two `Writes…` tests at their `ASSERT_TRUE_MSG` with `Message : generate_memory_file: not implemented`, the four rejections at the message check.
 
 > [!success] Green
-> Replace the stub. Rerun `GenerateMemoryFile.*`, then the whole suite with `build.exe`.
+> Replace the stub. Save, and check `GenerateMemoryFile.*` and the rest of the suite.
 
 ```c file:memorymigration/memory/generate_memory.c
 #define SCHEMA_MAX_BYTES 4096
 #define OUTPUT_TEXT_BYTES (64u * 1024u)
 #define OUTPUT_PATH_BYTES 1024u
-/* Relative to the repository root, where build.exe and the test program run. */
+/* Relative to the repository root, where devenv runs the builder and the test program. */
 #define TEMPLATE_DIR "memorymigration/memory/templates/"
 
 bool generate_memory_file(Arena *arena, String schema_path, String output_dir, Error *err)
@@ -3729,11 +3729,11 @@ bool generate_memory_file(Arena *arena, String schema_path, String output_dir, E
 
 Every call here is to a function with its own tests: `read_schema`, `parse_schema`, the emitters, `copy_template`, `emit_layout_file`, `text_append`, and `write_text_file`. What's left for the acceptance tests to prove is the wiring: the order of the calls, the output file names, and the template paths.
 
-The memory all stays in `arena` when the function returns; nothing here frees or rewinds it. That's the caller's lifetime to manage: a test's arena is reset by the next test, and Lesson 17's `build.exe` resets its arena between runs. `OUTPUT_TEXT_BYTES` is a per-file budget, not a field limit. If valid input fails with `does not fit`, raise it or give the generator a bigger arena.
+The memory all stays in `arena` when the function returns; nothing here frees or rewinds it. That's the caller's lifetime to manage: a test's arena is reset by the next test, and Lesson 17's `build.exe` starts each run with a fresh arena. `OUTPUT_TEXT_BYTES` is a per-file budget, not a field limit. If valid input fails with `does not fit`, raise it or give the generator a bigger arena.
 
 Open `out/generated/player-v2/memory_layout.inc`. Expect the macros first, then `fields_Player` with `ammo` before `hp`, then `regions`, then the three exports from the suffix: `engine_api_version`, `engine_get_layout_size`, and `engine_get_layout`. Everything under `out/generated/` is disposable: the tests rewrite it on every run.
 
-- `could not read schema: open_file: …memorymigration/memory_test/schemas/player-v1.mem…`: the fixture is missing or misnamed, or the test program didn't start in the repository root. `build.exe` starts it there; a debugger may not, so set its working directory.
+- `could not read schema: open_file: …memorymigration/memory_test/schemas/player-v1.mem…`: the fixture is missing or misnamed, or the test program didn't start in the repository root. `devenv` starts it there; a debugger may not, so set its working directory.
 - `open_file: … memorymigration/memory/templates/memory_layout_prefix.inc`: the template is missing or misnamed. The message names the path it looked for.
 
 **What §6 doesn't guarantee.** Building everything first means a bad schema or a missing template writes nothing. But if writing the second or third file fails, the first one is already on disk. After any failed run, don't compile what's in the output directory; regenerate it. Writing to temporary names and renaming at the end would fix that; add it with its own acceptance case when it matters.
@@ -3775,7 +3775,7 @@ int main(void)
 }
 ```
 
-Run `build.exe` (POSIX: `./build`) so the test writes the header, then compile and run the caller from the repository root:
+Save so the test writes the header, then compile and run the caller from the repository root:
 
 ```bat
 cl /nologo /std:c11 /W4 /I out\generated\schema_types /Fo:out\ /Fe:out\schema_types_smoke.exe memorymigration\memory_test\fixtures\schema_types_smoke.c
@@ -3789,7 +3789,7 @@ out/schema_types_smoke
 
 Expect no warnings and then `37 30 17`. If the compiler can't find the header, check that the test wrote `out/generated/schema_types/schema_types_check.h` and that you're in the repository root. If it cannot name `Stats`, inspect the order of the typedefs in that header. If `scores[2]` isn't a valid access, inspect the generated member declaration: it should read `int32_t scores[3];`.
 
-**Why a command and not a test.** A test could run the same compiler line through `run_process` and check the exit code. Then every `build` and every save under `devenv` would start a second compiler and depend on `cl` or `cc` being on `PATH` inside the test program. The test program never runs a compiler, the same rule the host follows. Compiling generated code is the builder's job: Lesson 17 makes `build engine` generate the headers and compile them, every time. Until then, this check runs when you ask for it.
+**Why a command and not a test.** A test could run the same compiler line through `run_process` and check the exit code. Then every save would start a second compiler and depend on `cl` or `cc` being on `PATH` inside the test program. The test program never runs a compiler, the same rule the host follows. Compiling generated code is the builder's job: Lesson 17 makes the builder generate the headers and compile them, every time. Until then, this check runs when you ask for it.
 
 ## 7. What the generator proved
 

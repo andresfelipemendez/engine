@@ -5,11 +5,11 @@
 >
 > 🛡️ **Preserve** destination defaults and reject counts that exceed the reserved range.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `build.exe` (Windows) or `./build` (POSIX) compiles and runs the C99 test program. From [Lesson 06](06-first-memory-migration-test.md) you need `MemoryBlock`, `CopyOp`, and `copy_field` in `memorymigration/memory/memory.h` and `memory.c`, with the memory tests in `memorymigration/memory_test/memory_test.c`. For the second fixture, revisit [sub-arenas](11-sub-arena-tutorial.md). You can run both fixtures without generated schemas or DLLs; the final sections show how they relate to [Lesson 14](14-dll-migration-tutorial.md). Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `devenv` compiles and runs the C99 test program. From [Lesson 06](06-first-memory-migration-test.md) you need `MemoryBlock`, `CopyOp`, and `copy_field` in `memorymigration/memory/memory.h` and `memory.c`, with the memory tests in `memorymigration/memory_test/memory_test.c`. For the second fixture, revisit [sub-arenas](11-sub-arena-tutorial.md). You can run both fixtures without generated schemas or DLLs; the final sections show how they relate to [Lesson 14](14-dll-migration-tutorial.md). Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
 
 **Where this fits in migration.** Lesson 14 moved one scalar and left the candidate's defaults intact. An **inline array** adds a count: copy the shared elements, not the whole destination. An **arena-backed array** adds an indirection: the field stores a reference to elements elsewhere in the block, so copying the reference would point at the wrong destination bytes. Prove each case in a unit test before attempting DLL integration. Start with `i32` elements; strings add a terminator rule that would obscure the first checkpoint.
 
-This lesson adds no new files. The tests go in `memory_test.c` and `copy_scores` goes in `memory.c`, both already in `TEST_SOURCES` in `memorymigration/memory/builder.c`, so you don't rerun the bootstrap script. Every fixture is a plain struct or array on the stack, small and fully initialized, so these tests don't take memory from `test_arena_reset()`.
+This lesson adds no new files. The tests go in `memory_test.c` and `copy_scores` goes in `memory.c`, both already in `TEST_SOURCES` in `memorymigration/memory/builder.c`, so no list changes. Every fixture is a plain struct or array on the stack, small and fully initialized, so these tests don't take memory from `test_arena_reset()`.
 
 > [!note] Porting from the Google Test version
 > Skip this box if you haven't done this lesson before. Your current `test.cpp` has no `ArrayMigration` tests and `memory.c` has no `copy_scores`, so you're starting fresh.
@@ -20,7 +20,7 @@ This lesson adds no new files. The tests go in `memory_test.c` and `copy_scores`
 > 2. Change `TEST(ArrayMigration, Name)` to `UTEST(ArrayMigration, Name)`. The `ASSERT_*` and `EXPECT_*` names and argument order stay the same.
 > 3. The fixtures are stack arrays with no `malloc`, so they stay as they are.
 > 4. In `memory.h`, `ArrayRef` and `copy_scores` stay. If the `#ifdef __cplusplus` / `extern "C"` blocks are still there, delete them. Tests are C now.
-> 5. Run `build.exe`, then `out\memory_test.exe --filter=ArrayMigration.*` (POSIX: `out/memory_test '--filter=ArrayMigration.*'`). Expect `[  PASSED  ] 4 tests.`
+> 5. Save, then `out\memory_test.exe --filter=ArrayMigration.*` (POSIX: `out/memory_test '--filter=ArrayMigration.*'`). Expect `[  PASSED  ] 4 tests.`
 
 ## 1. Inline arrays: copy elements, not the whole struct
 
@@ -65,7 +65,7 @@ For this exercise, explicitly allow a fixed array to grow or shrink: copy `min(s
 For identical scalar elements, the copy can be one `memcpy`. Count elements first, then convert to bytes. Here two `i32` elements at four bytes each mean `2 × 4 = 8` bytes to copy. Before multiplying a general count by a stride, check that the stride is nonzero. Divide `SIZE_MAX` (the largest value `size_t` can hold) by the stride to find how many whole elements its byte count can represent. Reject a larger count before multiplying, then reuse the source and destination bounds checks. For a smaller example, if the byte limit were `15`, three four-byte elements would fit, but four would need `16` bytes. The source array doesn't have a third element to read.
 
 > [!failure] Red
-> With the zero-byte operation, run `build.exe` (POSIX: `./build`). `ArrayMigration.PreservesDefaultInNewSlot` fails twice: the destination scores stay at `-1`.
+> With the zero-byte operation, save. `ArrayMigration.PreservesDefaultInNewSlot` fails twice: the destination scores stay at `-1`.
 
 Under clang the first failure reads as below (your line number depends on what `memory_test.c` already holds). MSVC prints only the file, the line, and `Failure (Expected == Actual)`, without the values ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
 
@@ -76,7 +76,7 @@ memorymigration/memory_test/memory_test.c:43: Failure
 ```
 
 > [!success] Green
-> Use `.size = sizeof(source_game.scores)` as shown and run `build.exe` again. The first two scores change, and the extra slot still has its default. No element loop is needed for contiguous values with identical representations.
+> Use `.size = sizeof(source_game.scores)` as shown and save again. The first two scores change, and the extra slot still has its default. No element loop is needed for contiguous values with identical representations.
 
 Before trying the next variation, predict whether a copy sized for the three-element destination reads outside the two-element source. Temporarily use `sizeof(destination_game.scores)` as the byte count and change the copy assertion to `EXPECT_FALSE`. Change the expectations for the first two destination slots to `-1` too, so all three keep their original value: nothing should be written on rejection. Run `out\memory_test.exe --filter=ArrayMigration.*` (POSIX: `out/memory_test '--filter=ArrayMigration.*'`; quote it, or zsh stops with `no matches found`). It passes: `copy_field` refuses 12 bytes from an 8-byte source. Restore the original byte count and success assertions. Kind validation belongs in the later metadata-driven copy planner, not this byte-copy helper.
 
@@ -146,10 +146,10 @@ UTEST(ArrayMigration, CopiesLiveScoresToADifferentOffset)
 Start with only the successful-copy assertions: leave out the `ArrayRef bad` declaration and the two lines below it. Here the `0` words are placeholders, and `99` is deliberately outside the two live scores. A three-element copy would replace the third destination slot with `99` instead of preserving `-1`.
 
 > [!failure] Red
-> Run `build.exe`. `ArrayMigration.CopiesLiveScoresToADifferentOffset` fails at `ASSERT_TRUE` (clang: `Expected : true`, `Actual : false`): the stub returns `false` before touching either block.
+> Save. `ArrayMigration.CopiesLiveScoresToADifferentOffset` fails at `ASSERT_TRUE` (clang: `Expected : true`, `Actual : false`): the stub returns `false` before touching either block.
 
 > [!success] Green
-> Replace the stub below `copy_field` with the known-small-offset version below. Run `build.exe` again, or `out\memory_test.exe --filter=ArrayMigration.*` after it builds: the new test should see `10, 20, -1` in destination slots 3–5.
+> Replace the stub below `copy_field` with the known-small-offset version below. Save again, or `out\memory_test.exe --filter=ArrayMigration.*` after it builds: the new test should see `10, 20, -1` in destination slots 3–5.
 
 ```c file:memorymigration/memory/memory.c
 bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
@@ -171,10 +171,10 @@ bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
 Restore the last three test lines. They describe the same two live scores but claim the source reservation has only one slot. The underlying C arrays still have room, so the unchecked branch can fail this test without accessing invalid storage.
 
 > [!failure] Red
-> Run `build.exe`. `EXPECT_FALSE` in `ArrayMigration.CopiesLiveScoresToADifferentOffset` fails (clang: `Expected : false`, `Actual : true`): `copy_field` checked the block bounds, not the source reservation.
+> Save. `EXPECT_FALSE` in `ArrayMigration.CopiesLiveScoresToADifferentOffset` fails (clang: `Expected : false`, `Actual : true`): `copy_field` checked the block bounds, not the source reservation.
 
 > [!success] Green
-> Insert the following check **after** `bytes_per_score` and **before** the live-count comment, cast, and multiplication. The source must contain its own live count. Run `build.exe`: the `ArrayMigration` group shows two passes. If the bad count still succeeds, make sure the check runs **before** `copy_field`.
+> Insert the following check **after** `bytes_per_score` and **before** the live-count comment, cast, and multiplication. The source must contain its own live count. Save: the `ArrayMigration` group shows two passes. If the bad count still succeeds, make sure the check runs **before** `copy_field`.
 
 ```c file:memorymigration/memory/memory.c
 bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
@@ -219,10 +219,10 @@ UTEST(ArrayMigration, RejectsTooFewDestinationSlots)
 ```
 
 > [!failure] Red
-> Run `build.exe`. `copy_scores` returns `true` and writes `10, 20` into slots 3–4, so all three assertions fail (clang: `Actual : -1 vs 10` and `Actual : -1 vs 20` for the slots). Slot 4 belongs to whatever follows the one-slot reservation; the test array still owns it, so the overrun is visible and safe.
+> Save. `copy_scores` returns `true` and writes `10, 20` into slots 3–4, so all three assertions fail (clang: `Actual : -1 vs 10` and `Actual : -1 vs 20` for the slots). Slot 4 belongs to whatever follows the one-slot reservation; the test array still owns it, so the overrun is visible and safe.
 
 > [!success] Green
-> Insert this check directly after the source check. Run `build.exe`: the `ArrayMigration` group shows three passes.
+> Insert this check directly after the source check. Save: the `ArrayMigration` group shows three passes.
 
 ```c file:memorymigration/memory/memory.c
     // ... (keep the source count check)
@@ -260,10 +260,10 @@ UTEST(ArrayMigration, RejectsACountWhoseByteSizeWraps)
 ```
 
 > [!failure] Red
-> Run `build.exe`. `bytes_to_copy` wraps to `0`, `copy_field` copies nothing, and `copy_scores` returns `true`, so `EXPECT_FALSE` fails.
+> Save. `bytes_to_copy` wraps to `0`, `copy_field` copies nothing, and `copy_scores` returns `true`, so `EXPECT_FALSE` fails.
 
 > [!success] Green
-> Insert the overflow check after the two capacity checks. Dividing first means the comparison can't overflow. Run `build.exe`, then `out\memory_test.exe --filter=ArrayMigration.*`: expect `[  PASSED  ] 4 tests.`
+> Insert the overflow check after the two capacity checks. Dividing first means the comparison can't overflow. Save, then `out\memory_test.exe --filter=ArrayMigration.*`: expect `[  PASSED  ] 4 tests.`
 
 ```c file:memorymigration/memory/memory.c
     // ... (keep the source and destination capacity checks)
@@ -315,7 +315,7 @@ For `Enemy[]`, the V1 and V2 **element strides can differ** if `Enemy` gains or 
 
 ## What you proved
 
-Run `build.exe` (POSIX: `./build`), then `out\memory_test.exe --filter=ArrayMigration.*`. Expect `[  PASSED  ] 4 tests.` and exit status `0` from `build`.
+Save, then `out\memory_test.exe --filter=ArrayMigration.*`. Expect `[  PASSED  ] 4 tests.` and `==== PASS ====` from `devenv`.
 
 - The `ArrayMigration` cases copy the live values, preserve the extra slot, and reject a bad source count, a short destination reservation, and a count whose byte size wraps.
 - They don't yet prove sub-arena ownership or installation of a destination reference.

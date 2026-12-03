@@ -83,7 +83,7 @@ UTEST(ScalarMigration, CopiesHpAndKeepsAmmoDefault)
 ```
 
 > [!failure] Red
-> Add a stub definition after `memory_init` in `memorymigration/memory/memory.c`. Use the declared signature, put `(void)source; (void)destination; (void)op;` in the body, and return `false`. Save (or run `build.exe`; POSIX: `./build`): `ASSERT_TRUE(copy_field(...))` fails with `Expected : true` / `Actual : false`. If the linker reports `copy_field` as unresolved instead, compare the stub's name and parameter types with the declaration.
+> Add a stub definition after `memory_init` in `memorymigration/memory/memory.c`. Use the declared signature, put `(void)source; (void)destination; (void)op;` in the body, and return `false`. Save: `ASSERT_TRUE(copy_field(...))` fails with `Expected : true` / `Actual : false`. If the linker reports `copy_field` as unresolved instead, compare the stub's name and parameter types with the declaration.
 
 > [!success] Green
 > Replace that stub with the following. This version is only for the known-good fixture; the next test adds range checking.
@@ -199,7 +199,7 @@ For example, offset **6** in an **8-byte** block leaves `8 - 6 = 2` bytes: byte 
 
 Use the right edge of the grid to predict `RejectsCopyPastDestination`: if the start is exactly the capacity, the start check accepts it, but zero bytes remain. Which assertion detects a copy that ignored that second check? The sentinel in `storage[1]` must stay `-1`.
 
-Rerun the `ScalarMigration` set. Expect `[  PASSED  ] 2 tests.`, and the full `build` run still passes. If the rejection test fails, check that the destination length comparison uses `destination->capacity - op.dest_offset`, not the full destination capacity.
+Rerun the `ScalarMigration` set. Expect `[  PASSED  ] 2 tests.`, and the full run in `devenv` still passes. If the rejection test fails, check that the destination length comparison uses `destination->capacity - op.dest_offset`, not the full destination capacity.
 
 ## What you proved
 

@@ -7,11 +7,11 @@
 >
 > ⏱️ **Test-drive** change detection as small functions over timestamps: `first_changed`, `should_rebuild`, `watch_snapshot`, and `directory_time`.
 >
-> ✂️ **Split** the builder: `build tests` compiles the test program without running it.
+> ✂️ **Split** the jobs: the builder only builds, and `devenv` calls the test program.
 >
 > 👀 **Improve** `devenv`: replace Lesson 00's untested watch code with those functions, and name the directory that changed.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [03](03-lifetimes-tutorial.md). You need, from Lesson 01, `file_time`, `run_process`, `sleep_ms`, `create_directory`, `create_file`, `close_file`, `reserve_pages`, `commit_pages`, `path_join`, and `load_env` in `platform.h` with `msvc.c` and `posix.c`; from Lesson 02, `arena_init` and `arena_alloc`; from Lesson 03, `test_arena_reset()` and a `test_main.c` that initializes the shared test arena. Run every command from the repository root. Only the bootstrap script still needs the **x64 Native Tools Command Prompt for VS** on Windows; `devenv` and `build.exe` load the compiler paths themselves.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [03](03-lifetimes-tutorial.md). You need, from Lesson 01, `file_time`, `run_process`, `sleep_ms`, `create_directory`, `create_file`, `close_file`, `reserve_pages`, `commit_pages`, `path_join`, and `load_env` in `platform.h` with `msvc.c` and `posix.c`; from Lesson 02, `arena_init` and `arena_alloc`; from Lesson 03, `test_arena_reset()` and a `test_main.c` that initializes the shared test arena. Run every command from the repository root. Only the bootstrap script still needs the **x64 Native Tools Command Prompt for VS** on Windows; `devenv` loads the compiler paths itself.
 
 ## Where this fits
 
@@ -21,7 +21,7 @@ This lesson takes that rule apart into small functions with tests, and puts the 
 
 For reloading, `devenv` is half of the engine's end goal, and it's worth being exact about which half. Two different things get detected in this project, by two different programs:
 
-- **A source file changed.** `devenv` notices, and runs `build.exe`. It already does that for the test sources; this lesson tests the rule. Lesson 18 points the same loop at the engine sources.
+- **A source file changed.** `devenv` notices, and runs the builder. It already does that for the test sources; this lesson tests the rule. Lesson 18 points the same loop at the engine sources.
 - **A new DLL appeared.** `host.exe` notices, loads it beside the running one, and migrates the state. The host never compiles anything and never looks at a source file.
 
 The tests you write from Lesson 14 on assert that second half, by calling the functions the host calls. So `devenv`'s loop is how the host's behavior gets checked on every save, long before there is a host.
@@ -41,7 +41,7 @@ memorymigration/memory/builder.c     file lists + build_command, first_changed, 
 memorymigration/memory_test/builder_test.c   tests for all of them
 ```
 
-`build.c` and `devenv.c` include `.c` files directly. That's a *unity build*: one translation unit each, so the bootstrap script needs one compiler command per tool. The test program compiles the same `builder.c` separately, from its file list.
+`build.c` and `devenv.c` include `.c` files directly. That's a *unity build*: one translation unit each, so each tool needs only one compiler command. The test program compiles the same `builder.c` separately, from its file list.
 
 ## 1. Create `builder.c` and add it to the test build
 
@@ -130,7 +130,7 @@ UTEST(Builder, OnePartIsTheWholeCommand)
 }
 ```
 
-`build.c` changed, so rerun the bootstrap script: `build.bat` on Windows, `./build.sh` on POSIX.
+Save. `devenv` recompiles `build.c` before every build.
 
 > [!failure] Red
 > Expect, among your earlier passing tests:
@@ -159,7 +159,7 @@ bool build_command(Arena *arena, const char *const *parts, size_t count, String 
 ```
 
 > [!success] Green
-> Run `build.exe` (or `./build`). All tests pass. From here until §3, only `builder.c` and the tests change, so `build.exe` is enough.
+> Save. All tests pass.
 
 ### 2.2 Three parts break the fake
 
@@ -232,7 +232,7 @@ bool build_command(Arena *arena, const char *const *parts, size_t count, String 
 ```
 
 > [!success] Green
-> `build.exe`. Both `Builder` tests pass, and so does everything before them.
+> Save. Both `Builder` tests pass, and so does everything before them.
 
 ### 2.3 A too-small arena leaves the cursor alone
 
@@ -260,7 +260,7 @@ UTEST(Builder, ArenaTooSmallLeavesCursorAlone)
 }
 ```
 
-This test passes on the first run: `arena_alloc` already refuses without moving the cursor (Lesson 02). Check that it can fail. Temporarily change `length + 1` to `length` in `build_command` and run `build.exe`. The command now "fits" in 21 bytes, so the test goes red with `Expected : false / Actual : true` and `1 vs 22`; `JoinsPartsWithOneSpace` also fails with `22 vs 21`. The NUL lands at byte 22 of the 32 real bytes, so the red is safe. Restore `length + 1`.
+This test passes on the first run: `arena_alloc` already refuses without moving the cursor (Lesson 02). Check that it can fail. Temporarily change `length + 1` to `length` in `build_command` and save. The command now "fits" in 21 bytes, so the test goes red with `Expected : false / Actual : true` and `1 vs 22`; `JoinsPartsWithOneSpace` also fails with `22 vs 21`. The NUL lands at byte 22 of the 32 real bytes, so the red is safe. Restore `length + 1`.
 
 ## 3. Move the file lists into `builder.c`
 
@@ -411,9 +411,9 @@ int main(void)
 `build.exe` now contains `arena.c`, `builder.c`, and the platform file in one translation unit. The platform file stays first, as in Lesson 01: `posix.c` defines `_DEFAULT_SOURCE` before its includes, and on glibc those macros only count if they come before the first system header anywhere in the unit.
 
 > [!success] Green (refactor)
-> `build.c` changed, so run the bootstrap script. Expect the same compiler lines and test results as before §3, and exit status `0`. Nothing new is tested here; the proof is that the output didn't change.
+> Save. Expect the same compiler lines and test results as before §3, and `==== PASS ====`. Nothing new is tested here; the proof is that the output didn't change.
 
-**Common failure:** `cannot open source file` (MSVC `C1083`) or `no such file or directory` for one path means the list has a typo or a file your `COMPILE_TESTS` didn't have. Compare the two lists line by line. `build.exe` carries its own compiled copy of the lists. While `devenv` runs, that takes care of itself: it recompiles `build.c`, which includes `builder.c`, on every save. If you run `build.exe` by hand after changing `build.c` or a list, run the bootstrap script first. Lesson 17 makes the builder notice on its own.
+**Common failure:** `cannot open source file` (MSVC `C1083`) or `no such file or directory` for one path means the list has a typo or a file your `COMPILE_TESTS` didn't have. Compare the two lists line by line. `build.exe` carries its own compiled copy of the lists. That takes care of itself: `devenv` recompiles `build.c`, which includes `builder.c`, before every build.
 
 ## 4. Test-drive `first_changed`
 
@@ -465,7 +465,7 @@ UTEST(Watch, NothingChangedReturnsCount)
 Fake it: replace the stub's body with `(void)before; (void)after; return count;`.
 
 > [!success] Green
-> `build.exe`: passes.
+> Save: passes.
 
 Add a change at the last index:
 
@@ -500,7 +500,7 @@ size_t first_changed(const FileTimeStamp *before, const FileTimeStamp *after, si
 ```
 
 > [!success] Green
-> `build.exe`: both `Watch` tests pass.
+> Save: both `Watch` tests pass.
 
 The comparison is `!=`, not `>`. Copying an older file over a newer one (restoring a backup, `cp -p`, some version-control operations) gives it an *older* timestamp, and that's still a change you want to test.
 
@@ -565,7 +565,7 @@ UTEST(Watch, RebuildsOnceTheChangeSettles)
 Fake it: `return true;`
 
 > [!success] Green
-> `build.exe`: passes.
+> Save: passes.
 
 Polls 0 and 4 break the fake:
 
@@ -597,7 +597,7 @@ bool should_rebuild(const FileTimeStamp *built, const FileTimeStamp *previous, c
 ```
 
 > [!success] Green
-> `build.exe`: both pass.
+> Save: both pass.
 
 Polls 1 and 2 break it next:
 
@@ -634,7 +634,7 @@ bool should_rebuild(const FileTimeStamp *built, const FileTimeStamp *previous, c
 ```
 
 > [!success] Green
-> `build.exe`: all three `should_rebuild` tests and everything before them pass.
+> Save: all three `should_rebuild` tests and everything before them pass.
 
 ## 6. Test-drive `watch_snapshot`
 
@@ -698,7 +698,7 @@ bool watch_snapshot(const char *const *paths, size_t count, FileTimeStamp *times
 ```
 
 > [!success] Green
-> `build.exe`: passes.
+> Save: passes.
 
 ### 6.2 Every file
 
@@ -749,7 +749,7 @@ bool watch_snapshot(const char *const *paths, size_t count, FileTimeStamp *times
 ```
 
 > [!success] Green
-> `build.exe`: both snapshot tests pass.
+> Save: both snapshot tests pass.
 
 ### 6.3 A missing file names itself
 
@@ -795,7 +795,7 @@ bool watch_snapshot(const char *const *paths, size_t count, FileTimeStamp *times
 ```
 
 > [!success] Green
-> `build.exe`: all snapshot tests pass.
+> Save: all snapshot tests pass.
 
 Mutation check: delete the `return false;` inside the loop. `EXPECT_FALSE(watch_snapshot(...))` goes red with `Actual : true`, because a missing file would otherwise look like a successful snapshot. Restore it.
 
@@ -968,16 +968,16 @@ Mutation checks: make `is_source` return `true`, and `DirectoryTimeIgnoresOtherF
 
 ## 7. Split the jobs, then improve `devenv.c`
 
-`build.exe` compiles and runs the tests. For `devenv` those are two steps with two results, so give the builder a way to stop after the first:
+Until now the builder compiled the tests and also ran them. Those are two jobs with two results, so split them: **the builder builds, and `devenv` runs the tests.**
 
-| Program | Command | What it does |
-| --- | --- | --- |
-| `build.exe` | `build` | Compiles the test program and runs it once. For when `devenv` isn't running, and for the bootstrap script. |
-| `build.exe` | `build tests` | Compiles the test program and stops. Exit status 0 means `out\memory_test.exe` is freshly linked. |
-| `out\devenv.exe` | (no arguments) | Watches. On a settled change it compiles the builder, runs `build tests`, and if that's green calls the test program. |
+| Program | What it does |
+| --- | --- |
+| `build.exe` | Builds everything, every time, and exits. Status 0 means everything is freshly linked. For now, everything is the test program; Lesson 14 adds the fixture DLLs, Lesson 17 the engine DLL and the host. |
+| `devenv.exe` | The program you start. Watches. On a settled change it compiles the builder, runs it, and if that's green calls the test program. |
 
-`build.exe` stays a one-shot tool, and `host.exe` (Lesson 17) never watches a source file. Only `devenv` keeps running and watching.
-### 7.1 `build tests`: compile without running
+`build.exe` takes no arguments here. Lesson 17 adds the only one it will ever have, `build_dll`, for building just the hot-reloaded engine DLL. `host.exe` (Lesson 17) never watches a source file. Only `devenv` keeps running and watching.
+
+### 7.1 The builder only builds
 
 `devenv` starts the builder by name, so the name goes next to `TEST_EXE` in the header:
 
@@ -997,9 +997,9 @@ Mutation checks: make `is_source` return `true`, and `DirectoryTimeIgnoresOtherF
 // ... existing declarations ...
 ```
 
-Why `.\build.exe` and not `build.exe`: when the program name has no directory part, [`CreateProcessA`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessa) searches for it, starting with "the directory from which the application loaded". For `out\devenv.exe` that's `out\`, where there is no `build.exe`. The current directory comes second, but only when [`NeedCurrentDirectoryForExePath`](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepatha) allows it, and that depends on whether the `NoDefaultCurrentDirectoryInExePath` environment variable exists. In verification, a shell with that variable set failed with `CreateProcessA("build.exe tests") failed, err=2`. A name that contains a backslash is never searched for: it's resolved against the current directory, which is the repository root.
+Why `.\build.exe` and not `build.exe`: when the program name has no directory part, [`CreateProcessA`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessa) searches for it, starting with "the directory from which the application loaded". `devenv.exe` is in the repository root, so a bare name happens to work there, and stops working the day `devenv.exe` is started from a copy somewhere else. The current directory comes second, but only when [`NeedCurrentDirectoryForExePath`](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepatha) allows it, and that depends on whether the `NoDefaultCurrentDirectoryInExePath` environment variable exists. In verification, a shell with that variable set failed with `CreateProcessA("build.exe tests") failed, err=2`. A name that contains a backslash is never searched for: it's resolved against the current directory, which is the repository root.
 
-Now replace `build.c` entirely. `build_and_test` splits in two, and `main` learns one argument:
+Now replace `build.c` entirely. `build_and_test` becomes `compile_tests`, which stops after compiling:
 
 ```c file:build.c
 /* First, before any system header: posix.c defines feature-test macros. */
@@ -1031,27 +1031,7 @@ int compile_tests(String compile_command)
     return 0;
 }
 
-/* One shot, for when devenv isn't running: compile, then run. */
-int build_and_test(String compile_command)
-{
-    Error err = {0};
-    int exit_code = 0;
-
-    if (compile_tests(compile_command) != 0) {
-        return 1;
-    }
-    if (!run_process(S(TEST_EXE), &exit_code, &err)) {
-        printf("build: %s\n", err.message);
-        return 1;
-    }
-    /* utest exits with the number of failed tests; callers only need red or green. */
-    if (exit_code != 0) {
-        return 1;
-    }
-    return 0;
-}
-
-int main(int argc, char **argv)
+int main(void)
 {
     if (!load_env()) {
         printf("build: no compiler\n");
@@ -1075,26 +1055,12 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    if (argc == 1) {
-        return build_and_test(compile_command);
-    }
-    if (argc == 2 && strcmp(argv[1], "tests") == 0) {
-        /* Compile only: devenv calls the test program itself. */
-        return compile_tests(compile_command);
-    }
-    printf("usage: build [tests]\n");
-    return 2;
+    /* Build everything. devenv runs the test program itself. */
+    return compile_tests(compile_command);
 }
 ```
 
-**Checkpoint.** `build.c` changed, so run the bootstrap script. The tests run and pass as before. Then try the new argument:
-
-```text
-build.exe tests          (Windows)
-./build tests            (macOS, Linux)
-```
-
-Expect the compiler's output and nothing else: no `[==========]` lines, because no test ran. The exit status is 0 (`echo %ERRORLEVEL%` or `echo $?`). `build.exe nope` prints `usage: build [tests]` and exits with 2. Both were checked on Windows with MSVC.
+**Checkpoint.** Save. The running `devenv` compiles and runs the new builder, and prints the compiler's output, then `==== PASS ====`, with no `[==========]` lines in between: nothing runs the tests at this moment. Don't stop here; §7.2 makes `devenv` run them.
 
 ### 7.2 Improve `devenv.c`
 
@@ -1147,7 +1113,7 @@ static bool step(String command)
 static void build_and_test(void)
 {
     /* Each step runs only if the one before was green. */
-    if (step(S(COMPILE_BUILDER)) && step(S(BUILDER_EXE " tests")) && step(S(TEST_EXE))) {
+    if (step(S(COMPILE_BUILDER)) && step(S(BUILDER_EXE)) && step(S(TEST_EXE))) {
         printf("==== PASS ====\n");
     } else {
         printf("==== FAIL ====\n");
@@ -1161,6 +1127,10 @@ int main(void)
     FileTimeStamp current[DIRECTORY_COUNT] = {0};
     Error err = {0};
 
+    if (!create_directory(PATH_LIT("out"), &err)) {
+        printf("devenv: %s\n", err.message);
+        return 1;
+    }
     if (!load_env()) {
         printf("devenv: no compiler\n");
         return 1;
@@ -1184,6 +1154,7 @@ int main(void)
 ```
 
 - **One entry per directory instead of one sum.** That's what lets `first_changed` name the one that changed. `built` still starts at zeros, so the second poll still builds.
+- **`create_directory` first.** Every output goes under `out/`, and `devenv` is what you start on a fresh clone. It succeeds when the directory already exists (Lesson 01).
 - **Three steps, in order, joined by `&&`.** A compile error never runs yesterday's test program and reports its result as today's. `devenv` adds only the `changed` line before and the `PASS` or `FAIL` line after; each program prints its own reasons.
 - **No allocation.** The arrays are as long as the list, and the list is a constant.
 - **`fflush(stdout)` once per poll.** When you pipe `devenv`'s output, `stdout` is fully buffered ([C99 §7.19.3 ¶7](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)), and the last line would wait for the next build.
@@ -1192,7 +1163,7 @@ The loop has no unit test. What's left in it is glue: the checkpoint runs it for
 
 ## 8. Checkpoint
 
-Stop `devenv`, run the bootstrap script, and start `out\devenv.exe` (POSIX: `out/devenv`) again. The first block says `==== . changed ====`, because every directory differs from zero and `.` is first in the list.
+Stop `devenv`, run the bootstrap script, and start `.\devenv.exe` (POSIX: `./devenv`) again. The first block says `==== . changed ====`, because every directory differs from zero and `.` is first in the list.
 
 > [!failure] Red
 > Change `ASSERT_EQ(2, 1 + 1)` to `ASSERT_EQ(3, 1 + 1)` in `bootstrap_test.c` and save:
@@ -1215,9 +1186,9 @@ Now delete the semicolon after that assertion and save. Predict what's missing b
 
 **Common failures**
 
-- **Visual Studio opens.** You typed `devenv` without the path. Type `out\devenv.exe`.
+- **Visual Studio opens.** You typed `devenv` without the path. Type `.\devenv.exe`.
 - **`devenv: directory_time: ... failed, err=3`, then exit.** A directory in the list doesn't exist, or `devenv` wasn't started from the repository root.
-- **`LNK1104: cannot open file 'out\devenv.exe'` in the bootstrap script.** `devenv` is still running. Stop it with Ctrl+C.
+- **`LNK1104` or `LNK1168`, can't open `devenv.exe`, in the bootstrap script.** `devenv` is still running. Stop it with Ctrl+C.
 - **`LNK1104: cannot open file 'out\memory_test.exe'`.** The test program is open in a debugger, and Windows won't let the linker replace a running executable. Close it, then save again.
 - **Two builds for one save.** Your editor took longer than one poll between its write steps. Raise `POLL_MS` to 500.
 ## 9. Polling now, native notifications later
@@ -1236,23 +1207,23 @@ Timestamp resolution matters less than it seems: NTFS stores [100 ns ticks](http
 
 With `devenv` running, save `memorymigration/memory/arena.h` without changing it (in most editors, `:w` or Ctrl+S on an unmodified buffer still writes). Predict: does `devenv` rebuild, and what does it name?
 
-It rebuilds and names `memory`: saving rewrites the file and updates its timestamp even when the bytes are the same. The watcher compares timestamps, not contents. Comparing contents would need a hash of every file each poll. Lesson 17's builder decides what to rebuild by comparing source timestamps with output timestamps instead.
+It rebuilds and names `memory`: saving rewrites the file and updates its timestamp even when the bytes are the same. The watcher compares timestamps, not contents. Comparing contents would need a hash of every file each poll. The builder doesn't compare anything: once `devenv` starts it, it builds everything.
 
 ## What you proved
 
 - `build_command` joins words into one NUL-terminated, arena-backed command line, and fails without moving the cursor when the arena is too small.
 - `first_changed`, `should_rebuild`, `watch_snapshot`, and `directory_time` are public, test-driven functions. The rebuild rule waits for two polls that agree, so a multi-step save builds once.
 - The compile command is data in `builder.c`.
-- The builder is a one-shot tool with two commands: `build` compiles and runs the tests, `build tests` only compiles.
+- The builder is a one-shot tool that builds everything and runs nothing. `devenv` runs the tests.
 - `devenv` runs on tested functions, names the directory that changed, and never runs a stale test program.
 
-What you haven't proved: the loop itself has no unit test, only the §8 run. A changed `devenv.c` still needs the bootstrap script, until Lesson 17's `build devenv`. And `devenv` only knows the test sources so far. Lesson 18 adds the engine sources as a second watch set.
+What you haven't proved: the loop itself has no unit test, only the §8 run. A changed `devenv.c` always needs the bootstrap script, because a running program can't replace itself. And `devenv` only knows the test sources so far. Lesson 18 adds the engine sources as a second watch set.
 
 **Next:** [05 · Memory init](05-memory-init-tutorial.md). Keep `devenv` running; every red and green in the rest of the roadmap appears as you save.
 
 ## Sources and further reading
 
-- sheredom, [`utest.h`](https://github.com/sheredom/utest.h): the end of `utest_main` returns the number of failed tests, which is why `build_and_test` maps any nonzero status to `1`.
+- sheredom, [`utest.h`](https://github.com/sheredom/utest.h): the end of `utest_main` returns the number of failed tests, which is why `step` treats any nonzero status as red.
 - Microsoft, [`CreateProcessA`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-createprocessa): see `lpCommandLine` for why the command line must be a NUL-terminated, writable buffer (Lesson 01's `run_process` makes the writable copy), and for the search order used when the program name has no directory part.
 - Microsoft, [`NeedCurrentDirectoryForExePathA`](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-needcurrentdirectoryforexepatha): `CreateProcess` calls it to decide whether the current directory is searched; a name containing a backslash always resolves against the current directory. This is why `BUILDER_EXE` is `.\build.exe`.
 - Microsoft, [Linker Tools Error LNK1104](https://learn.microsoft.com/en-us/cpp/error-messages/tool-errors/linker-tools-error-lnk1104): the "file in use" cause is the watcher pitfall above.

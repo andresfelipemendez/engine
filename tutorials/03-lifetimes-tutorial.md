@@ -9,7 +9,7 @@
 >
 > 🧪 **Build** the shared test arena: one reservation for the whole test program, reset and poisoned with `0xCD` at the top of every test.
 
-**Prerequisites.** Finish [01 · Platform layer](01-platform-layer-tutorial.md) (`reserve_pages`, `commit_pages`, `release_pages`, `page_size`) and [02 · Arena](02-arena-tutorial.md) (`arena_init`, `arena_alloc`). `build.exe` (Windows) or `./build` (POSIX) passes every test. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
+**Prerequisites.** Finish [01 · Platform layer](01-platform-layer-tutorial.md) (`reserve_pages`, `commit_pages`, `release_pages`, `page_size`) and [02 · Arena](02-arena-tutorial.md) (`arena_init`, `arena_alloc`). `devenv` builds and passes every test. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
 
 ## Where this fits
 
@@ -110,7 +110,7 @@ UTEST(Arena, SplitCarvesTheChildFromTheParent)
 }
 ```
 
-Run `build.exe` (or `./build`), then just this test:
+Save, then just this test:
 
 ```sh
 out/memory_test '--filter=Arena.Split*'
@@ -229,7 +229,7 @@ bool arena_split(Arena *parent, size_t bytes, size_t alignment, Arena *child)
 ```
 
 > [!success] Green
-> `[  PASSED  ] 3 tests.` for the split filter. Run plain `build.exe` too: every earlier test still passes.
+> `[  PASSED  ] 3 tests.` for the split filter. Look at the full run in `devenv` too: every earlier test still passes.
 
 `child` is written only after the allocation succeeds, so a failed split leaves the caller's `child` exactly as it was. That's what the `child.base == NULL` check pins down.
 
@@ -349,7 +349,7 @@ The numbers: reserve 1 MB (`1u << 20`) of address space, commit the first 64 KB 
 
 If `platform.h` isn't found, include it the same way your `platform_test.c` does from Lesson 01. `snprintf` needs `<stdio.h>`, which `utest.h` already includes.
 
-Run `build.exe`, then `out/memory_test '--filter=Lifetimes.*'`.
+Save, then `out/memory_test '--filter=Lifetimes.*'`.
 
 > [!success] Green
 > `[  PASSED  ] 1 tests.` Every frame got the same 64 bytes back, `frame.used` is `64` after three frames rather than `192`, and the counter in `lifetime` reached `3`.
@@ -545,7 +545,7 @@ Why these sizes: reserving 1 GB costs address space only, which a 64-bit process
 The semicolon after `UTEST_STATE()` is required: under MSVC the macro ends with a declaration that needs it.
 
 > [!failure] Red
-> Run `build.exe`. The test program prints one line and runs no tests:
+> Save. The test program prints one line and runs no tests:
 >
 > ```text
 > test_arena_init failed: test_arena_init: not implemented
@@ -592,7 +592,7 @@ Notice three decisions:
 - **A failed commit releases the reservation.** Without it, the error path would leak 1 GB of address space. That doesn't matter in a test program that is about to exit, but the habit matters in the host.
 
 > [!success] Green
-> `build.exe` runs every test again and passes. The arena exists; nothing uses it yet.
+> Save: every test runs again and passes. The arena exists; nothing uses it yet.
 
 ### 4.4 Test-drive `test_arena_reset`
 
@@ -758,7 +758,7 @@ UTEST(TestArena, FailedInitKeepsTheSharedArena)
 ```
 
 > [!success] Green
-> `[  PASSED  ] 5 tests.` for `'--filter=TestArena.*'`, and the full `build.exe` run passes.
+> `[  PASSED  ] 5 tests.` for `'--filter=TestArena.*'`, and the full run in `devenv` passes.
 
 It passed on the first run, so check that it can fail. In `test_arena_init`, move the `arena_init(&shared_arena, ...)` line up to directly after the `reserve_pages` check, a natural slip. The failed commit now leaves `shared_arena` pointing at the released reservation, and the last `EXPECT_TRUE` fails. Move the line back before running anything else: that mutation breaks the shared arena for every test after it.
 
@@ -814,7 +814,7 @@ Then, in those tests, change `storage.bytes` to `bytes`, and change `sizeof(stor
 The arena under test is a local `Arena` built on 16 bytes taken from the shared one. Arenas nest: that's §2's split, done by hand.
 
 > [!success] Green
-> `build.exe` passes. `out/memory_test '--filter=Arena.*'` still runs every Lesson 02 and Lesson 03 arena test.
+> Save: everything passes. `out/memory_test '--filter=Arena.*'` still runs every Lesson 02 and Lesson 03 arena test.
 
 The remaining stack arrays (`unsigned char storage[64]`) don't depend on alignment, so they may stay. Move them over too if you want one rule everywhere.
 

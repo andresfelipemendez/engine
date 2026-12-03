@@ -5,9 +5,9 @@
 >
 > 📏 **Align** allocations and keep the cursor unchanged when a request does not fit.
 >
-> 🔁 **Port** your Google Test arena tests to C99 `utest` and run them with `build`.
+> 🔁 **Port** your Google Test arena tests to C99 `utest` and run them by saving.
 
-**Prerequisites.** Finish [00 · Bootstrap](00-bootstrap-tutorial.md) and [01 · Platform layer](01-platform-layer-tutorial.md). `build.exe` (Windows) or `./build` (POSIX) compiles and runs the test program, and the `Platform.*` tests pass. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
+**Prerequisites.** Finish [00 · Bootstrap](00-bootstrap-tutorial.md) and [01 · Platform layer](01-platform-layer-tutorial.md). `devenv` compiles and runs the test program, and the `Platform.*` tests pass. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
 
 ## Where this fits
 
@@ -44,9 +44,9 @@ The `// ...` lines mark code you keep; don't type them into the macro. Two detai
 
 `arena.c` lives in `memorymigration/memory/`, so the test program compiles it as a library file. The `-I memorymigration/memory` flag (`/I` on MSVC) lets `arena_test.c` write `#include "arena.h"`. Lesson 04 moves this list into `builder.c`; for now, edit the macro.
 
-Because `build.c` changed, rerun the bootstrap script once: `build.bat` on Windows or `./build.sh` on POSIX. After that, run `build.exe` or `./build` as usual.
+Save. `devenv` recompiles `build.c` before every build, so the new entries take effect by themselves.
 
-**Running only the arena tests.** `build` runs every test. To see just this lesson's tests after a build, run the test program with a filter:
+**Running only the arena tests.** A save runs every test. To see just this lesson's tests after a build, run the test program with a filter:
 
 ```bat
 out\memory_test.exe --filter=Arena.*
@@ -71,7 +71,7 @@ Skip this section if you have no `arena_test.cpp`. If you worked through the old
    - Add `#include <stdint.h>`. `uintptr_t` is declared there. MSVC's headers happen to define it anyway, so the old project compiled; clang stops with `error: unknown type name 'uintptr_t'`.
    - Change `signed char* aligned_start` to `unsigned char *aligned_start`. The cursor is `unsigned char *`. Clang warns `-Wpointer-sign`, and MSVC at `/W4` warns [C4057](https://learn.microsoft.com/en-us/cpp/error-messages/compiler-warnings/compiler-warning-level-4-c4057) (`'signed char *' differs in indirection to slightly different base types`).
    - Delete `#include <stdarg.h>`. Nothing in the file uses variable arguments.
-7. **Add the files to `build.c`** as in [Add the arena to the build](#Add%20the%20arena%20to%20the%20build), rerun the bootstrap script, and run `out\memory_test.exe --filter=Arena.*`. Expect `[  PASSED  ] 3 tests.`
+7. **Add the files to `build.c`** as in [Add the arena to the build](#Add%20the%20arena%20to%20the%20build), save, and run `out\memory_test.exe --filter=Arena.*`. Expect `[  PASSED  ] 3 tests.`
 
 These three tests pass on their first run, so check that they can fail. In `arena_alloc`, temporarily delete `arena->used += padding;` and rerun. `Arena.PadsTheNextSlice` should fail at its last check (clang prints `Actual : 16 vs 11`), because the pointer still skips the padding but the cursor doesn't. Restore the line.
 
@@ -142,7 +142,7 @@ UTEST(Arena, LendsOneByte)
 `bytes` lives on the stack for the duration of the test, which is exactly as long as the arena that borrows it.
 
 > [!failure] Red
-> Run `build.exe` (or `./build`), then `out\memory_test.exe --filter=Arena.*`. The returned pointer is null. Under clang:
+> Save, then `out\memory_test.exe --filter=Arena.*`. The returned pointer is null. Under clang:
 >
 > ```text
 > [ RUN      ] Arena.LendsOneByte
@@ -152,7 +152,7 @@ UTEST(Arena, LendsOneByte)
 > [  FAILED  ] Arena.LendsOneByte (…ns)
 > ```
 >
-> MSVC prints only `memorymigration\memory_test\arena_test.c:11: Failure (Expected == Actual)`, without the values (Lesson 00 §2). Line numbers depend on your file. If the filtered run prints `Running 0 test cases`, the builder didn't compile `arena_test.c`: check both branches of `build.c`, then rerun the bootstrap script.
+> MSVC prints only `memorymigration\memory_test\arena_test.c:11: Failure (Expected == Actual)`, without the values (Lesson 00 §2). Line numbers depend on your file. If the filtered run prints `Running 0 test cases`, the builder didn't compile `arena_test.c`: check both branches of `build.c`, then save.
 
 > [!success] Green
 > Replace the body of `arena_alloc` with these lines. The fixture guarantees that the request fits; the next case will challenge that assumption. Pass `Arena *` because advancing `used` must update the caller's cursor.
@@ -167,7 +167,7 @@ void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 }
 ```
 
-Run `build.exe`; the filtered run prints `[  PASSED  ] 1 tests.`
+Save; the filtered run prints `[  PASSED  ] 1 tests.`
 
 ## 2. Keep the cursor unchanged on failure
 
@@ -189,7 +189,7 @@ UTEST(Arena, OversizedRequestDoesNotConsumeSpace)
 ```
 
 > [!failure] Red
-> Run `build.exe` and the filtered tests. The allocator returns a non-null pointer and advances past capacity: clang prints `Expected : true` / `Actual : false` for the null check, then `Actual : 7 vs 9` for `used`. The test never dereferences that pointer, so this is a plain assertion failure.
+> Save and the filtered tests. The allocator returns a non-null pointer and advances past capacity: clang prints `Expected : true` / `Actual : false` for the null check, then `Actual : 7 vs 9` for `used`. The test never dereferences that pointer, so this is a plain assertion failure.
 
 > [!success] Green
 > Insert the following guard before calculating `result`. Using subtraction avoids forming an overflowing end offset. Rerun; expect `[  PASSED  ] 2 tests.` If `used` is still `9`, the guard is below the cursor update: it has to run before `used` changes.
@@ -228,7 +228,7 @@ UTEST(Arena, RejectsZeroAlignment)
 ```
 
 > [!failure] Red
-> Run `build.exe` and the filtered tests. The allocator returns `bytes` and `used` becomes `1` (clang: `Actual : 0 vs 1`).
+> Save and the filtered tests. The allocator returns `bytes` and `used` becomes `1` (clang: `Actual : 0 vs 1`).
 
 > [!success] Green
 > Replace `(void)alignment;` with the guard below, keep the rest of the body, and rerun: expect `[  PASSED  ] 3 tests.`
@@ -308,7 +308,7 @@ UTEST(Arena, RejectsWhenOnlyPaddingMakesItTooLarge)
 ```
 
 > [!failure] Red
-> Run `build.exe` and the filtered tests. Two tests fail. In `PadsTheNextSlice`, the allocator returns byte three: clang shows the two addresses differing in their last hex digit (`…8 vs …3`), then `Actual : 16 vs 11`. `RejectsWhenOnlyPaddingMakesItTooLarge` also fails, because the allocator checks only the payload size: the 8-byte request fits in the 12 bytes after `used = 3`, so it returns a pointer and `used` becomes `11`. The filtered run ends with `[  FAILED  ] 2 tests, listed below:` and exits with status `2`.
+> Save and the filtered tests. Two tests fail. In `PadsTheNextSlice`, the allocator returns byte three: clang shows the two addresses differing in their last hex digit (`…8 vs …3`), then `Actual : 16 vs 11`. `RejectsWhenOnlyPaddingMakesItTooLarge` also fails, because the allocator checks only the payload size: the 8-byte request fits in the 12 bytes after `used = 3`, so it returns a pointer and `used` becomes `11`. The filtered run ends with `[  FAILED  ] 2 tests, listed below:` and exits with status `2`.
 
 **Compute padding from the actual address.** With three bytes used, a base at `32` (`0x20`) puts the cursor at `35` (`0x23`). Dividing by `8` leaves remainder `3`, so skip `8 - 3 = 5` bytes to reach `40` (`0x28`). A base at `33` (`0x21`) with the same three bytes used puts the cursor at `36` (`0x24`), so skip only `8 - 4 = 4` bytes. Using only `used` would incorrectly skip five bytes in both cases. If the cursor remainder is zero, skip nothing. This target provides `uintptr_t` for converting a pointer to an integer and back ([C99 §7.18.1.4](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)); the code uses the integer to compute padding and keeps the pointer for byte arithmetic.
 
@@ -485,7 +485,7 @@ The full run now ends like this (clang; MSVC prints the same lines with differen
 [  PASSED  ] 8 tests.
 ```
 
-`build.exe` with no filter also runs the `Platform.*` tests from Lesson 01 and exits with status `0` when everything passes.
+A save, which runs every test, also runs the `Platform.*` tests from Lesson 01, and `devenv` prints `==== PASS ====` when everything passes.
 
 ## Predict, then verify
 

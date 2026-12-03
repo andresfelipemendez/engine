@@ -36,7 +36,7 @@ Red outputs below show clang's form, which prints both values (`Actual : 0 vs 16
 > - **Tests move to C files.** `arena_test.cpp`'s `ArenaPush` and `ArenaAlloc` tests go into `arena_test.c`; `snapshot_test.cpp` becomes `snapshot_test.c`; the `MigrateBlock` tests from `migrate_test.cpp` go into `memory_test.c`, reusing Lesson 07's `kV1Fields` and `kV2Fields`; `dll_test.cpp` becomes `dll_test.c`, and its `Platform.*` tests are now `Library.*`. `TEST` → `UTEST`, `<< err.message` → `ASSERT_TRUE_MSG(..., err.message)`, `nullptr` → `NULL` inside `EXPECT_TRUE(x == NULL)`, `= {}` → `= {0}`, `alignof(FieldLayout)` → `FIELD_ALIGN`, and `extern "C"` declarations lose the `extern "C"`.
 > - **Memory comes from the test arena.** Every `alignas(8) unsigned char bytes[N]` and every `malloc`/`free` becomes `Arena *arena = test_arena_reset();` or a slice of it. `capture_layout` now carves from a parent arena instead of calling `malloc`, `engine_instance_open` takes that arena, and the engine block lives in pages the host reserves (§5.2).
 > - **Delete** `platform_msvc.c`, `engine-fixtures.runsettings`, the `ENGINE_TEST_DIR` variable, `FixturePath`, `IsLoaded`, and the `memory_test\build\` folder. Fixtures now land in `out/generated/` and `out/fixtures/`, built by `build` (§3.6, §4.1); the `cl /LD` commands you typed become entries in `builder.c`.
-> - **Verify the port:** after `build.exe` / `./build` passes, `out/memory_test '--filter=DllMigration.*'` reports `[  PASSED  ] 3 tests.` and `'--filter=EngineInstance.*'` reports 7.
+> - **Verify the port:** after a save passes, `out/memory_test '--filter=DllMigration.*'` reports `[  PASSED  ] 3 tests.` and `'--filter=EngineInstance.*'` reports 7.
 
 Here is every file the lesson touches:
 
@@ -461,7 +461,7 @@ void arena_reset(Arena *arena)
 }
 ```
 
-**Checkpoint.** `build.exe` / `./build` passes; `'--filter=ArenaPush.*'` reports `[  PASSED  ] 8 tests.` If an old `Arena` test fails now, compare its arguments with the five refusals at the top of `arena_push`: the order of the checks is the order of the tests that drove them.
+**Checkpoint.** Save: the run passes; `'--filter=ArenaPush.*'` reports `[  PASSED  ] 8 tests.` If an old `Arena` test fails now, compare its arguments with the five refusals at the top of `arena_push`: the order of the checks is the order of the tests that drove them.
 
 ## 3. Return a layout from inside the DLL
 
@@ -477,7 +477,7 @@ Create `memorymigration/memory/layout_snapshot.h` and `layout_snapshot.c`, and `
     PLATFORM_SOURCE
 ```
 
-A running `devenv` picks the new list up on save. Otherwise rerun the bootstrap script once (`build.bat` / `./build.sh`): `build.exe` carries its own compiled copy of the list (Lesson 04 §3).
+`devenv` picks the new list up when you save: it recompiles the builder before every build.
 
 ```c file:memorymigration/memory/layout_snapshot.h
 #ifndef LAYOUT_SNAPSHOT_H
@@ -1381,7 +1381,7 @@ Now compile the generator's output. This is the first checkpoint that checks the
 
 Two facts shape how. The generated files must exist **before** anything includes them, so `build` generates them, in-process, as its first step. And they're **C11**: Lesson 13's `FIELD` and `REGION` macros use `_Alignof`, and Lesson 13 leaves it to whoever compiles the generated layout to compile it as C11 (a C99 probe struct can't be declared inside an initializer, which is where those macros expand). The test program stays C99 under `-pedantic`, which would warn on every `_Alignof`. So `build` compiles each generated layout **on its own** into an object file, with `-std=c11` (`cl` is already `/std:c11`), and the test program links those objects. Mixing C99 and C11 objects is safe: the language mode changes what the compiler accepts, not how it lays out structs or calls functions.
 
-The order inside `build` becomes: generate the schemas, run each fixture command, then compile and run the tests. §4.1 adds the fixture DLLs to the same command list.
+The order inside `build` becomes: generate the schemas, run each fixture command, then compile the tests. §4.1 adds the fixture DLLs to the same command list.
 
 **Tell the builder what to generate and compile.** In `memorymigration/memory/builder.h`, after the existing `extern` declarations, add:
 
@@ -1445,7 +1445,7 @@ const char *const test_compile_command[] = {
 };
 ```
 
-`TEST_OBJECTS` stays out of `TEST_SOURCES` on purpose: an object file is an output, not something you edit. The schemas and templates are inputs you **do** edit, in directories `devenv` doesn't watch yet. Add them in `devenv.c`, skipping any that Lesson 13 already added, then stop `devenv` and run the bootstrap script:
+`TEST_OBJECTS` stays out of `TEST_SOURCES` on purpose: an object file is an output, not something you edit. The schemas and templates are inputs you **do** edit, in directories `devenv` doesn't watch yet. Add them in `devenv.c`, skipping any that Lesson 13 already added, then stop `devenv`, run the bootstrap script (because `devenv.c` changed), and start it again:
 
 ```c file:devenv.c
 static const char *const directories[] = { ".", "memory", "memory_test", "memory_test/schemas", "memory/templates" };
@@ -1475,7 +1475,7 @@ const size_t fixture_dll_command_count = sizeof(fixture_dll_commands) / sizeof(f
 
 The list is named for what fills most of it from §4.1 on; the first two entries are the generated objects. `player-v1.mem` and `player-v2.mem` are Lesson 13's fixtures. Everything under `out/` is disposable: delete `out/generated` or `out/fixtures` and the next `build` recreates it.
 
-**Make `build` run them.** `build.c` already compiles the platform layer, `arena.c`, and `builder.c` into `build.exe` (Lesson 04 §3). Add the generator the same way, after `builder.c`. `generate_memory.c` calls the lexer, so include `lexer.c` before it; if the bootstrap link reports an undefined symbol from another library file your Lesson 13 generator uses, include that file here too. Skip any line Lesson 13 already added.
+**Make `build` run them.** `build.c` already compiles the platform layer, `arena.c`, and `builder.c` into `build.exe` (Lesson 04 §3). Add the generator the same way, after `builder.c`. `generate_memory.c` calls the lexer, so include `lexer.c` before it; if linking the builder reports an undefined symbol from another library file your Lesson 13 generator uses, include that file here too. Skip any line Lesson 13 already added.
 
 ```c file:build.c
 /* First, before any system header: posix.c defines feature-test macros. */
@@ -1492,14 +1492,14 @@ The list is named for what fills most of it from §4.1 on; the first two entries
 // ... existing <stdio.h>, <string.h>, POLL_MS ...
 ```
 
-Then add `build_fixtures` above `compile_tests`, give `compile_tests` and `build_and_test` the arena, and call `build_fixtures` first in `compile_tests`. That one call covers both ways the test program gets built: plain `build`, and `build tests`, the command `devenv` runs on every save ([Lesson 04 §7](04-test-watch-tutorial.md#7.%20Split%20the%20jobs%2C%20then%20improve%20%60devenv.c%60)).
+Then add `build_fixtures` above `compile_tests`, give `compile_tests` the arena, and call `build_fixtures` first in it. `devenv` runs the builder on every save ([Lesson 04 §7](04-test-watch-tutorial.md#7.%20Split%20the%20jobs%2C%20then%20improve%20%60devenv.c%60)), so every save rebuilds the fixtures.
 
 ```c file:build.c
-/* Generates the schemas, then runs every fixture command. Not unit-tested: glue over tested calls, like build_and_test. */
+/* Generates the schemas, then runs every fixture command. Not unit-tested: glue over tested calls. */
 int build_fixtures(Arena *arena)
 {
     Error err = {0};
-    /* create_directory isn't recursive: out/ exists (build.bat, build.sh), so these two are one level down. */
+    /* create_directory isn't recursive: out/ exists (devenv made it), so these two are one level down. */
     if (!create_directory(S(GENERATED), &err) || !create_directory(S(FIXTURES), &err)) {
         printf("build: %s\n", err.message);
         return 1;
@@ -1539,20 +1539,9 @@ int compile_tests(Arena *arena, String compile_command)
     }
     // ... existing compile step ...
 }
-
-int build_and_test(Arena *arena, String compile_command)
-{
-    Error err = {0};
-    int exit_code = 0;
-
-    if (compile_tests(arena, compile_command) != 0) {
-        return 1;
-    }
-    // ... existing run step ...
-}
 ```
 
-Change the two calls in `main` to pass the arena: `build_and_test(&arena, compile_command)` and `compile_tests(&arena, compile_command)`. `devenv.c` doesn't change for this: it only runs `build tests` and reads the exit status. In `main`, raise the commitment so one schema's parse tree and output text fit beside the command line:
+Change the call in `main` to pass the arena: `compile_tests(&arena, compile_command)`. `devenv.c` doesn't change for this: it only runs the builder and reads the exit status. In `main`, raise the commitment so one schema's parse tree and output text fit beside the command line:
 
 ```c file:build.c
 int main(int argc, char **argv)
@@ -1635,14 +1624,14 @@ UTEST(GeneratedLayout, FileFixturesDriveTheSamePlanner)
 
 Both captures carve from the same shared arena, one after the other: the second split starts after the first layout, so both stay readable until the next test resets the arena.
 
-`build.c` and the lists changed, so run the bootstrap script. Expect no new output before the test run (generation and the object compiles are silent on success), then every test passing, `GeneratedLayout.FileFixturesDriveTheSamePlanner` among them. This is an **integration check** over code you already test-drove, so it should pass on the first run. Look in `out/generated/v2/` for `memory.h`, `engine_api.h`, and `memory_layout.inc`, and in `out/fixtures/` for the two objects.
+Save. Expect no new output before the test run (generation and the object compiles are silent on success), then every test passing, `GeneratedLayout.FileFixturesDriveTheSamePlanner` among them. This is an **integration check** over code you already test-drove, so it should pass on the first run. Look in `out/generated/v2/` for `memory.h`, `engine_api.h`, and `memory_layout.inc`, and in `out/fixtures/` for the two objects.
 
-- `build: memorymigration/memory_test/schemas/player-v1.mem: ...` comes from `generate_memory_file`; the rest of the line is its own error. A template it can't open usually means the template path inside the generator is relative to some other directory: `build` runs from the repository root.
+- `build: memorymigration/memory_test/schemas/player-v1.mem: ...` comes from `generate_memory_file`; the rest of the line is its own error. A template it can't open usually means the template path inside the generator is relative to some other directory: `devenv` runs the builder from the repository root.
 - `build: fixture failed (exit code 1): cc ...`: copy the printed command, run it from the repository root, and read the compiler's error. `memory_layout.inc: No such file or directory` means generation wrote somewhere else; compare `output_dir` with the path in `generated_v1.c`.
 - Undefined `generated_layout_v1` when the test program links: `TEST_OBJECTS` isn't in `test_compile_command`, or the rename `#define`s in `generated_v1.c` don't match the declarations in `snapshot_test.c`.
 - `'_Alignof' is a C11 extension` from clang: a generated file reached a C99 compile. Only `FIXTURE_OBJECT` (and §4.1's DLL commands) may compile it; `generated_v1.c` must not be in `TEST_SOURCES`.
 
-**Mutation check.** Swap the two field lines in `schemas/player-v2.mem` so `hp` comes first, and predict which assertions fail before you run `build` (it regenerates V2 and recompiles its object by itself).
+**Mutation check.** Swap the two field lines in `schemas/player-v2.mem` so `hp` comes first, and predict which assertions fail before you save (it regenerates V2 and recompiles its object by itself).
 
 > [!question]- Answer
 > `fields[1].name` is now `"ammo"`, and `hp`'s offset is `0`. The plan copies `37` to offset `0`, so `destination_values[1]` stays `0` and `destination_values[0]` becomes `37`. Restore V2's order.
@@ -1669,7 +1658,7 @@ UTEST(GeneratedLayout, RejectsALiveBlockWithoutAHook)
 > `generated_layout_v1` returns `true`.
 
 > [!success] Green
-> In `memorymigration/memory/templates/memory_layout_suffix.inc`, replace the two `(void)` lines in `engine_get_layout` with a refusal, after the `err == NULL` check. Run `build`: it regenerates V1 and V2 from the new template, rebuilds, and reruns.
+> In `memorymigration/memory/templates/memory_layout_suffix.inc`, replace the two `(void)` lines in `engine_get_layout` with a refusal, after the `err == NULL` check. Save: the builder regenerates V1 and V2 from the new template, rebuilds, and reruns.
 
 ```c file:memorymigration/memory/templates/memory_layout_suffix.inc
 ENGINE_LAYOUT_EXPORT bool ENGINE_CALL engine_get_layout(
@@ -1793,7 +1782,7 @@ const char *const fixture_dll_commands[] = {
 
 `-I out/generated/v1` makes `#include "memory_layout.inc"` find V1's generated file; `-I memorymigration/memory` (in the macro) finds `layout_snapshot.h` and `arena.h`. `layout_snapshot.c` and `arena.c` are compiled into the DLL because the template's exports call them: each DLL carries its own copy, and only the `Arena` **type** crosses the boundary. `cl` takes `-D` as well as `/D`, like `-I`.
 
-Rerun the bootstrap script. The suite still passes, and `out/fixtures/` now holds `snapshot_v1`, `wrong_abi`, `no_layout`, and `no_version` (`.dll` or `.so`). `build` rebuilds every fixture on every run, so a DLL can never be older than the generated file it includes.
+Save. The suite still passes, and `out/fixtures/` now holds `snapshot_v1`, `wrong_abi`, `no_layout`, and `no_version` (`.dll` or `.so`). `build` rebuilds every fixture on every run, so a DLL can never be older than the generated file it includes.
 
 - `build: fixture failed (exit code 2): cl ...` or `exit code 1): cc ...`: paste the printed command into your terminal from the repository root and read the compiler's own error.
 - `'engine_api.h' file not found` from `abi_fixture.c`: the `-I memorymigration/memory` in `FIXTURE_DLL` is missing or misspelled.
@@ -1825,7 +1814,7 @@ bool load_library(const char *name, PlatformLibrary *out, Error *err)
 }
 ```
 
-Create `memorymigration/memory_test/dll_test.c` and add it to `TEST_SOURCES`, directly before `PLATFORM_SOURCE`. Rerun the bootstrap script, since the list changed.
+Create `memorymigration/memory_test/dll_test.c` and add it to `TEST_SOURCES`, directly before `PLATFORM_SOURCE`. Save.
 
 ```c file:memorymigration/memory_test/dll_test.c
 #include "utest.h"
@@ -2014,8 +2003,8 @@ Clearing the handle turns a second unload of the same library into an obvious fa
 
 **Checkpoint.** `'--filter=Library.*'` reports `[  PASSED  ] 3 tests.`
 
-- `load_library: dlopen("out/fixtures/snapshot_v1.so") failed: ... no such file`: run the tests through `build`, which runs them from the repository root after building the fixtures. Running `out/memory_test` from another directory breaks every relative path.
-- `LoadLibraryA("out\fixtures\snapshot_v1.dll") failed, err = 126` (`ERROR_MOD_NOT_FOUND`): Windows couldn't find the file, or a DLL it depends on. Check that `out\fixtures\` has it and that you ran through `build` from the repository root. Error 193 means a 32-bit/64-bit mismatch: use the x64 Native Tools prompt.
+- `load_library: dlopen("out/fixtures/snapshot_v1.so") failed: ... no such file`: let `devenv` run the tests, which it does from the repository root after building the fixtures. Running `out/memory_test` from another directory breaks every relative path.
+- `LoadLibraryA("out\fixtures\snapshot_v1.dll") failed, err = 126` (`ERROR_MOD_NOT_FOUND`): Windows couldn't find the file, or a DLL it depends on. Check that `out\fixtures\` has it and that `devenv` was started in the repository root. Error 193 means a 32-bit/64-bit mismatch: use the x64 Native Tools prompt.
 
 ### 4.4 `engine_module_open`: trust exports only after checking them
 
@@ -2023,7 +2012,7 @@ Clearing the handle turns a second unload of the same library into an obvious fa
 
 **Predict:** why check the version *before* resolving the layout exports, when both lookups are cheap? (A different version might export functions with the same names and different signatures. Calling one through the wrong function-pointer type is undefined behavior.)
 
-Create `memorymigration/memory/engine_host.h` and `engine_host.c`. Add `engine_host.c` to `TEST_SOURCES` after `dll_test.c`. In `dll_test.c`, replace the `engine_api.h` and `../../platform.h` includes with `#include "engine_host.h"`, which brings in both. Rerun the bootstrap script.
+Create `memorymigration/memory/engine_host.h` and `engine_host.c`. Add `engine_host.c` to `TEST_SOURCES` after `dll_test.c`. In `dll_test.c`, replace the `engine_api.h` and `../../platform.h` includes with `#include "engine_host.h"`, which brings in both. Save.
 
 ```c file:memorymigration/memory/engine_host.h
 #ifndef ENGINE_HOST_H
@@ -2330,7 +2319,7 @@ UTEST(DllSnapshot, ErrorSurvivesTheUnload)
 
 Run `'--filter=DllSnapshot.*'` and expect both to pass. `NamesSurviveTheUnload` carves the layout from the shared test arena, a host arena, so it outlives the module. `ErrorSurvivesTheUnload` calls the DLL's `engine_get_layout` directly with an arena one byte short, and checks that the failed fill published neither a cursor nor a layout. The error remains readable after the unload because `Error.message` is an array inside the test's own struct, and a separate `close_err` keeps the unload from overwriting it.
 
-**Predict, then verify safely.** Temporarily make `snapshot_layout` shallow again (`*out = *layout; return true;` at the top). Run `build`, which rebuilds the test program and every DLL, and look **only** at `SnapshotLayout.OwnsEveryRowAndName`: its range checks fail while the original tables are still alive. `DllSnapshot.NamesSurviveTheUnload` reads pointers into an unloaded image in that build, which is undefined: it may crash, print garbage, or even pass. That's the point of testing ownership in-process, where the failure is a clean assertion. Restore the deep copy and rerun.
+**Predict, then verify safely.** Temporarily make `snapshot_layout` shallow again (`*out = *layout; return true;` at the top). Save, and the builder rebuilds the test program and every DLL, and look **only** at `SnapshotLayout.OwnsEveryRowAndName`: its range checks fail while the original tables are still alive. `DllSnapshot.NamesSurviveTheUnload` reads pointers into an unloaded image in that build, which is undefined: it may crash, print garbage, or even pass. That's the point of testing ownership in-process, where the failure is a clean assertion. Restore the deep copy and rerun.
 
 **Checkpoint.** The whole suite passes; `'--filter=EngineModule.*'` reports `[  PASSED  ] 7 tests.`
 
@@ -2433,7 +2422,7 @@ const char *const fixture_dll_commands[] = {
 };
 ```
 
-`-D PLAYER_HAS_AMMO` with no value defines the name as `1`; the fixture only checks whether it exists. Rerun the bootstrap script; `out/fixtures/` gains `engine_v1`, `engine_v2`, and `engine_bad`.
+`-D PLAYER_HAS_AMMO` with no value defines the name as `1`; the fixture only checks whether it exists. Save; `out/fixtures/` gains `engine_v1`, `engine_v2`, and `engine_bad`.
 
 Add the read helper to `dll_test.c`, after `ImageWasReleased`. It returns `false` instead of asserting, like the probe helpers:
 
@@ -2594,7 +2583,7 @@ ENGINE_EXPORT bool ENGINE_CALL engine_init(void *block, uint64_t size, Error *er
 }
 ```
 
-Add three DLLs to the end of `fixture_dll_commands`. Rerun the bootstrap script.
+Add three DLLs to the end of `fixture_dll_commands`. Save.
 
 ```c file:memorymigration/memory/builder.c
 const char *const fixture_dll_commands[] = {
@@ -2716,7 +2705,7 @@ UTEST(EngineInstance, CapturesTheLiveLayout)
 > [!failure] Red
 > `region_count` is `0`: the instance never asked for a layout.
 
-After `init` succeeds, ask the DLL to describe this live block and capture the result into the caller's arena. Remove `(void)layout_arena;`, replace the `init` check, and run `build`:
+After `init` succeeds, ask the DLL to describe this live block and capture the result into the caller's arena. Remove `(void)layout_arena;`, replace the `init` check, and save:
 
 ```c file:memorymigration/memory/engine_host.c
     /* Each failure below has already written err; close_err only keeps it from being overwritten. */
@@ -2799,7 +2788,7 @@ static bool describe_live(const void *block, uint64_t size, RegionLayout *region
 }
 ```
 
-The fixture compiles as C11, so `_Alignof(FixtureState)` would work too; the probe keeps the code you write C99, the same trick as `REGION_ALIGN`. Run `build`: it regenerates every schema from the new template and rebuilds every DLL. `CapturesTheLiveLayout` now reports offset `12`, and `GeneratedLayout.RejectsALiveBlockWithoutAHook` still passes because `generated_v1.c` doesn't define `ENGINE_LIVE_LAYOUT`. `state_fixture.c` doesn't either; its instances never get as far as a capture.
+The fixture compiles as C11, so `_Alignof(FixtureState)` would work too; the probe keeps the code you write C99, the same trick as `REGION_ALIGN`. Save: the builder regenerates every schema from the new template and rebuilds every DLL. `CapturesTheLiveLayout` now reports offset `12`, and `GeneratedLayout.RejectsALiveBlockWithoutAHook` still passes because `generated_v1.c` doesn't define `ENGINE_LIVE_LAYOUT`. `state_fixture.c` doesn't either; its instances never get as far as a capture.
 
 **Why this works.** `snapshot_layout` copies whatever rows `layout.regions` points at, so `describe_live` only has to swap in one row with a different `offset`. The field rows inside it still point at the generated `fields_Player`, and the packer copies those too. `live_region` is declared outside the `if` because the snapshot call reads it after the `if` ends. One `live_region` covers this one-region fixture; a multi-region engine would fill an array of them.
 
@@ -3078,10 +3067,10 @@ An `ASSERT` that stops a test early skips its closes. Within this test program t
 
 Run `'--filter=DllMigration.*'` and expect `[  PASSED  ] 3 tests.`: V2 reads `hp = 37` and `ammo = 12` through its own code; planning works after V1's code is gone; and the `u32` candidate is refused while V1 still reads `37`. If an open fails, read the reported path and error first. If a fixed-layout refusal appears, `engine_fixture.c` is missing its `#define ENGINE_LIVE_LAYOUT` line, or the template change from §5.3 didn't happen.
 
-**Predict, then verify.** In `builder.c`, add `-D ENGINE_WORDS=1` to the `engine_v2` flags (keep `-D PLAYER_HAS_AMMO` so V2 still initializes `ammo` to `12`) and rerun the bootstrap script. What destination offset should the planner use now? Check in a debugger ([Lesson 00 §6](00-bootstrap-tutorial.md#6.%20Debug%20without%20Visual%20Studio)): break on `copy_field` and print `op.dest_offset` while `DllMigration.MigratesHpIntoV2` runs. With lldb: `lldb out/memory_test -- '--filter=DllMigration.MigratesHpIntoV2'`, then `b copy_field`, `run`, `p op.dest_offset`. On Windows, `raddbg out\memory_test.exe --filter=DllMigration.MigratesHpIntoV2` and a breakpoint on `copy_field`.
+**Predict, then verify.** In `builder.c`, add `-D ENGINE_WORDS=1` to the `engine_v2` flags (keep `-D PLAYER_HAS_AMMO` so V2 still initializes `ammo` to `12`) and save. What destination offset should the planner use now? Check in a debugger ([Lesson 00 §6](00-bootstrap-tutorial.md#6.%20Debug%20without%20Visual%20Studio)): break on `copy_field` and print `op.dest_offset` while `DllMigration.MigratesHpIntoV2` runs. With lldb: `lldb out/memory_test -- '--filter=DllMigration.MigratesHpIntoV2'`, then `b copy_field`, `run`, `p op.dest_offset`. On Windows, `raddbg out\memory_test.exe --filter=DllMigration.MigratesHpIntoV2` and a breakpoint on `copy_field`.
 
 > [!question]- Answer
-> V2's `Player` now starts at block byte `12` (`0x0C`), like V1's. Add the unchanged `hp` field offset of `4` bytes: the destination is block byte `16` (`0x10`), not byte `20` (`0x14`). The test still passes with `hp = 37` and `ammo = 12`. Remove the flag, rerun the bootstrap script, and rerun `DllMigration.*`.
+> V2's `Player` now starts at block byte `12` (`0x0C`), like V1's. Add the unchanged `hp` field offset of `4` bytes: the destination is block byte `16` (`0x10`), not byte `20` (`0x14`). The test still passes with `hp = 37` and `ammo = 12`. Remove the flag, save, and rerun `DllMigration.*`.
 
 **Keep rollback separate from snapshot lifetime.** `MigratesAfterTheSourceUnloads` proves the metadata and state bytes outlive V1's code. It doesn't make a failed migration recoverable on its own: once V1's code is unloaded, nothing can run V1 again. For a transactional reload, keep V1 loaded while preparing and testing V2. On failure, close only V2's instance; on success, switch the active `(module, block)` pair, then close V1. `RejectsTheBadCandidateAndKeepsV1` is that rule in miniature.
 

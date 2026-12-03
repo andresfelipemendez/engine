@@ -9,146 +9,153 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
-bool load_library(const char* name, PlatformLibrary* library, Error* err) {
-    if (!name || !library) {
-        SET_ERROR(err,"load_library: NULL argument");
-        return false;
-    }
+bool load_library(const char* name, PlatformLibrary* library, Error* err)
+{
+	if (!name || !library) {
+		SET_ERROR(err, "load_library: NULL argument");
+		return false;
+	}
 
-    snprintf(library->name, sizeof(library->name), "%s", name);
-    library->kind = KIND_WINDOWS;
+	snprintf(library->name, sizeof(library->name), "%s", name);
+	library->kind = KIND_WINDOWS;
 
-    HMODULE h = LoadLibraryA(name);
-    if (h==NULL){
-        snprintf(err->message, sizeof(err->message), "LoadLibraryA(\"%s\") failed, err = %lu", name, GetLastError());
-        return false;
-    }
+	HMODULE h = LoadLibraryA(name);
+	if (h == NULL) {
+		snprintf(err->message, sizeof(err->message), "LoadLibraryA(\"%s\") failed, err = %lu", name, GetLastError());
+		return false;
+	}
 
-    library->native.win_module=h;
-    return true;
+	library->native.win_module = h;
+	return true;
 }
 
-bool get_file_time(PlatformFile* file, FileTimeStamp* out, Error* err) {
-     if (file->kind != KIND_WINDOWS) {
-        snprintf(err->message, sizeof(err->message), "get_file_time: not a Windows handle");
-        return false;
-    }
+bool get_file_time(PlatformFile* file, FileTimeStamp* out, Error* err)
+{
+	if (file->kind != KIND_WINDOWS) {
+		snprintf(err->message, sizeof(err->message), "get_file_time: not a Windows handle");
+		return false;
+	}
 
-    FILETIME  ft;
-    if (!GetFileTime(file->native.win_handle, NULL, NULL, &ft)) {
-        snprintf(err->message, sizeof(err->message), "GetFileTime failed, err=%lu",GetLastError());
-        return false;
-    }
-    *out=((FileTimeStamp)ft.dwHighDateTime << 32) | (FileTimeStamp)ft.dwLowDateTime;
-    return true;
+	FILETIME ft;
+	if (!GetFileTime(file->native.win_handle, NULL, NULL, &ft)) {
+		snprintf(err->message, sizeof(err->message), "GetFileTime failed, err=%lu", GetLastError());
+		return false;
+	}
+	*out = ((FileTimeStamp)ft.dwHighDateTime << 32) | (FileTimeStamp)ft.dwLowDateTime;
+	return true;
 }
 
-bool open_file(String path, PlatformFile *out, Error *err){
-    if(!out){
-        SET_ERROR(err, "open_file: NULL argument");
-        return false;
-    }
+bool open_file(String path, PlatformFile* out, Error* err)
+{
+	if (!out) {
+		SET_ERROR(err, "open_file: NULL argument");
+		return false;
+	}
 
-    out->kind = KIND_WINDOWS;
+	out->kind = KIND_WINDOWS;
 
-    HANDLE h = CreateFileA(
-        path.data,
-        GENERIC_READ,
-        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-        NULL,
-        OPEN_EXISTING,
-        FILE_ATTRIBUTE_NORMAL,
-        NULL
-    );
+	HANDLE h = CreateFileA(
+		path.data,
+		GENERIC_READ,
+		FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+		NULL,
+		OPEN_EXISTING,
+		FILE_ATTRIBUTE_NORMAL,
+		NULL);
 
-    if (h == INVALID_HANDLE_VALUE){
-        SET_ERROR(err, "CreateFileA(\"%s\") failed, err=%lu",
-            path.data, GetLastError());
-        return false;
-    }
+	if (h == INVALID_HANDLE_VALUE) {
+		SET_ERROR(err, "CreateFileA(\"%s\") failed, err=%lu",
+			path.data, GetLastError());
+		return false;
+	}
 
-    out->native.win_handle = h;
-    return true;
+	out->native.win_handle = h;
+	return true;
 }
 
-void close_file(PlatformFile *file, Error *err) {
-
+bool close_file(PlatformFile* file, Error* err)
+{
+	SET_ERROR(err, "close_file: not implemented");
+	return false;
 }
 
-size_t page_size(void){
-    SYSTEM_INFO info;
-    GetSystemInfo(&info);
-    return (size_t)info.dwPageSize;
+size_t page_size(void)
+{
+	SYSTEM_INFO info;
+	GetSystemInfo(&info);
+	return (size_t)info.dwPageSize;
 }
 
-bool create_directory(String path, Error *err) {
-    if(!path.data) {
-        SET_ERROR(err, "create_directory: NULL path");
-        return false;
-    }
-    return false;
+bool create_directory(PathView path, Error* err)
+{
+	if (!path.data) {
+		SET_ERROR(err, "create_directory: NULL path");
+		return false;
+	}
+	return false;
 }
 
-void load_env() {
- 	// Hardcoded from: vcvars64.bat && set  (VS 18.9.3, MSVC 14.51.36231, WinSDK 10.0.26100.0)
-    _putenv("INCLUDE=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\include;C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\ATLMFC\\include;C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Auxiliary\\VS\\include;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\ucrt;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\um;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\shared;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\winrt;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\cppwinrt;C:\\Program Files (x86)\\Windows Kits\\NETFXSDK\\4.8\\include\\um");
-    _putenv("LIB=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\ATLMFC\\lib\\x64;C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64;C:\\Program Files (x86)\\Windows Kits\\NETFXSDK\\4.8\\lib\\um\\x64;C:\\Program Files (x86)\\Windows Kits\\10\\lib\\10.0.26100.0\\ucrt\\x64;C:\\Program Files (x86)\\Windows Kits\\10\\lib\\10.0.26100.0\\um\\x64");
-    _putenv("LIBPATH=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\ATLMFC\\lib\\x64;C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64;C:\\Program Files (x86)\\Windows Kits\\10\\UnionMetadata\\10.0.26100.0;C:\\Program Files (x86)\\Windows Kits\\10\\References\\10.0.26100.0");
-    _putenv("PATH=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\bin\\HostX64\\x64;C:\\Program Files (x86)\\Windows Kits\\10\\bin\\10.0.26100.0\\x64;C:\\WINDOWS\\system32;C:\\WINDOWS");
-    _putenv("WindowsSdkDir=C:\\Program Files (x86)\\Windows Kits\\10\\");
-    _putenv("WindowsSDKVersion=10.0.26100.0\\");
-    _putenv("WindowsSDKLibVersion=10.0.26100.0\\");
-    _putenv("NETFXSDKDir=C:\\Program Files (x86)\\Windows Kits\\NETFXSDK\\4.8\\");
-    _putenv("UCRTVersion=10.0.26100.0");
-    _putenv("VCToolsInstallDir=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\");
-    _putenv("VCToolsVersion=14.51.36231");
-    _putenv("VisualStudioVersion=18.0");
-    _putenv("Platform=x64");
-    _putenv("FrameworkDir=C:\\Windows\\Microsoft.NET\\Framework64\\");
-    _putenv("FrameworkDir64=C:\\Windows\\Microsoft.NET\\Framework64\\");
-    _putenv("FrameworkVersion=v4.0.30319");
-    _putenv("FrameworkVersion64=v4.0.30319");
-    _putenv("CommonProgramW6432=C:\\Program Files\\Common Files");
-    _putenv("CommonProgramFiles(x86)=C:\\Program Files (x86)\\Common Files");
-    _putenv("VSINSTALLDIR=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\");
-    _putenv("VCINSTALLDIR=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\");
-    _putenv("VSCMD_ARG_app_plat=Desktop");
-    _putenv("VSCMD_ARG_HOST_ARCH=x64");
-    _putenv("VSCMD_ARG_TGT_ARCH=x64");
-    _putenv("VSCMD_VER=18.9.3");
-    _putenv("WindowsSdkBinPath=C:\\Program Files (x86)\\Windows Kits\\10\\bin\\");
-    _putenv("WindowsSdkVerBinPath=C:\\Program Files (x86)\\Windows Kits\\10\\bin\\10.0.26100.0\\");
-    _putenv("WindowsSDK_ExecutablePath_x64=C:\\Program Files (x86)\\Microsoft SDKs\\Windows\\v10.0A\\bin\\NETFX 4.8 Tools\\x64\\");
-    _putenv("WindowsSDK_ExecutablePath_x86=C:\\Program Files (x86)\\Microsoft SDKs\\Windows\\v10.0A\\bin\\NETFX 4.8 Tools\\");
-    _putenv("WindowsLibPath=C:\\Program Files (x86)\\Windows Kits\\10\\UnionMetadata\\10.0.26100.0;C:\\Program Files (x86)\\Windows Kits\\10\\References\\10.0.26100.0");
-    _putenv("ExtensionSdkDir=C:\\Program Files (x86)\\Microsoft SDKs\\Windows Kits\\10\\ExtensionSDKs");
-    _putenv("VCToolsRedistDir=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Redist\\MSVC\\14.51.36231\\");
-    _putenv("VS180COMNTOOLS=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\Common7\\Tools\\");
-    _putenv("use_x64_llvm=true");
+void load_env()
+{
+	// Hardcoded from: vcvars64.bat && set  (VS 18.9.3, MSVC 14.51.36231, WinSDK 10.0.26100.0)
+	_putenv("INCLUDE=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\include;C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\ATLMFC\\include;C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Auxiliary\\VS\\include;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\ucrt;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\um;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\shared;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\winrt;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\cppwinrt;C:\\Program Files (x86)\\Windows Kits\\NETFXSDK\\4.8\\include\\um");
+	_putenv("LIB=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\ATLMFC\\lib\\x64;C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64;C:\\Program Files (x86)\\Windows Kits\\NETFXSDK\\4.8\\lib\\um\\x64;C:\\Program Files (x86)\\Windows Kits\\10\\lib\\10.0.26100.0\\ucrt\\x64;C:\\Program Files (x86)\\Windows Kits\\10\\lib\\10.0.26100.0\\um\\x64");
+	_putenv("LIBPATH=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\ATLMFC\\lib\\x64;C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\lib\\x64;C:\\Program Files (x86)\\Windows Kits\\10\\UnionMetadata\\10.0.26100.0;C:\\Program Files (x86)\\Windows Kits\\10\\References\\10.0.26100.0");
+	_putenv("PATH=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\bin\\HostX64\\x64;C:\\Program Files (x86)\\Windows Kits\\10\\bin\\10.0.26100.0\\x64;C:\\WINDOWS\\system32;C:\\WINDOWS");
+	_putenv("WindowsSdkDir=C:\\Program Files (x86)\\Windows Kits\\10\\");
+	_putenv("WindowsSDKVersion=10.0.26100.0\\");
+	_putenv("WindowsSDKLibVersion=10.0.26100.0\\");
+	_putenv("NETFXSDKDir=C:\\Program Files (x86)\\Windows Kits\\NETFXSDK\\4.8\\");
+	_putenv("UCRTVersion=10.0.26100.0");
+	_putenv("VCToolsInstallDir=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Tools\\MSVC\\14.51.36231\\");
+	_putenv("VCToolsVersion=14.51.36231");
+	_putenv("VisualStudioVersion=18.0");
+	_putenv("Platform=x64");
+	_putenv("FrameworkDir=C:\\Windows\\Microsoft.NET\\Framework64\\");
+	_putenv("FrameworkDir64=C:\\Windows\\Microsoft.NET\\Framework64\\");
+	_putenv("FrameworkVersion=v4.0.30319");
+	_putenv("FrameworkVersion64=v4.0.30319");
+	_putenv("CommonProgramW6432=C:\\Program Files\\Common Files");
+	_putenv("CommonProgramFiles(x86)=C:\\Program Files (x86)\\Common Files");
+	_putenv("VSINSTALLDIR=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\");
+	_putenv("VCINSTALLDIR=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\");
+	_putenv("VSCMD_ARG_app_plat=Desktop");
+	_putenv("VSCMD_ARG_HOST_ARCH=x64");
+	_putenv("VSCMD_ARG_TGT_ARCH=x64");
+	_putenv("VSCMD_VER=18.9.3");
+	_putenv("WindowsSdkBinPath=C:\\Program Files (x86)\\Windows Kits\\10\\bin\\");
+	_putenv("WindowsSdkVerBinPath=C:\\Program Files (x86)\\Windows Kits\\10\\bin\\10.0.26100.0\\");
+	_putenv("WindowsSDK_ExecutablePath_x64=C:\\Program Files (x86)\\Microsoft SDKs\\Windows\\v10.0A\\bin\\NETFX 4.8 Tools\\x64\\");
+	_putenv("WindowsSDK_ExecutablePath_x86=C:\\Program Files (x86)\\Microsoft SDKs\\Windows\\v10.0A\\bin\\NETFX 4.8 Tools\\");
+	_putenv("WindowsLibPath=C:\\Program Files (x86)\\Windows Kits\\10\\UnionMetadata\\10.0.26100.0;C:\\Program Files (x86)\\Windows Kits\\10\\References\\10.0.26100.0");
+	_putenv("ExtensionSdkDir=C:\\Program Files (x86)\\Microsoft SDKs\\Windows Kits\\10\\ExtensionSDKs");
+	_putenv("VCToolsRedistDir=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\VC\\Redist\\MSVC\\14.51.36231\\");
+	_putenv("VS180COMNTOOLS=C:\\Program Files\\Microsoft Visual Studio\\18\\Community\\Common7\\Tools\\");
+	_putenv("use_x64_llvm=true");
 }
 
+void ErrorExit()
+{
+	// Retrieve the system error message for the last-error code
 
-void ErrorExit() {
-    // Retrieve the system error message for the last-error code
+	LPVOID lpMsgBuf;
+	DWORD dw = GetLastError();
 
-    LPVOID lpMsgBuf;
-    DWORD dw = GetLastError();
+	if (FormatMessage(
+			FORMAT_MESSAGE_ALLOCATE_BUFFER |
+				FORMAT_MESSAGE_FROM_SYSTEM |
+				FORMAT_MESSAGE_IGNORE_INSERTS,
+			NULL,
+			dw,
+			MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
+			(LPTSTR)&lpMsgBuf,
+			0, NULL) == 0) {
+		printf("FormatMessage failed");
 
-    if (FormatMessage(
-        FORMAT_MESSAGE_ALLOCATE_BUFFER |
-        FORMAT_MESSAGE_FROM_SYSTEM |
-        FORMAT_MESSAGE_IGNORE_INSERTS,
-        NULL,
-        dw,
-        MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
-        (LPTSTR) &lpMsgBuf,
-        0, NULL) == 0) {
-    	printf("FormatMessage failed");
+		ExitProcess(dw);
+	}
+	printf("error %s\n", (LPCTSTR)lpMsgBuf);
 
-        ExitProcess(dw);
-    }
-	printf("error %s\n",(LPCTSTR)lpMsgBuf);
-
-    LocalFree(lpMsgBuf);
-    ExitProcess(dw);
+	LocalFree(lpMsgBuf);
+	ExitProcess(dw);
 }

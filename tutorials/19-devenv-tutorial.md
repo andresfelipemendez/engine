@@ -1,7 +1,7 @@
 # 19 · `devenv`: bring up the whole development environment
 
 > [!info] What you'll accomplish
-> 🚀 **Start** one program, `out\devenv.exe`, and get the whole environment: your text editor, a running host, and the RAD Debugger attached to it.
+> 🚀 **Start** one program, `.\devenv.exe`, and get the whole environment: your text editor, a running host, and the RAD Debugger attached to it.
 >
 > 🧵 **Test-drive** `start_process`, the platform call that starts a program without waiting for it.
 >
@@ -11,7 +11,7 @@
 >
 > 🪶 **Keep it lean**: this is Lesson 18's `devenv.c` plus three small functions.
 
-**Prerequisites.** Finish [18 · Reload pipeline](18-reload-pipeline-tutorial.md): `out\devenv.exe` builds the engine on save, and `out\host.exe` reloads what was published. `raddbg.exe` is in the repository root, with your settings in `raddbg/engine.raddbg_user`. Run every command from the repository root.
+**Prerequisites.** Finish [18 · Reload pipeline](18-reload-pipeline-tutorial.md): `.\devenv.exe` builds the engine DLL on save, and `out\host.exe` reloads what was published. `raddbg.exe` is in the repository root, with your settings in `raddbg/engine.raddbg_user`. Run every command from the repository root.
 
 ## Where this fits
 
@@ -20,7 +20,7 @@ Until now you opened the environment by hand: a terminal for `devenv`, another f
 | Job | Since | What it does |
 | --- | --- | --- |
 | Compiler paths | Lesson 00 | make `cl` available to everything it starts, without `vcvars64.bat` |
-| Watch | Lessons 00, 04, and 18 | source changed → `build.exe` → call the tests, or publish an engine |
+| Watch | Lessons 00, 04, and 18 | source changed → `build.exe` → call the tests; engine changed → `build.exe build_dll` |
 | Launch | this lesson | open the editor, start `host.exe`, open raddbg and attach it to the host |
 
 What doesn't change is the reload. `devenv` starts the host process, and that's all. It never tells the host to reload, never loads the engine DLL, and never touches engine state. The host still notices `current.txt` by itself, exactly as the tests assert. You can still start `host.exe` by hand, with no `devenv` at all.
@@ -34,7 +34,7 @@ What doesn't change is the reload. `devenv` starts the host process, and that's 
 | `platform.h`, `msvc.c`, `posix.c` | `start_process` and three small functions around it | every program |
 | `memorymigration/memory/builder.h`, `builder.c` | `debugger_attach_command`, debugger names | the test program, `build.exe`, `devenv.exe` |
 | `memorymigration/memory_test/platform_test.c`, `builder_test.c` | the tests | the test program |
-| `devenv.c` | launch, attach, recover | `out/devenv` |
+| `devenv.c` | launch, attach, recover | `devenv.exe` |
 
 `host.c` and `reload.c` don't change. Neither does any reload test.
 
@@ -311,13 +311,13 @@ Read the startup order first:
 
 1. Load the compiler paths (Lesson 00).
 2. Open the editor. It comes first because it's what you need when a build is red.
-3. The first poll of each set builds: the tests, then the engine.
-4. A green engine build calls `ensure_host`: build the host, start it, open raddbg, attach, continue.
+3. The first poll of each set builds: everything, then the engine DLL again.
+4. A green build calls `ensure_host`: start the host the build just linked, open raddbg, attach, continue.
 5. Watch forever.
 
-`ensure_host` runs after **every** green engine build and does nothing while the host is running. So a red engine at startup only delays the launch until your first good save, and a crashed host comes back with your next one. There's no separate recovery code.
+`ensure_host` runs after **every** green build and does nothing while the host is running. So a red build at startup only delays the launch until your first good save, and a crashed host comes back with your next one. There's no separate recovery code.
 
-The additions to Lesson 18's file are the commands at the top, `environment`, `attach_debugger`, `ensure_host` (called from `build_engine`), `open_editor`, and the argument in `main`. Here is the whole file:
+The additions to Lesson 18's file are the commands at the top, `environment`, `attach_debugger`, `ensure_host` (called from `build_everything` and `build_engine`), `open_editor`, and the argument in `main`. Here is the whole file:
 
 ```c file:devenv.c
 /* First, before any system header: posix.c defines feature-test macros. */
@@ -333,6 +333,11 @@ The additions to Lesson 18's file are the commands at the top, `environment`, `a
 #include <string.h>
 
 #define POLL_MS 250
+#ifdef _WIN32
+#define COMPILE_BUILDER "cl /nologo /std:c11 /W4 /Zi build.c /Fe:.\\build.exe /Fo:out\\ /Fd:out\\"
+#else
+#define COMPILE_BUILDER "cc -std=c99 -Wall -Wextra -g -o build build.c"
+#endif
 /* The editor to open on the repository; change it to yours. */
 #ifdef _WIN32
 #define EDITOR_COMMAND "cmd /c code ."
@@ -402,15 +407,6 @@ static bool step(String command)
     }
     return exit_code == 0;
 }
-static void build_and_test(void)
-{
-    /* Each step runs only if the one before was green. */
-    if (step(S(BUILDER_EXE " tests")) && step(S(TEST_EXE))) {
-        printf("==== PASS: tests ====\n");
-    } else {
-        printf("==== FAIL: tests ====\n");
-    }
-}
 /* Attaches the debugger to the host, opening the debugger first if needed, and lets the host run. */
 static void attach_debugger(void)
 {
@@ -459,11 +455,6 @@ static void ensure_host(void)
         return;
     }
     close_process(&environment.host);
-    /* Safe now: the host isn't running, so the linker can replace it. */
-    if (!step(S(BUILDER_EXE " host"))) {
-        printf("==== FAIL: host not built, fix it and save an engine source ====\n");
-        return;
-    }
     if (!start_process(S(HOST_COMMAND), PROCESS_OWN_CONSOLE, &environment.host, &err)) {
         printf("devenv: %s\n", err.message);
         return;
@@ -472,17 +463,33 @@ static void ensure_host(void)
     attach_debugger();
 }
 
-/* Triggers the build and stops. devenv never loads the DLL; a running host notices it. */
+static void build_everything(void)
+{
+    /* The builder first, so a new file list takes effect. */
+    if (!step(S(COMPILE_BUILDER)) || !step(S(BUILDER_EXE))) {
+        printf("==== FAIL: build ====\n");
+        return;
+    }
+    if (step(S(TEST_EXE))) {
+        printf("==== PASS: tests ====\n");
+    } else {
+        printf("==== FAIL: tests ====\n");
+    }
+    /* The build was green, so there is a host and an engine, whatever the tests say. */
+    ensure_host();
+}
+
+/* Only the hot-reloaded DLL. devenv never loads it; a running host notices it. */
 static void build_engine(void)
 {
-    if (!step(S(BUILDER_EXE " engine"))) {
+    if (!step(S(BUILDER_EXE " build_dll"))) {
         printf("==== FAIL: engine not published, a running host keeps its engine ====\n");
         return;
     }
     printf("==== PUBLISHED: a running host picks it up ====\n");
     ensure_host();
 }
-static WatchSet tests = { .directories = { ".", "memory", "memory_test" }, .count = 3, .on_change = build_and_test };
+static WatchSet everything = { .directories = { ".", "memory", "memory_test" }, .count = 3, .on_change = build_everything };
 static WatchSet engine = { .directories = { "engine" }, .count = 1, .on_change = build_engine };
 static void open_editor(void)
 {
@@ -502,6 +509,11 @@ int main(int argc, char **argv)
         printf("usage: devenv [watch]\n");
         return 2;
     }
+    Error err = {0};
+    if (!create_directory(PATH_LIT("out"), &err)) {
+        printf("devenv: %s\n", err.message);
+        return 1;
+    }
     if (!load_env()) {
         printf("devenv: no compiler\n");
         return 1;
@@ -512,7 +524,7 @@ int main(int argc, char **argv)
         open_editor();
     }
     for (;;) {
-        if (!watch_set_poll(&tests) || !watch_set_poll(&engine)) {
+        if (!watch_set_poll(&everything) || !watch_set_poll(&engine)) {
             return 1;
         }
         fflush(stdout);
@@ -533,22 +545,24 @@ Set `EDITOR_COMMAND` to your editor. Whatever it names must be startable by `Cre
 What to notice:
 
 - **Failing to open the editor or the debugger isn't fatal.** Each prints one line, and watching goes on.
-- **`build host` runs only when the host doesn't.** Windows won't let the linker replace a running `host.exe`, and this is the one moment it's known to be stopped. After editing `host.c`, close the host and save an engine source.
+- **`devenv` never builds the host separately.** Every full build links it, renaming a running one out of the way (Lesson 17 §7.3). A running host keeps the build it started from: after editing `host.c`, close the host and save, and `ensure_host` starts the new one.
+- **A debugger attached to the host may hold `out\host.pdb` open.** If a full build then fails to link the host, `devenv` prints `FAIL: build` and doesn't run the tests; stop the debugger and save. `build_dll` isn't affected. This wasn't tested with raddbg.
 - **`attach_debugger` builds its command in 256 bytes on the stack.** Every other command is a literal.
 - **The debugger files are the ones in `raddbg/`**, so breakpoints live with the project. raddbg autosaves both, so expect them in `git status`.
 
 ### 3.1 `devenv watch`
 
-Stopping `devenv` leaves the editor, the host, and the debugger open, on purpose: it's the tool you restart most often (the directories it watches are compiled into it). Started again without arguments, it would open a second set, and the second raddbg would compete for the port. So restart it with `out\devenv.exe watch`, which only watches.
+Stopping `devenv` leaves the editor, the host, and the debugger open, on purpose: it's the tool you restart most often (the directories it watches are compiled into it). Started again without arguments, it would open a second set, and the second raddbg would compete for the port. So restart it with `.\devenv.exe watch`, which only watches.
 
 The cost: in watch mode `ensure_host` does nothing, so a crashed host stays down until you start `devenv` without `watch`.
 
 ## 4. Checkpoint
 
+`devenv.c` changed, so stop `devenv`, run the bootstrap script, and start the one program:
+
 ```text
-build.exe
-build.exe devenv
-out\devenv.exe
+build.bat
+.\devenv.exe
 ```
 
 > [!success] Green
@@ -556,15 +570,16 @@ out\devenv.exe
 >
 > ```text
 > ==== . changed ====
+> build: engine out\engine\engine_0.dll
+> build: host out\host.exe
 > [  PASSED  ] ... tests.
 > ==== PASS: tests ====
->
-> ==== engine changed ====
-> build: engine out\engine\engine_0.dll
-> ==== PUBLISHED: a running host picks it up ====
-> build: host out\host.exe
 > devenv: started host 84500
 > devenv: raddbg attached to host 84500
+>
+> ==== engine changed ====
+> build: engine out\engine\engine_1.dll
+> ==== PUBLISHED: a running host picks it up ====
 > ```
 >
 > Your editor is open, a console window counts `host: frame` lines, and raddbg lists `host.exe` as a process.
@@ -577,7 +592,7 @@ Then:
 4. **Recover.** Close the host's window, then save `engine.c`. `devenv` starts a new host and attaches the same raddbg. The count starts from 0: the old process took its state with it.
 
 > [!note] What was run for this lesson
-> On Windows with MSVC (`/W4`, no warnings) and your `raddbg.exe`, in a scratch tree whose engine layer is the **stub** from Lesson 18. Observed: the four unit tests; a start from a plain shell with no saved compiler paths; host started and attached on every start, and running on 3 of 3 starts where that was measured (with an earlier version of this file); a reload while attached; a killed host restarted and reattached on the next save; stopping `devenv` left host and raddbg running; `devenv watch` opened nothing. Not run: the §1.2 mutation, opening a real editor, step 1's breakpoint, step 2's halted reload, a real engine DLL, and everything on POSIX.
+> These results are from an earlier version of this file, before `build.exe` built everything and `build_dll` existed. The current listing has not been compiled or run. On Windows with MSVC (`/W4`, no warnings) and your `raddbg.exe`, in a scratch tree whose engine layer is the **stub** from Lesson 18. Observed: the four unit tests; a start from a plain shell with no saved compiler paths; host started and attached on every start, and running on 3 of 3 starts where that was measured (with an earlier version of this file); a reload while attached; a killed host restarted and reattached on the next save; stopping `devenv` left host and raddbg running; `devenv watch` opened nothing. Not run: the §1.2 mutation, opening a real editor, step 1's breakpoint, step 2's halted reload, a real engine DLL, and everything on POSIX.
 
 **Common failures**
 
@@ -586,7 +601,7 @@ Then:
 - **The host window closes at once**: run `out\host.exe` by hand in a terminal to read its message.
 - **`devenv: no compiler`**: see Lesson 00 §8's failures.
 - **`devenv: no editor: ... err=2`**: the name isn't an `.exe` on `PATH`. Use a full path, or go through `cmd /c`.
-- **Visual Studio opens**: you typed `devenv` without `out\` (Lesson 00 §7).
+- **Visual Studio opens**: you typed `devenv` without `.\` (Lesson 00 §7).
 
 ## What you proved
 

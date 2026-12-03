@@ -93,7 +93,7 @@ UTEST(LiveLayout, DescribesOneGame)
 `I32_ALIGNMENT` is Lesson 07's C99 stand-in for `alignof(int32_t)`: the `offsetof` of an `int32_t` placed after one `char` in a probe struct. C99 has no `alignof` keyword (C11 spells it `_Alignof`).
 
 > [!failure] Red
-> Run `build.exe` (POSIX: `./build`), or just `out\memory_test.exe --filter=LiveLayout.*` after a build. `LiveLayout.DescribesOneGame` stops at the first `ASSERT_TRUE` because the stub returns `false` (clang: `Expected : true`, `Actual : false`).
+> Save; to rerun only this set, use `out\memory_test.exe --filter=LiveLayout.*`. `LiveLayout.DescribesOneGame` stops at the first `ASSERT_TRUE` because the stub returns `false` (clang: `Expected : true`, `Actual : false`).
 
 > [!success] Green
 > Replace the stub with a fake. Fill in both descriptors, but hard-code the `Game` offset where this fixture puts it on a 64-bit target, `sizeof(Memory) + sizeof(int32_t)` = 68, instead of reading the index. You are deliberately assuming one placement until the next test proves that assumption wrong. The fake reads none of the block's bytes, so it needs no guards yet; §4 adds each one with its own test.
@@ -126,7 +126,7 @@ bool describe_game(MemoryBlock block, const FieldLayout *fields,
 
 This fixture describes only `Game`. The block alignment of `1` is a placeholder for this already allocated fixture, not an allocation request for a real DLL. The generic planner doesn't use typed loads and doesn't need the alignment columns to compute byte offsets.
 
-Run `build.exe` again: `DescribesOneGame` passes.
+Save again: `DescribesOneGame` passes.
 
 ## 3. Move the region, not the field
 
@@ -184,10 +184,10 @@ UTEST(LiveLayout, FindsHpAfterGameMoves)
 ```
 
 > [!failure] Red
-> Run `build.exe`. `LiveLayout.FindsHpAfterGameMoves` stops at `ASSERT_NE`: the region offsets compare equal because the engine reported the same fixed offset for both blocks (clang: `Expected : (source_region.offset) != (destination_region.offset)`, `Actual : 68 vs 68`; MSVC prints only the file and line, see [Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
+> Save. `LiveLayout.FindsHpAfterGameMoves` stops at `ASSERT_NE`: the region offsets compare equal because the engine reported the same fixed offset for both blocks (clang: `Expected : (source_region.offset) != (destination_region.offset)`, `Actual : 68 vs 68`; MSVC prints only the file and line, see [Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
 
 > [!success] Green
-> Replace the fake offset with a read of this block's index. Take the size from the same slot. Run `build.exe`: both `LiveLayout` tests pass. The host did not change at all; it already uses the offsets supplied by the engine.
+> Replace the fake offset with a read of this block's index. Take the size from the same slot. Save: both `LiveLayout` tests pass. The host did not change at all; it already uses the offsets supplied by the engine.
 
 ```c file:memorymigration/memory/memory.c
 bool describe_game(MemoryBlock block, const FieldLayout *fields,

@@ -78,7 +78,7 @@ UTEST(StringPool, AppendsFromBack)
 ```
 
 > [!failure] Red
-> Run `build.exe` (POSIX: `./build`). In `StringPool.AppendsFromBack`, the first `memory_push_string` returns `false` (clang: `Expected : true`, `Actual : false`; MSVC prints only the file and line, see [Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
+> Save. In `StringPool.AppendsFromBack`, the first `memory_push_string` returns `false` (clang: `Expected : true`, `Actual : false`; MSVC prints only the file and line, see [Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
 
 > [!success] Green
 > Replace just the stub body with the code below. `memory.c` already includes `<string.h>` for `memcpy`; it also declares `memmove`. This first version trusts the index and assumes the text fits; §2 adds one guard per failure, each driven by its own test.
@@ -169,7 +169,7 @@ UTEST(StringPool, RejectsTextThatLeavesNoTerminatorSpace)
 > followed by `ref.offset` (`99 vs 239`) and `ref.length` (`1 vs 16`). `FitsExactlyWithTerminator` already passes because there is no guard yet to get wrong; it pins the boundary for the guard you're about to write.
 
 > [!success] Green
-> Insert the gap check after `index` and before `stored_bytes`, then run `build.exe` and `out\memory_test.exe --filter=StringPool.*` (POSIX: `out/memory_test '--filter=StringPool.*'`): expect `[  PASSED  ] 3 tests.`
+> Insert the gap check after `index` and before `stored_bytes`, then save and `out\memory_test.exe --filter=StringPool.*` (POSIX: `out/memory_test '--filter=StringPool.*'`): expect `[  PASSED  ] 3 tests.`
 
 ```c file:memorymigration/memory/memory.c
 /* ... inside memory_push_string, after Memory *index = ... ... */

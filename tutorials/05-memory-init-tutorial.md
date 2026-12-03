@@ -19,7 +19,7 @@
 > 3. `TEST(MemoryInit, …)` becomes `UTEST(MemoryInit, …)`. Fix the two typos while you rename: `SetsCurors` → `SetsCursors`, `RejectsUndesizeBlock` → `RejectsUndersizedBlock`.
 > 4. **Inline `CheckCursors`.** A utest assertion only works inside a `UTEST` body. The macro writes to that test's own `utest_result` parameter, so a helper function doesn't compile. Paste the helper's body into `SetsCursors` after the allocation check and delete the helper. While you're there, fix its second `ASSERT_EQ(sizeof(Marker), engine->size);`: it checks `Engine` twice and never checks `Editor`. Make it `editor->size`, as in [Lesson 08 §3](08-memory-index-tutorial.md#3.%20Require%20the%20other%20regions%20before%20adding%20a%20loop).
 > 5. **Replace `malloc`/`free`** with the arena lines from §1, and give `RejectsUndersizedBlock` the arena storage and poison check from §2. `RejectsNullBlock` needs no memory and doesn't change.
-> 6. Run the bootstrap script, then `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filter=MemoryInit.*'`). Expect `[  PASSED  ] 3 tests.` Clang also prints one warning from your `memory.c`: `comparison of integers of different signs` in `fits`, whose `offset` is `int64_t`. MSVC calls it C4018. Lesson 07 adds `range_fits`, and Lesson 09 retires `fits`.
+> 6. Save, then `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filter=MemoryInit.*'`). Expect `[  PASSED  ] 3 tests.` Clang also prints one warning from your `memory.c`: `comparison of integers of different signs` in `fits`, whose `offset` is `int64_t`. MSVC calls it C4018. Lesson 07 adds `range_fits`, and Lesson 09 retires `fits`.
 >
 > All three tests pass on their first run, so check that they can fail. In `memory_init`, change `index->back = block.capacity;` to `block.capacity - 1` and rerun: `SetsCursors` fails at its last check (clang: `Actual : 256 vs 255`). Restore it.
 
@@ -88,7 +88,7 @@ Now open `memorymigration/memory/builder.c` and add the files to Lesson 04's lis
 
 The `// ...` lines mark code you keep; don't type them into the macro. Every line except the last ends with `\`.
 
-If `devenv` is running, it picks the new list up when you save. Otherwise run the bootstrap script, which rebuilds the builder and runs the tests once: `build.bat` on Windows, `./build.sh` on POSIX.
+`devenv` picks the new list up when you save: it recompiles the builder before every build.
 
 > [!success] Green
 > The same tests as at the end of Lesson 04 pass, plus nothing new: `memory_test.c` has no tests yet.
@@ -96,7 +96,7 @@ If `devenv` is running, it picks the new list up when you save. Otherwise run th
 **Common failures**
 
 - `cannot open source file` (MSVC `C1083`) or `no such file or directory` for `memory_test.c`: you listed it before creating it, or it's in `memorymigration/memory/` instead of `memory_test/`.
-- The new files seem to be ignored, and a later test you add never runs: `build.exe` still has the old list. Rerun the bootstrap script, or save with `devenv` running.
+- The new files seem to be ignored, and a later test you add never runs: the list wasn't saved, or `devenv` isn't running. Start `.\devenv.exe` and save again.
 
 To see only this lesson's tests after a build, filter by set:
 
@@ -135,7 +135,7 @@ UTEST(MemoryInit, SetsCursors)
 ```
 
 > [!failure] Red
-> Save, or run `build.exe` (POSIX: `./build`). The stub returns `false`, so the second `ASSERT_TRUE` fails and the test returns before reading the header:
+> Save. The stub returns `false`, so the second `ASSERT_TRUE` fails and the test returns before reading the header:
 >
 > ```text
 > [ RUN      ] MemoryInit.SetsCursors
@@ -250,13 +250,13 @@ bool memory_init(MemoryBlock block)
 }
 ```
 
-Run `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filter=MemoryInit.*'`): expect `[  PASSED  ] 3 tests.`, and the full `build` run still passes.
+Run `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filter=MemoryInit.*'`): expect `[  PASSED  ] 3 tests.`, and the full run in `devenv` still passes.
 
 | If you see… | Check… |
 | --- | --- |
 | `cannot open include file 'memory.h'` (MSVC `C1083`) or `'memory.h' file not found` | The header is in `memorymigration/memory/`. The test build passes `/I memorymigration\memory` (`-I memorymigration/memory`) from `test_compile_command`. |
-| `unresolved external symbol memory_init` (MSVC `LNK2019`) or `undefined reference to 'memory_init'` | `LIBRARY "memory.c"` is in `TEST_SOURCES`, and you reran the bootstrap script after editing the list. |
-| `MemoryInit.*` runs no tests | `TESTS "memory_test.c"` is in `TEST_SOURCES`, and `build.exe` was rebuilt. `out\memory_test.exe --list-tests` shows every registered name. |
+| `unresolved external symbol memory_init` (MSVC `LNK2019`) or `undefined reference to 'memory_init'` | `LIBRARY "memory.c"` is in `TEST_SOURCES`, and you saved the list. |
+| `MemoryInit.*` runs no tests | `TESTS "memory_test.c"` is in `TEST_SOURCES`, and the list is saved. `out\memory_test.exe --list-tests` shows every registered name. |
 | `RejectsUndersizedBlock` fails only at `0xCD` | `memory_init` writes before its capacity check. Both guards must come before the cast. |
 
 **Predict, then verify.** In `MemoryInit.SetsCursors`, temporarily change `capacity` from `256` to `512`. Predict which cursor changes before rerunning: `front` stays at `sizeof(Memory)` and `back` becomes `512`. Restore the capacity and rerun the set. This checks your understanding of what each cursor measures, not just whether the solution builds.
@@ -265,6 +265,6 @@ Run `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filt
 
 - `memory_init` writes a header with `front` just past itself and `back` at the block's end, on bytes the test took from the shared arena.
 - A null block and an undersized block are rejected, and the poison shows the undersized one got no header.
-- The memory library and its tests are in the builder's lists, so `build` and `devenv` pick them up.
+- The memory library and its tests are in the builder's lists, so `devenv` picks them up.
 
 What you haven't proved: nothing reads or moves state yet. Move on once valid storage initializes and both invalid inputs are rejected. **Next:** [06 · First memory migration test](06-first-memory-migration-test.md) adds its tests to this same `memory_test.c`.

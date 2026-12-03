@@ -5,7 +5,7 @@
 >
 > 📏 **Check** that all three regions fit before placing them.
 
-**Prerequisites.** Finish Lessons [00](00-bootstrap-tutorial.md) through [07](07-copy-plan-tutorial.md). The [initialization tests](05-memory-init-tutorial.md) must pass before you change the layout: run `build.exe` (POSIX: `./build`), then `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filter=MemoryInit.*'`, quoted so zsh doesn't expand the `*`). Expect `[  PASSED  ] 3 tests.` Every test in this lesson goes in `memorymigration/memory_test/memory_test.c`, and every library change in `memorymigration/memory/memory.h` and `memory.c`, all of which Lesson 05 already put in the builder's lists. No new files, so no list edits.
+**Prerequisites.** Finish Lessons [00](00-bootstrap-tutorial.md) through [07](07-copy-plan-tutorial.md). The [initialization tests](05-memory-init-tutorial.md) must pass before you change the layout: save, then `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filter=MemoryInit.*'`, quoted so zsh doesn't expand the `*`). Expect `[  PASSED  ] 3 tests.` Every test in this lesson goes in `memorymigration/memory_test/memory_test.c`, and every library change in `memorymigration/memory/memory.h` and `memory.c`, all of which Lesson 05 already put in the builder's lists. No new files, so no list edits.
 
 **Where this fits in migration.** Lesson 05 initialized a header but had no regions to look up. Lesson 07 accepted region offsets provided by a test. Now give the engine a place to record where it actually put its regions. The engine uses these slots for normal access; Lesson 09 reads them inside the engine to describe placement for the host.
 
@@ -93,7 +93,7 @@ UTEST(MemoryIndex, FindsGameInFixedSlot)
 ```
 
 > [!failure] Red
-> Leave Lesson 05's header-only initializer in place and run `build.exe`. The `Game` entry is zero-initialized, so its offset is `0`, inside the header. The test stops at `ASSERT_GE(game->offset, sizeof(Memory))`, before reading any marker. Under clang:
+> Leave Lesson 05's header-only initializer in place and save. The `Game` entry is zero-initialized, so its offset is `0`, inside the header. The test stops at `ASSERT_GE(game->offset, sizeof(Memory))`, before reading any marker. Under clang:
 >
 > ```text
 > [ RUN      ] MemoryIndex.FindsGameInFixedSlot
@@ -158,7 +158,7 @@ bool memory_init(MemoryBlock block)
 // ... (keep copy_field and the planner helpers)
 ```
 
-Run `build.exe`: `FindsGameInFixedSlot` passes.
+Save: `FindsGameInFixedSlot` passes.
 
 > [!warning] Expected failure: `MemoryInit.SetsCursors`
 > The same run shows one other red. `SetsCursors` still has Lesson 05's header-only check, `EXPECT_EQ(sizeof(Memory), index->front)`, so it now fails with `front` = `68` where it expects `64` (clang: `Actual : 64 vs 68`): the `Game` marker occupies bytes 64–67, so the first free byte moved to 68. That failure is expected. §3 replaces the check with region-placement checks and strengthens the minimum-capacity test.
@@ -226,7 +226,7 @@ Read each `SetsCursors` assertion as **the first byte after this region is exact
 The hex numbers inside the grid are **byte offsets from the block’s base**, not stored values. For example, `0x40` is byte `64` in decimal. Each arrow shows **where its region starts** (`offset`), and each brace spans **the bytes that region occupies** (`size`). The sums label both inputs so you can trace each number back to the grid. Start at `engine->offset = 64` and count four occupied bytes: `64`, `65`, `66`, and `67`. Adding the size gives `68`, the **first byte not occupied by Engine**, not its last byte. That is exactly where `Game` should start. The same calculation gives `72` for `Editor` and `76` for `front`. If `Game` started at `69`, there would be a gap at byte `68`; if it started at `67`, it would overlap `Engine`. Neither is expected in this fixture because every region contains the same `Marker` type. Later, with real state types, a region may need alignment padding before it starts.
 
 > [!failure] Red
-> Run `build.exe`. `MemoryInit.SetsCursors` stops at the first region check because `Engine` has size zero (clang: `Expected : (sizeof(Marker)) == (engine->size)`, `Actual : 4 vs 0`).
+> Save. `MemoryInit.SetsCursors` stops at the first region check because `Engine` has size zero (clang: `Expected : (sizeof(Marker)) == (engine->size)`, `Actual : 4 vs 0`).
 
 > [!success] Green
 > Replace the direct `Game` placement block in `memory_init`, from its comment through `cursor += stride`, with the loop shown here. Leave the `if (usable < stride)` check alone for now; the next test shows why it is no longer enough.
@@ -250,7 +250,7 @@ bool memory_init(MemoryBlock block)
 }
 ```
 
-Now `Game` keeps its marker value but moves after `Engine`; the lookup test still passes because it follows the index, not a hard-coded byte offset. Run `build.exe`, then `out\memory_test.exe --filter=Memory*` (POSIX: `out/memory_test '--filter=Memory*'`). The pattern matches both `MemoryInit` and `MemoryIndex`: expect `[  PASSED  ] 4 tests.`
+Now `Game` keeps its marker value but moves after `Engine`; the lookup test still passes because it follows the index, not a hard-coded byte offset. Save, then `out\memory_test.exe --filter=Memory*` (POSIX: `out/memory_test '--filter=Memory*'`). The pattern matches both `MemoryInit` and `MemoryIndex`: expect `[  PASSED  ] 4 tests.`
 
 The loop writes three markers, but the only size check still asks whether **one** marker fits. Append this case after `MemoryInit.RejectsUndersizedBlock`. Its block has room after the header for two markers, not three. A plain struct needs no arena, so it stays on the stack:
 
@@ -295,7 +295,7 @@ bool memory_init(MemoryBlock block)
 }
 ```
 
-Run `build.exe`, then the `Memory*` filter again: expect `[  PASSED  ] 5 tests.` Mutation check: change `REGION_COUNT` in the guard to `1`. Only `RejectsBlockMissingOneRegion` fails, which is why it exists: `RejectsUndersizedBlock` leaves zero usable bytes and can't tell "one marker fits" from "all three fit". Restore the guard.
+Save, then the `Memory*` filter again: expect `[  PASSED  ] 5 tests.` Mutation check: change `REGION_COUNT` in the guard to `1`. Only `RejectsBlockMissingOneRegion` fails, which is why it exists: `RejectsUndersizedBlock` leaves zero usable bytes and can't tell "one marker fits" from "all three fit". Restore the guard.
 
 If the layout does not fit, none of its entries should be written. The fit check happens before writing anything. The test takes its block from `arena_alloc` with alignment `16`, a multiple of `Marker`'s alignment, so the base suits this fixture; a multiple of `sizeof(Marker)` keeps the markers on valid array-style strides without C11 `_Alignof` (the size of an array element is a multiple of its alignment, [C99 §6.5.3.4 and §6.2.5](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). For heterogeneous regions, align each region separately. The slot is a compile-time constant. The test checks the byte range recorded in that slot before it reads the marker.
 

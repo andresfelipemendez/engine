@@ -13,7 +13,7 @@
 >
 > 🔴 **Drive** every function from its own failing `utest` case, on Windows and POSIX.
 
-**Prerequisites.** Finish [00 · Bootstrap](00-bootstrap-tutorial.md): `build.bat` or `./build.sh` compiles and runs the tests, and `Bootstrap.RunsATest` passes. On Windows, work in the **x64 Native Tools Command Prompt for VS**; on macOS or Linux, any terminal with `cc`. Run every command from the repository root. The lessons assume a 64-bit build: the 32 GB reservation doesn't fit a 32-bit `size_t`.
+**Prerequisites.** Finish [00 · Bootstrap](00-bootstrap-tutorial.md): `devenv` is running and `Bootstrap.RunsATest` passes. On Windows, work in the **x64 Native Tools Command Prompt for VS**; on macOS or Linux, any terminal with `cc`. Run every command from the repository root. The lessons assume a 64-bit build: the 32 GB reservation doesn't fit a 32-bit `size_t`.
 
 ## Where this fits
 
@@ -44,7 +44,7 @@ git mv memorymigration legacy_migration_prototype
 
 The last command archives the remaining prototype, which is not part of the test build. Old local files under that directory will move too; don't stage `.vs`, `x64`, `packages`, or user-local VS files. Check `git status --short`: expect tracked renames, not newly added build outputs. Skip moves already done.
 
-Open `build.c`. In both `COMPILE_TESTS` branches, change the include directory to `memory` and the test sources to `memory_test\\test_main.c` and `memory_test\\bootstrap_test.c` **inside Windows C strings**, or `memory_test/test_main.c` and `memory_test/bootstrap_test.c` on POSIX. Leave `TEST_EXE` under `out/`. Rebuild with `build.bat` / `./build.sh`. Expect the same one passing bootstrap test as before the move. If the compiler can't open an old path, check both the include option and the source arguments for the old prefix.
+Open `build.c`. In both `COMPILE_TESTS` branches, change the include directory to `memory` and the test sources to `memory_test\\test_main.c` and `memory_test\\bootstrap_test.c` **inside Windows C strings**, or `memory_test/test_main.c` and `memory_test/bootstrap_test.c` on POSIX. Leave `TEST_EXE` under `out/`. Save. Expect the same one passing bootstrap test as before the move. If the compiler can't open an old path, check both the include option and the source arguments for the old prefix.
 
 Later lessons that still show the old tree need the same translation: strip the `memorymigration/` prefix from active `memory/` and `memory_test/` paths, including source lists, fixtures, and generated-file paths. From a source now one level below the root, change a root-header include like `../../platform.h` to `../platform.h`; includes between sibling directories still cross via `../`.
 
@@ -424,7 +424,7 @@ Open `build.c` (still the Lesson 00 version) and add two lines to the end of **b
 
 Keep the platform file last: later lessons add their test and library lines directly after `platform_test.c` (Lesson 02 adds `arena_test.c` and `arena.c` there).
 
-**Checkpoint.** `build.c` changed, so run the bootstrap script once: `build.bat` (Windows) or `./build.sh` (POSIX). Expect `[  PASSED  ] 1 tests.` and exit status 0. From here on, run `build.exe` or `./build` after each edit.
+**Checkpoint.** Save. `devenv` recompiles `build.c` before every build, so the new file list takes effect by itself. Expect `[  PASSED  ] 1 tests.` and `==== PASS ====`.
 
 To run one group of tests, call the test program directly with a filter: `out\memory_test.exe --filter=Pages.*` on Windows, `out/memory_test '--filter=Pages.*'` on POSIX. Quote it on POSIX: zsh (the macOS default) reports `no matches found` for an unquoted `*`, and bash would expand it if a file matched.
 
@@ -482,7 +482,7 @@ UTEST(Pages, PageSizeIsAPowerOfTwo)
 ```
 
 > [!failure] Red
-> Run `build.exe` or `./build`. Expect:
+> Save. Expect:
 >
 > ```text
 > [ RUN      ] Pages.PageSizeIsAPowerOfTwo
@@ -1016,7 +1016,7 @@ UTEST(Pages, ReservesHugeRangeCommitsOnePage)
 
 This passes on the first run. **Mutation check, with an honest result:** change `reserve_pages` to commit everything up front (`MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE` on Windows; `PROT_READ | PROT_WRITE` on POSIX). On a Windows machine whose commit limit (RAM plus page file) is under 32 GB, the reserve should fail and the test go red with `err=1455` (`ERROR_COMMITMENT_LIMIT`). On the two machines this lesson was checked on, it stayed green: the Windows machine's commit limit is above 32 GB, and macOS doesn't account commit. So the test proves the reservation size works on your machine; it can't prove you didn't over-commit. Undo the change.
 
-**Checkpoint.** `build.exe` / `./build` reports `[  PASSED  ] 11 tests.` (the bootstrap test plus ten `Pages` tests).
+**Checkpoint.** Save; the run reports `[  PASSED  ] 11 tests.` (the bootstrap test plus ten `Pages` tests).
 
 - The process dies with an access violation, `Segmentation fault`, or `Bus error` and utest prints no `FAILED` line: a test touched a byte past `committed`. Check that every write is below `pages.committed` and comes after an `ASSERT` on `commit_pages`.
 
@@ -1024,7 +1024,7 @@ This passes on the first run. **Mutation check, with an honest result:** change 
 
 ### 3.1 Terminate a path without truncating it
 
-The native file APIs used here need a NUL-terminated name. `PathView` makes no such promise. Start with `platform_path`: copy an exact byte span into a `CharBuffer` and append a NUL. POSIX will use this directly; Windows will convert to UTF-16 before calling the file API. Add the following tests below the `Pages` tests in `memory_test/platform_test.c`. From the repository root, run `out\memory_test.exe --filter=PlatformPath.*` on Windows or `out/memory_test '--filter=PlatformPath.*'` on POSIX after rebuilding with `build.exe` / `./build`.
+The native file APIs used here need a NUL-terminated name. `PathView` makes no such promise. Start with `platform_path`: copy an exact byte span into a `CharBuffer` and append a NUL. POSIX will use this directly; Windows will convert to UTF-16 before calling the file API. Add the following tests below the `Pages` tests in `memory_test/platform_test.c`. From the repository root, run `out\memory_test.exe --filter=PlatformPath.*` on Windows or `out/memory_test '--filter=PlatformPath.*'` on POSIX after a save has rebuilt it.
 
 ```c file:memory_test/platform_test.c
 // ... existing Pages tests ...
@@ -1316,7 +1316,7 @@ UTEST(Spans, IndexMustBeInsideView)
 
 ## 4. Files
 
-The file tests share one scratch directory under `out/`, which `.gitignore` already ignores and the bootstrap script already created. Add this below the `PlatformPath` tests:
+The file tests share one scratch directory under `out/`, which `.gitignore` already ignores and `devenv` already created. Add this below the `PlatformPath` tests:
 
 ```c file:memory_test/platform_test.c
 // ... existing PlatformPath tests ...
@@ -2075,7 +2075,7 @@ Copy the identical function into `posix.c`. When reading the time fails, the fil
 > [!success] Green
 > Rerun. All twelve `Files` tests pass.
 
-**Checkpoint.** `build.exe` / `./build`: `[  PASSED  ] 30 tests.` Run it twice in a row: the second run must also pass, which proves the tests don't depend on a clean `out/platform_test/`.
+**Checkpoint.** Save: `[  PASSED  ] 30 tests.` Run it twice in a row: the second run must also pass, which proves the tests don't depend on a clean `out/platform_test/`.
 
 - `Files.FileTimeChangesAfterRewrite` fails now and then: check that `sleep_ms` really sleeps, and which file system the checkout is on (above).
 - `Files.CreateFileThenClose` fails with `err=5` (access denied) on Windows: another program, often an editor or antivirus scan, holds the file without sharing. Close it and rerun.
@@ -2192,7 +2192,7 @@ bool run_process(String command_line, int *exit_code, Error *err)
 
 Consequential lines:
 
-- **`STARTF_USESTDHANDLES` with `bInheritHandles = TRUE`** passes the builder's own stdin, stdout, and stderr to the child. Without it, `cl`'s and the test program's output can bypass a redirect such as `build.exe > log.txt`.
+- **`STARTF_USESTDHANDLES` with `bInheritHandles = TRUE`** passes the builder's own stdin, stdout, and stderr to the child. Without it, `cl`'s and the test program's output can bypass a redirect such as `.\devenv.exe > log.txt`.
 - **`fflush(stdout)` before starting the child.** Your `printf` output sits in a buffer; flushing first keeps it in order with the child's output.
 - **`GetLastError()` is saved before `CloseHandle`**, which may overwrite it.
 
@@ -2340,11 +2340,11 @@ int main(void)
 `S(COMPILE_TESTS)` works because the macro expands to one string literal. On Windows, `CreateProcessA` finds `cl` on `PATH` and appends `.exe`; `out\memory_test.exe` contains a directory, so it's taken relative to the current directory. On POSIX, `/bin/sh` resolves both.
 
 > [!success] Green
-> `build.c` changed, so run the bootstrap script once more: `build.bat` or `./build.sh`. Expect the compiler's file list, then `[  PASSED  ] 33 tests.`, and exit status 0 (`echo %ERRORLEVEL%` / `echo $?`). The bootstrap compile of `build.c` itself is warning-free on both platforms.
+> Save. Expect the compiler's file list, then `[  PASSED  ] 33 tests.` and `==== PASS ====`. The compile of `build.c` itself is warning-free on both platforms.
 
 Prove each failure path still reaches the exit status:
 
-1. Change `EXPECT_EQ(3, exit_code)` in `Process.RunProcessReportsExitCode` to `EXPECT_EQ(4, exit_code)`. Run `build.exe` / `./build`: one `FAILED` test, exit status 1. Put it back.
+1. Change `EXPECT_EQ(3, exit_code)` in `Process.RunProcessReportsExitCode` to `EXPECT_EQ(4, exit_code)`. Save: one `FAILED` test and `==== FAIL ====`. Put it back.
 2. Add a stray `x` at the end of `platform_test.c`. Run again: the compiler's error, then `build: compiling the tests failed (exit code 2)` on Windows or `(exit code 1)` with clang, and exit status 1. Remove it.
 
 - `build: run_process: CreateProcessA("cl ...") failed, err=2`: `cl` isn't on `PATH`. You're not in the Native Tools prompt.
@@ -2375,7 +2375,7 @@ bool load_env(void)
 }
 ```
 
-**2. Include the platform layer.** In `devenv.c`, replace the feature-macro block and every `#include` above `POLL_MS` with the lines below. Keep `is_source`, both `directory_stamp` functions, and the `dirent.h` and `sys/stat.h` includes. Delete both `sleep_ms` functions and the POSIX `load_env`.
+**2. Include the platform layer.** In `devenv.c`, replace the feature-macro block and every `#include` above `POLL_MS` with the lines below. Keep `is_source`, both `directory_stamp` functions, and the `dirent.h` and `sys/stat.h` includes. Delete both `sleep_ms` functions and the POSIX `load_env`. Keep both `make_out_directory` functions.
 
 ```c file:devenv.c
 /* First, before any system header: posix.c defines feature-test macros. */
@@ -2416,7 +2416,7 @@ static void build_and_test(void)
 }
 ```
 
-**4. Give `build.c` the same start**, so `build.exe` works from any terminal too:
+**4. Give `build.c` the same start**, so it finds the compiler without depending on what `devenv` passed down:
 
 ```c file:build.c
 int main(void)
@@ -2428,7 +2428,7 @@ int main(void)
     // ... existing err, exit_code, and the two run_process calls ...
 ```
 
-**Checkpoint.** Run the bootstrap script and start `out\devenv.exe`. A red and a green look exactly as they did in Lesson 00. The gain is in failures: rename `build.c` for a moment and save any source, and the compiler's own error appears; a program that can't start at all now prints `devenv: run_process: ...` with the reason.
+**Checkpoint.** `devenv.c` changed, so stop `devenv`, run the bootstrap script, and start `.\devenv.exe`. A red and a green look exactly as they did in Lesson 00. The gain is in failures: rename `build.c` for a moment and save any source, and the compiler's own error appears; a program that can't start at all now prints `devenv: run_process: ...` with the reason.
 
 `devenv` and the host stay separate programs: loading a DLL is the host's job. Lesson 17 writes `host.c` on top of the page functions you just tested, and it never calls `run_process`.
 
@@ -2458,7 +2458,7 @@ Use the same rule in your own APIs: grouped storage or a typed span, never paral
 - Files round-trip through `PathView`, `ByteBuffer`, and `ByteView`, a slice that isn't NUL-terminated opens the right file, and a rewritten file gets a new timestamp once you allow for the file system's clock.
 - `build` runs the compiler and the tests through `run_process` and fails with status 1 when either one fails.
 
-What you haven't proved: which pages are physically resident (no test may touch uncommitted memory to find out), that commit failures near the machine's limit are reported well, or anything about `posix.c` on the OS you didn't build on. That's checked the first time you run `build` there. **Next:** [02 · Arena](02-arena-tutorial.md) hands out aligned slices of a block, the kind `commit_pages` gives you.
+What you haven't proved: which pages are physically resident (no test may touch uncommitted memory to find out), that commit failures near the machine's limit are reported well, or anything about `posix.c` on the OS you didn't build on. That's checked the first time you start `devenv` there. **Next:** [02 · Arena](02-arena-tutorial.md) hands out aligned slices of a block, the kind `commit_pages` gives you.
 
 ## Sources and further reading
 
