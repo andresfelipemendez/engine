@@ -1,5 +1,5 @@
-#ifndef STRING_H
-#define STRING_H
+#ifndef ENGINE_STRING_H
+#define ENGINE_STRING_H
 
 #include <stddef.h>
 #include <string.h>

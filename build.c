@@ -4,10 +4,12 @@
 #ifdef _WIN32
 #define TEST_EXE "out\\memory_test.exe"
 #define COMPILE_TESTS                                            \
-    "cl /nologo /std:c11 /W4 /Zi /Od /I memorymigration\\memory" \
-    " /Fo:out\\ /Fd:out\\ /Fe:" TEST_EXE                          \
-    " memorymigration\\memory_test\\test_main.c"                 \
-    " memorymigration\\memory_test\\bootstrap_test.c"
+    "cl /nologo /std:c11 /W4 /Zi /Od /I memory"                  \
+    " /Fo:out\\ /Fd:out\\ /Fe:" TEST_EXE                         \
+    " memory_test\\test_main.c"                                  \
+    " memory_test\\bootstrap_test.c"                             \
+    " memory_test\\platform_test.c"                             \
+    " msvc.c"
 #else
 #endif
 

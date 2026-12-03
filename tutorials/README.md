@@ -2,7 +2,7 @@
 
 Build toward one observable result: **a host rebuilds the engine, loads the new DLL beside the old one, and migrates live state into it in place, without knowing either build's private C structs**. The host owns the backing pages (one large reservation per engine instance), the snapshot, and the copy plan. Each engine build owns its layout, initialization, and normal access to its state. Change detection belongs to `devenv.exe`; the lessons prove every other step with tests first.
 
-These are exercises, not a list of features already implemented. Keep implementation and build-tool sources in `memorymigration/memory/`, tests and their fixtures in `memorymigration/memory_test/`, and every build output in `out/` (already ignored by git).
+These are exercises, not a list of features already implemented. Lesson 00 bootstraps using the old solution paths. [Lesson 01 §0](01-platform-layer-tutorial.md#0-move-the-library-and-tests-to-the-repository-root) moves the active library to `memory/` and tests and fixtures to `memory_test/`. Keep build outputs in `out/` (already ignored by git). If a later lesson still uses the `memorymigration/` prefix or older file signatures, use the path translation in Lesson 01 §0 and the [API mapping in §7](01-platform-layer-tutorial.md#7-what-about-devenvc).
 
 ## How the lessons build and test
 
@@ -19,7 +19,7 @@ At each red–green checkpoint, run the named test before changing the implement
 | Step | Lesson | Move on when… |
 | --- | --- | --- |
 | 00 | [Bootstrap: one command builds and runs the tests](00-bootstrap-tutorial.md) | The Visual Studio projects are gone, `build` compiles the utest program, a deliberately failing test exits with status 1, and the fixed test exits 0. |
-| 01 | [Platform layer: pages, files, and processes](01-platform-layer-tutorial.md) | `msvc.c` and `posix.c` implement reserve/commit/release, file create/read/write/delete, file times, and `run_process`, each with its own tests. A 32 GB reservation succeeds while only one page is committed. `build.c` no longer calls `system()`. |
+| 01 | [Platform layer: pages, files, and processes](01-platform-layer-tutorial.md) | The bootstrap test passes after moving `memory/` and `memory_test/` to the root. A 32 GB reservation works with only one committed page; typed buffers and paths round-trip a file without truncation; `build.c` uses the tested `run_process` instead of `system()`. |
 | 02 | [Arena allocation](02-arena-tutorial.md) | utest checks alignment, non-overlap, and that a failed allocation leaves the cursor unchanged. |
 | 03 | [Lifetimes and the shared test arena](03-lifetimes-tutorial.md) | One reservation feeds a lifetime arena and a frame arena; a frame reset reuses the same bytes; every test starts from `test_arena_reset()`, which poisons the previous test's bytes. |
 | 04 | [Watch: rebuild and rerun tests on change](04-test-watch-tutorial.md) | The builder's command assembly and change detection are public and tested; `build watch` shows a red within a second of saving a broken test. |

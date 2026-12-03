@@ -75,6 +75,12 @@ void close_file(PlatformFile *file, Error *err) {
 
 }
 
+size_t page_size(void){
+    SYSTEM_INFO info;
+    GetSystemInfo(&info);
+    return (size_t)info.dwPageSize;
+}
+
 bool create_directory(String path, Error *err) {
     if(!path.data) {
         SET_ERROR(err, "create_directory: NULL path");
