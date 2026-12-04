@@ -144,3 +144,48 @@ UTEST(Pages, ReservesHugeRangeCommitsOnePage)
 
 	release_pages(&pages);
 }
+
+UTEST(PlatformPath, CopiesAndTerminates)
+{
+	Error err = { 0 };
+	char buffer[16] = { 0 };
+	ASSERT_TRUE_MSG(platform_path(PATH_VIEW("out/a.txt"), CHAR_BUFFER(buffer), &err), err.message);
+	EXPECT_STREQ("out/a.txt", buffer);
+}
+
+UTEST(PlatformPath, CopiesOnlyTheSlice)
+{
+	Error err = { 0 };
+	char buffer[16] = { 0 };
+	PathView slice = { .data = "hp 37", .length = 2 };
+	ASSERT_TRUE_MSG(platform_path(slice, CHAR_BUFFER(buffer), &err), err.message);
+	EXPECT_STREQ("hp", buffer);
+}
+
+UTEST(PlatformPath, RejectsOneByteTooFew)
+{
+	Error err = { 0 };
+	char buffer[8] = { 0 };
+
+	CharBuffer advertised = { .data = buffer, .capacity = 4 };
+	EXPECT_FALSE(platform_path(PATH_VIEW("abcd"), advertised, &err));
+	EXPECT_TRUE(strstr(err.message, "capacity") != NULL);
+	EXPECT_EQ(0, buffer[0]);
+}
+
+UTEST(PlatformPath, AcceptsExactFit)
+{
+	Error err = { 0 };
+	char buffer[4] = { 0 };
+	ASSERT_TRUE_MSG(platform_path(PATH_VIEW("abc"), CHAR_BUFFER(buffer), &err), err.message);
+	EXPECT_STREQ("abc", buffer);
+}
+
+UTEST(PlatformPath, RejectsEmbeddedNul)
+{
+	Error err = { 0 };
+	char buffer[8] = "keep";
+	EXPECT_FALSE(platform_path(PATH_VIEW("a\0b"), CHAR_BUFFER(buffer), &err));
+	EXPECT_TRUE(strstr(err.message, "embedded NUL") != NULL);
+	EXPECT_STREQ("keep", buffer);
+}

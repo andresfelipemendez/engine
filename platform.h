@@ -13,7 +13,7 @@ typedef struct PathView {
 	size_t length;
 } PathView;
 
-#define PATH_VIEW(a) ((PathView){ .data(a), length = sizeof(a) - 1 })
+#define PATH_VIEW(a) ((PathView){ .data = (a), .length = (sizeof(a) - 1) })
 
 typedef enum PlatformKind {
 	KIND_WINDOWS,
@@ -50,7 +50,7 @@ bool reserve_pages(size_t bytes, PlatformPages* out, Error* err);
 bool commit_pages(PlatformPages* pages, size_t bytes, Error* err);
 void release_pages(PlatformPages* pages);
 
-bool platform_path(PathView path, char* buffer, size_t capacity, Error* err);
+bool platform_path(PathView path, CharBuffer buffer, Error* err);
 bool path_join(PathView directory, PathView leaf, CharBuffer dest, PathView* result, Error* err);
 bool open_file(PathView path, PlatformFile* out, Error* err);
 bool create_file(PathView path, PlatformFile* out, Error* err);

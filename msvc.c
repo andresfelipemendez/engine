@@ -1,4 +1,5 @@
 
+#include "engine_string.h"
 #include "platform.h"
 
 #include "error.h"
@@ -85,6 +86,32 @@ size_t page_size(void)
 	SYSTEM_INFO info;
 	GetSystemInfo(&info);
 	return (size_t)info.dwPageSize;
+}
+
+static bool copy_native_text(String text, CharBuffer dest, Error* err)
+{
+	if (text.length >= dest.capacity) {
+		SET_ERROR(err, "native text: %zu payload bytes exceed capacity %zu with terminator", text.length, dest.capacity);
+		return false;
+	}
+	if (text.length != 0) {
+		if (memchr(text.data, '\0', text.length) != NULL) {
+			SET_ERROR(err, "native text: embedded NUL");
+			return false;
+		}
+		memcpy(dest.data, text.data, text.length);
+	}
+	dest.data[text.length] = '\0';
+	return true;
+}
+
+bool platform_path(PathView path, CharBuffer buffer, Error* err)
+{
+	if (path.length == 0) {
+		SET_ERROR(err, "platform_path: empty path");
+		return false;
+	}
+	return copy_native_text((String){ .data = path.data, .length = path.length }, buffer, err);
 }
 
 bool reserve_pages(size_t bytes, PlatformPages* out, Error* err)
