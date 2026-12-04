@@ -46,7 +46,7 @@ typedef struct PlatformLibrary {
 } PlatformLibrary;
 
 size_t page_size(void);
-bool reserved_pages(size_t bytes, PlatformPages* out, Error* err);
+bool reserve_pages(size_t bytes, PlatformPages* out, Error* err);
 bool commit_pages(PlatformPages* pages, size_t bytes, Error* err);
 void release_pages(PlatformPages* pages);
 

@@ -1,3 +1,4 @@
+
 #include "platform.h"
 
 #include "error.h"
@@ -45,7 +46,7 @@ bool get_file_time(PlatformFile* file, FileTimeStamp* out, Error* err)
 	return true;
 }
 
-bool open_file(String path, PlatformFile* out, Error* err)
+bool open_file(PathView path, PlatformFile* out, Error* err)
 {
 	if (!out) {
 		SET_ERROR(err, "open_file: NULL argument");
@@ -84,6 +85,28 @@ size_t page_size(void)
 	SYSTEM_INFO info;
 	GetSystemInfo(&info);
 	return (size_t)info.dwPageSize;
+}
+
+bool reserve_pages(size_t bytes, PlatformPages* out, Error* err)
+{
+	size_t page = page_size();
+	size_t reserved = ((bytes + (page - 1)) / page) * page;
+	void* base = VirtualAlloc(NULL, reserved, MEM_RESERVE, PAGE_NOACCESS);
+	if (base == NULL) {
+		SET_ERROR(err, "reserve_pages");
+		return false;
+	}
+	out->base = base;
+	out->reserved = reserved;
+	out->commited = 0;
+	return true;
+}
+
+void release_pages(PlatformPages* pages)
+{
+	VirtualFree(pages->base, 0, MEM_RELEASE);
+	PlatformPages empty = { 0 };
+	*pages = empty;
 }
 
 bool create_directory(PathView path, Error* err)

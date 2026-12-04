@@ -618,7 +618,7 @@ Round up before calling the OS. With a 4096-byte page and 4097 bytes requested: 
 bool reserve_pages(size_t bytes, PlatformPages *out, Error *err)
 {
     size_t page = page_size();
-    size_t reserved = (bytes + page - 1) / page * page;
+    size_t reserved = ((bytes + (page - 1)) / page) * page;
 
     /* MEM_RESERVE claims addresses only: no commit charge, no physical pages. */
     void *base = VirtualAlloc(NULL, reserved, MEM_RESERVE, PAGE_NOACCESS);
@@ -638,7 +638,7 @@ bool reserve_pages(size_t bytes, PlatformPages *out, Error *err)
 bool reserve_pages(size_t bytes, PlatformPages *out, Error *err)
 {
     size_t page = page_size();
-    size_t reserved = (bytes + page - 1) / page * page;
+    size_t reserved = ((bytes + (page - 1)) / page) * page;
 
     /* PROT_NONE: addresses only. Any access faults until commit_pages. */
     void *base = mmap(NULL, reserved, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
@@ -794,7 +794,7 @@ Round the same way `reserve_pages` does and commit the rounded size:
 bool commit_pages(PlatformPages *pages, size_t bytes, Error *err)
 {
     size_t page = page_size();
-    size_t rounded = (bytes + page - 1) / page * page;
+    size_t rounded = ((bytes + (page - 1)) / page) * page;
 
     if (VirtualAlloc(pages->base, rounded, MEM_COMMIT, PAGE_READWRITE) == NULL) {
         SET_ERROR(err, "commit_pages: VirtualAlloc of %zu bytes failed, err=%lu", rounded, GetLastError());
@@ -809,7 +809,7 @@ bool commit_pages(PlatformPages *pages, size_t bytes, Error *err)
 bool commit_pages(PlatformPages *pages, size_t bytes, Error *err)
 {
     size_t page = page_size();
-    size_t rounded = (bytes + page - 1) / page * page;
+    size_t rounded = ((bytes + (page - 1)) / page) * page;
 
     if (mprotect(pages->base, rounded, PROT_READ | PROT_WRITE) != 0) {
         SET_ERROR(err, "commit_pages: mprotect of %zu bytes failed: %s", rounded, strerror(errno));
@@ -879,7 +879,7 @@ Add an early return after rounding, in both files:
 bool commit_pages(PlatformPages *pages, size_t bytes, Error *err)
 {
     size_t page = page_size();
-    size_t rounded = (bytes + page - 1) / page * page;
+    size_t rounded = ((bytes + (page - 1)) / page) * page;
     if (rounded <= pages->committed) {
         return true;
     }
@@ -892,7 +892,7 @@ bool commit_pages(PlatformPages *pages, size_t bytes, Error *err)
 bool commit_pages(PlatformPages *pages, size_t bytes, Error *err)
 {
     size_t page = page_size();
-    size_t rounded = (bytes + page - 1) / page * page;
+    size_t rounded = ((bytes + (page - 1)) / page) * page;
     if (rounded <= pages->committed) {
         return true;
     }
@@ -945,7 +945,7 @@ bool commit_pages(PlatformPages *pages, size_t bytes, Error *err)
     }
 
     size_t page = page_size();
-    size_t rounded = (bytes + page - 1) / page * page;
+    size_t rounded = ((bytes + (page - 1)) / page) * page;
     if (rounded <= pages->committed) {
         return true;
     }
@@ -970,7 +970,7 @@ bool commit_pages(PlatformPages *pages, size_t bytes, Error *err)
     }
 
     size_t page = page_size();
-    size_t rounded = (bytes + page - 1) / page * page;
+    size_t rounded = ((bytes + (page - 1)) / page) * page;
     if (rounded <= pages->committed) {
         return true;
     }
@@ -987,7 +987,7 @@ bool commit_pages(PlatformPages *pages, size_t bytes, Error *err)
 > [!success] Green
 > Rerun. Nine `Pages` tests pass.
 
-Why compare before rounding? With `reserved = 8192` (two 4 KiB pages), `bytes = 8193` is caught by `8193 > 8192`. Any `bytes <= 8192` rounds to at most 8192, because `reserved` is itself a page multiple. Checking first also keeps a huge `bytes` from wrapping in `bytes + page - 1`.
+Why compare before rounding? With `reserved = 8192` (two 4 KiB pages), `bytes = 8193` is caught by `8193 > 8192`. Any `bytes <= 8192` rounds to at most 8192, because `reserved` is itself a page multiple. Checking first also keeps a huge `bytes` from wrapping in `bytes + (page - 1)`.
 
 ### 2.5 Reserve the engine's real size
 

@@ -1,0 +1,3 @@
+[
+	{ "keys": ["alt+o"], "command": "switch_pair" }
+]

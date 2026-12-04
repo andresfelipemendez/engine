@@ -191,6 +191,8 @@
   },
   "active": "ea8b2c21fc803e82",
   "lastOpenFiles": [
+    "sedyZrAdM",
+    "sed1S9qc6",
     "00-bootstrap-tutorial.md",
     "01-platform-layer-tutorial.md",
     "19-devenv-tutorial.md",
@@ -204,7 +206,6 @@
     "diagrams/dev-loop-programs.svg.tmp.87352.7df3b1c30514",
     "diagrams/dev-loop-programs.svg",
     "14-dll-migration-tutorial.md.tmp.87352.f81e0cd389ec",
-    "14-dll-migration-tutorial.md.tmp.87352.ef8c3ff71471",
     "05-memory-init-tutorial.md",
     "05-c-codegen-tutorial.md",
     "diagrams/18-reload-pipeline.svg",
@@ -235,7 +236,6 @@
     "diagrams/spelling-is.svg",
     "diagrams/snapshot-pack.svg",
     "03-arena-tutorial.md",
-    "02c-sub-arena-tutorial.md",
-    "02b-string-pool-tutorial.md"
+    "02c-sub-arena-tutorial.md"
   ]
 }
