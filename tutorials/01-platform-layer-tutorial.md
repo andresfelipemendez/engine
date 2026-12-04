@@ -1000,13 +1000,13 @@ UTEST(Pages, ReservesHugeRangeCommitsOnePage)
 {
     Error err = {0};
     PlatformPages pages = {0};
-    size_t huge = (size_t)32 << 30;
+    size_t size_32gb = (size_t)32 << 30;
 
-    ASSERT_TRUE_MSG(reserve_pages(huge, &pages, &err), err.message);
+    ASSERT_TRUE_MSG(reserve_pages(size_32gb, &pages, &err), err.message);
     ASSERT_TRUE_MSG(commit_pages(&pages, 1, &err), err.message);
     pages.base[0] = 0x37;
     EXPECT_EQ(0x37, pages.base[0]);
-    EXPECT_EQ(huge, pages.reserved);
+    EXPECT_EQ(size_32gb, pages.reserved);
 
     release_pages(&pages);
 }

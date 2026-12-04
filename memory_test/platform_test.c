@@ -52,3 +52,95 @@ UTEST(Pages, ReleasesZeroesTheStruct)
 	EXPECT_EQ((size_t)0, pages.reserved);
 	EXPECT_EQ((size_t)0, pages.commited);
 }
+
+UTEST(Pages, CommitMakesBytesWritable)
+{
+	Error err = { 0 };
+	PlatformPages pages = { 0 };
+	size_t page = page_size();
+	ASSERT_TRUE_MSG(reserve_pages(4 * page, &pages, &err), err.message);
+
+	ASSERT_TRUE_MSG(commit_pages(&pages, page, &err), err.message);
+	EXPECT_EQ(page, pages.commited);
+
+	pages.base[0] = 0x37;
+	pages.base[page - 1] = 0x12;
+	EXPECT_EQ(0x37, pages.base[0]);
+	EXPECT_EQ(0x12, pages.base[page - 1]);
+
+	release_pages(&pages);
+}
+
+UTEST(Pages, CommitRoundsUpToWholePage)
+{
+	Error err = { 0 };
+	PlatformPages pages = { 0 };
+	size_t page = page_size();
+	ASSERT_TRUE_MSG(reserve_pages(4 * page, &pages, &err), err.message);
+
+	ASSERT_TRUE_MSG(commit_pages(&pages, 1, &err), err.message);
+	EXPECT_EQ(page, pages.commited);
+
+	release_pages(&pages);
+}
+
+UTEST(Pages, CommitAgainKeepsContents)
+{
+	Error err = { 0 };
+	PlatformPages pages = { 0 };
+	size_t page = page_size();
+	ASSERT_TRUE_MSG(reserve_pages(4 * page, &pages, &err), err.message);
+	ASSERT_TRUE_MSG(commit_pages(&pages, page, &err), err.message);
+	pages.base[0] = 0x37;
+
+	ASSERT_TRUE_MSG(commit_pages(&pages, 2 * page, &err), err.message);
+	EXPECT_EQ(2 * page, pages.commited);
+	EXPECT_EQ(0x37, pages.base[0]);
+	pages.base[page] = 0x12;
+	EXPECT_EQ(0x12, pages.base[page]);
+	release_pages(&pages);
+}
+
+UTEST(Pages, CommitNeverShrinks)
+{
+	Error err = { 0 };
+	PlatformPages pages = { 0 };
+	size_t page = page_size();
+	ASSERT_TRUE_MSG(reserve_pages(4 * page, &pages, &err), err.message);
+	ASSERT_TRUE_MSG(commit_pages(&pages, 2 * page, &err), err.message);
+	ASSERT_TRUE_MSG(commit_pages(&pages, 1, &err), err.message);
+	EXPECT_EQ(2 * page, pages.commited);
+	release_pages(&pages);
+}
+
+UTEST(Pages, CommitPastReservedFails)
+{
+	Error err = { 0 };
+	PlatformPages pages = { 0 };
+	size_t page = page_size();
+	ASSERT_TRUE_MSG(reserve_pages(2 * page, &pages, &err), err.message);
+	ASSERT_TRUE_MSG(commit_pages(&pages, page, &err), err.message);
+
+	pages.reserved = page;
+	EXPECT_FALSE(commit_pages(&pages, 2 * page, &err));
+	EXPECT_TRUE(strstr(err.message, "reserved") != NULL);
+	EXPECT_EQ(page, pages.commited);
+	pages.reserved = 2 * page;
+
+	release_pages(&pages);
+}
+
+UTEST(Pages, ReservesHugeRangeCommitsOnePage)
+{
+	Error err = { 0 };
+	PlatformPages pages = { 0 };
+	size_t size_32gb = (size_t)32 << 30;
+
+	ASSERT_TRUE_MSG(reserve_pages(size_32gb, &pages, &err), err.message);
+	ASSERT_TRUE_MSG(commit_pages(&pages, 1, &err), err.message);
+	pages.base[0] = 0x37;
+	EXPECT_EQ(0x37, pages.base[0]);
+	EXPECT_EQ(size_32gb, pages.reserved);
+
+	release_pages(&pages);
+}

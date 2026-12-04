@@ -90,15 +90,34 @@ size_t page_size(void)
 bool reserve_pages(size_t bytes, PlatformPages* out, Error* err)
 {
 	size_t page = page_size();
-	size_t reserved = ((bytes + (page - 1)) / page) * page;
-	void* base = VirtualAlloc(NULL, reserved, MEM_RESERVE, PAGE_NOACCESS);
+	size_t rounded = ((bytes + (page - 1)) / page) * page;
+	void* base = VirtualAlloc(NULL, rounded, MEM_RESERVE, PAGE_NOACCESS);
 	if (base == NULL) {
 		SET_ERROR(err, "reserve_pages");
 		return false;
 	}
 	out->base = base;
-	out->reserved = reserved;
+	out->reserved = rounded;
 	out->commited = 0;
+	return true;
+}
+
+bool commit_pages(PlatformPages* pages, size_t bytes, Error* err)
+{
+	if (bytes > pages->reserved) {
+		SET_ERROR(err, "commit_pages: %zu bytes is past %zu reserved", bytes, pages->reserved);
+		return false;
+	}
+	size_t page = page_size();
+	size_t rounded = ((bytes + (page - 1)) / page) * page;
+	if (rounded <= pages->commited) {
+		return true;
+	}
+	if (VirtualAlloc(pages->base, rounded, MEM_COMMIT, PAGE_READWRITE) == NULL) {
+		SET_ERROR(err, "commit_pages: VirtualAlloc of %zu bytes failed, err=%lu", bytes, GetLastError());
+		return false;
+	}
+	pages->commited = rounded;
 	return true;
 }
 
