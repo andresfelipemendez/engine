@@ -1,0 +1,13 @@
+{
+  "folders": [{
+    "path": ".",
+    "folder_exclude_patterns": ["out", "build"],
+    "file_exclude_patterns": ["*.obj", "*.pdb", "*.ilk", "*.exe", "*.lnk"]
+  }],
+  "build_systems": [{
+    "name": "devenv",
+    "cmd": ["$project_path\\devenv.exe"],
+    "working_dir": "$project_path",
+    "file_regex": "^((?:[A-Za-z]:)?[^:(\\n]+?)[(:](\\d+)(?:,(\\d+))?\\)?:\\s*(.*)$"
+  }]
+}

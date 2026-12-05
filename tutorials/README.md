@@ -1,19 +1,19 @@
 # Tutorial roadmap
 
-Build toward one observable result: **you save an engine source, and a running host loads the new DLL beside the old one and migrates live state into it in place, without knowing either build's private C structs**. The host owns the backing pages (one large reservation per engine instance), the snapshot, and the copy plan. It never runs a compiler. Each engine build owns its layout, initialization, and normal access to its state. Building belongs to `devenv.exe` and `build.exe`. The tests prove every step of the host's reload first, by calling the same functions the host calls.
+Build toward one observable result: **you save an engine source, and a running host unloads its copy of the engine DLL, copies the new build over it, loads it, and migrates live state into it in place, without knowing either build's private C structs**. The host owns the backing pages (one large reservation per engine instance), the snapshot, and the copy plan. It never runs a compiler. Each engine build owns its layout, initialization, and normal access to its state. Building belongs to `devenv.exe` and `build.exe`. The tests prove every step of the host's reload first, by calling the same functions the host calls.
 
 ## Four programs
 
-![devenv.exe watches source files and runs build.exe, the only program that runs a compiler. build.exe compiles the test program and a uniquely named engine DLL, and writes the DLL's path to current.txt. devenv.exe runs the test program after a green build. It also opens the text editor, starts host.exe, and opens raddbg attached to host.exe. host.exe polls current.txt, loads a newly named DLL beside the old one, migrates, and swaps. The tests call the same reload functions as host.exe.](diagrams/dev-loop-programs.svg)
+![devenv.exe watches source files and runs build.exe, the only program that runs a compiler. build.exe compiles the test program, and links the engine to engine.tmp.dll and renames it over out/engine.dll, one fixed name. devenv.exe runs the test program after a green build. It also opens the text editor, starts engine.exe, the host, and opens raddbg attached to it. engine.exe loads its own copy, engine_pid.dll. When engine.dll gets a new time it snapshots the old layout and state, unloads the copy, copies engine.dll over it, loads it, reads the new layout, and migrates the state itself. The tests call the same reload functions as engine.exe.](diagrams/dev-loop-programs.svg)
 
 | Program | Source | What it does | What it never does |
 | --- | --- | --- | --- |
 | `build.exe` | `build.c` | Builds everything, every time: the fixtures and the test program, the engine DLL, the host. Its only flag, `build_dll`, builds just the hot-reloaded engine DLL. Exits with a status. `devenv` compiles it and runs it; you never do. | Watch files, run tests, or load the engine. |
-| `devenv.exe` | `devenv.c` | **The entry point: the only program you start.** Sets up the development environment: opens the text editor, starts `host.exe`, and opens raddbg attached to it (Lesson 19). Detects a changed **source file** and triggers a build (Lesson 00): it compiles `build.c`, runs `build.exe`, and then the test program. For engine sources (Lesson 18) it runs only `build.exe build_dll`, which publishes a new DLL. | Load the engine. The only file it compiles itself is `build.c`. |
-| `out\host.exe` | `host.c` | The runtime. Owns the pages, loads the engine DLL, and ticks it. Detects a **newly published DLL**, loads it beside the running one, migrates the state, and swaps. | Run a compiler or `build.exe`. |
-| `out\memory_test.exe` | `memory_test/*.c` | Asserts. Its reload tests publish a fixture DLL's path and call the functions `host.exe` calls, so the tests replicate the host's behavior. | Run a compiler. |
+| `devenv.exe` | `devenv.c` | **The entry point: the only program you start.** Sets up the development environment: opens the text editor, starts the host `engine.exe`, and opens raddbg attached to it (Lesson 19). Detects a changed **source file** and triggers a build (Lesson 00): it compiles `build.c`, runs `build.exe`, and then the test program. For engine sources (Lesson 18) it runs only `build.exe build_dll`, which replaces `out\engine.dll`. | Load the engine. The only file it compiles itself is `build.c`. |
+| `out\engine.exe` | `host.c` | The host: the runtime. Owns the pages, copies `engine.dll` to its own `engine_<pid>.dll`, loads the copy, and ticks it. When **`engine.dll` gets a new time**, snapshots the layout and state, unloads its copy, copies the new build over it, loads it, reads the new layout, and migrates the state itself. A refused build pauses it until the next one. | Run a compiler or `build.exe`, or load `engine.dll` itself. |
+| `out\memory_test.exe` | `memory_test/*.c` | Asserts. Its reload tests copy a fixture over their own `engine.dll` and call the functions `engine.exe` calls, so the tests replicate the host's behavior. | Run a compiler. |
 
-`devenv` starts the host process but never tells it to reload. Reloads go through the disk: `build.exe` writes a DLL and then one line of text naming it, and the host reads that line. So you can also start `host.exe` by hand, and it behaves the same.
+`devenv` starts the host process but never tells it to reload. Reloads go through the disk: `build.exe` renames a finished build over `out\engine.dll`, and the host notices the new file time. So you can also start `out\engine.exe` by hand, and it behaves the same.
 
 These are exercises, not a list of features already implemented. Lesson 00 bootstraps using the old solution paths. [Lesson 01 §0](01-platform-layer-tutorial.md#0.%20Move%20the%20library%20and%20tests%20to%20the%20repository%20root) moves the active library to `memory/` and tests and fixtures to `memory_test/`. Keep build outputs in `out/` (already ignored by git). If a later lesson still uses the `memorymigration/` prefix or older file signatures, use the path translation in Lesson 01 §0 and the [API mapping in §7](01-platform-layer-tutorial.md#7.%20Improve%20%60devenv.c%60).
 
@@ -50,9 +50,48 @@ At each red–green checkpoint, run the named test before changing the implement
 | 14b | [Migrate between two DLLs once](14-dll-migration-tutorial.md#5.%20Give%20each%20DLL%20its%20own%20live%20block) | Each instance reserves its block and commits what the engine reports; `migrate_block` copies all matching fields or none; the `u32` candidate is refused and V1 still reads `37`. |
 | 15 | [Migrate arrays](15-array-migration-tutorial.md) | Live elements copy between different offsets; `count > capacity`, too few destination slots, and a wrapping byte size are refused. |
 | 16 | [C-header AST and layout](16-ast-layout-tutorial.md) *(optional)* | `member_offset` matches the compiler's `offsetof` and `sizeof`, including tail padding. |
-| 17 | [Builder: build everything, or only the engine DLL](17-builder-tutorial.md) | One run of the builder generates code from `.mem`, compiles the tests, a uniquely named engine DLL whose path it publishes, and `host.exe`, even while a host runs. `build_dll` builds only the DLL. |
-| 18 | [Reload pipeline, one shot](18-reload-pipeline-tutorial.md) | With a fixture DLL's path published by the test: notice it, snapshot V1 layout and state, load V2 beside V1, plan, migrate in place, and swap, or roll back with V1 untouched. Then, for real: `devenv` builds the engine DLL on save, and a running `host` reloads what was published. |
+| 17 | [Builder: build everything, or only the engine DLL](17-builder-tutorial.md) | One run of the builder generates code from `.mem`, compiles the tests, the engine DLL, which it publishes under one fixed name, `out/engine.dll`, and the host `engine.exe`, even while a host runs. The host loads its own copy, `engine_<pid>.dll`. `build_dll` builds only the DLL. |
+| 18 | [Reload pipeline, one shot](18-reload-pipeline-tutorial.md) | With a fixture copied over the test's own `engine.dll`: notice its new time, snapshot V1's layout and state, unload the copy, copy the new build over it, load it, read V2's layout, and have the host plan and migrate in place, or pause with V1's state intact until the next build. Then, for real: `devenv` builds the engine DLL on save, and a running `engine.exe` reloads it. |
 | 19 | [`devenv`: bring up the whole environment](19-devenv-tutorial.md) | One command opens your text editor, starts `host`, and attaches raddbg to it; `start_process` is tested, and a crashed host comes back, debugger attached, on the next good save. |
+| 20 | [Assets: bake the Space Kit into tables](20-asset-bake-tutorial.md) | The whole kit bakes to 153 models, 44,247 vertices, and 11 colors; a model that doesn't fit leaves the tables unchanged; `out/space_kit.pak` reads back in one read, and a pack with a different row size is refused. Needs only Lessons 00–04. |
+| 21 | [A window and a triangle with sokol](21-sokol-triangle-tutorial.md) | A pinned sokol draws a triangle on Direct3D 11 with HLSL compiled at runtime, and the builder builds the window program after the tests pass. Needs only Lesson 00. |
+| 22 | [Slug's first glyph: a triangle from curves](22-slug-first-glyph-tutorial.md) | Eric Lengyel's unmodified reference shaders draw a triangle from 4 curve texels, 7 band texels, and 4 vertices written by hand; one edge pixel's 25% coverage is traced through the shader and matches the screenshot. |
+| 23 | [How Slug works: the shaders, ported to C and tested](23-how-slug-works-tutorial.md) | A line-for-line C port of the pixel shader agrees with a winding count on 50 random shapes and with an 8 × 8 supersampled rasterizer; `slug_add_glyph` reproduces Lesson 22's data byte for byte; dilation adds half a pixel. |
+| 24 | [Text with Slug](24-slug-text-tutorial.md) | Audiowide's 94 glyphs bake into 2,418 curve texels with per-glyph band counts; coverage agrees with stb_truetype's rasterizer to a mean of 0.0072; kerned text stays sharp under a 9× zoom. |
+| 25 | [SVG icons with Slug](25-slug-svg-tutorial.md) | Cubics become quadratics within a tested tolerance; an SVG bakes into colored layers, one glyph per shape, with nonzero and even-odd fills. |
+
+## The RTS track
+
+Lessons 00–19 build the machinery: a host that keeps engine state alive while the engine's code is rebuilt underneath it. The RTS track builds a game on it: a 3D real-time strategy game drawn with [sokol](https://github.com/floooh/sokol), using Kenney's CC0 [Space Kit](https://kenney.nl/assets/space-kit) models. Text and vector icons are drawn with [Slug](https://github.com/EricLengyel/Slug), Eric Lengyel's GPU curve renderer, whose patent he dedicated to the public domain in March 2026. Richard Fabian's *Data-Oriented Design* (2018) guides the data layout: tables of rows instead of objects, a row's existence instead of a boolean flag, and layouts chosen by how the data is read.
+
+Four kinds of data, with different owners:
+
+| Data | Example | Owned by | On reload |
+| --- | --- | --- | --- |
+| **Assets** | meshes, parts, palette; glyph and icon curves and bands | the pack file; the host loads it | nothing to do: the bytes don't change |
+| **Scene** | units, buildings, orders, the tile grid | the engine's state, declared in `.mem` | migrated by Lessons 14–15 |
+| **Animation** | clips (keyframe tables) and playback rows | clips in the pack; playback in the scene | playback migrates with the scene |
+| **Draw list** | one row per visible part: model, matrix, color set; one row per glyph or icon layer | rebuilt by the engine every frame | discarded |
+
+**sokol lives in the host, never in the engine.** sokol_gfx keeps its state in global variables of the program or DLL that compiles it, so a DLL unloaded on every reload would lose every GPU object it made. The engine writes the draw list as plain data, and the host submits it. That also means everything up to the draw list is testable without a window. Lessons 21–25 draw from standalone programs (`triangle.exe`, `slug_demo.exe`), which own sokol themselves; the host takes it over in Lesson 28.
+
+Lessons 20–25 are written. Lessons 21–25 are the **Slug track**: a window, then Slug from hand-written data, its shaders ported to C and tested, text, and SVG icons. They need only Lesson 00, so you can take them before, during, or after Lessons 01–19. The rest is the plan, in order; each will get its own checkpoints when it's written.
+
+| Step | Lesson | What it adds |
+| --- | --- | --- |
+| 20 | [Assets](20-asset-bake-tutorial.md) | Bake glTF into tables and a pack file. |
+| 21 | [A window and a triangle](21-sokol-triangle-tutorial.md) | sokol on Direct3D 11: window, buffer, shader, pipeline, draw. |
+| 22 | [Slug's first glyph](22-slug-first-glyph-tutorial.md) | What Slug's curve texture, band texture, and five vertex attributes hold, written by hand. |
+| 23 | [How Slug works](23-how-slug-works-tutorial.md) | The texture builder, and the pixel shader and dilation ported to C, tested against independent answers. |
+| 24 | [Text](24-slug-text-tutorial.md) | TrueType glyphs into the atlas; band counts per glyph; layout with advances, kerning, and line breaks; zoom. |
+| 25 | [SVG icons](25-slug-svg-tutorial.md) | Cubic to quadratic curves; one colored layer per SVG shape; the even-odd fill rule. |
+| 26 | Transforms *(planned)* | `Vec3`, quaternions, and 4×4 matrices in C99; one forward pass that turns the parts' local transforms into world matrices, tested on `turret_single`. |
+| 27 | Scene tables *(planned)* | Units and buildings as rows in the engine's `.mem` state; existence tables (`Selected`, `Moving`) instead of flags; the terrain as a grid of tile bytes ("the positions have wheat", Fabian §5.5); spawning and removal; migration across a reload. |
+| 28 | Renderer in the host *(planned)* | `host.c` owns sokol: it uploads the pack's vertices and indices, draws the engine's draw list instanced by model, and draws the engine's glyph and icon rows with Lessons 22–25's Slug pipeline, for the HUD and for labels above units. Shaders move to sokol-shdc, so the same source builds for Direct3D, Metal, and OpenGL. Needs Lessons 17–18. |
+| 29 | Camera and selection *(planned)* | An RTS camera; a ray from the mouse to the ground; box selection that writes the `Selected` table. Slug's dilation gets its first perspective matrix here. |
+| 30 | Orders and movement *(planned)* | Move orders as rows; pathfinding over the tile grid. |
+| 31 | Part animation *(planned)* | Clips as keyframe tables per part, sampled each frame into the parts' local transforms. The Space Kit has no animations, so the clips are authored as data: the astronaut's walk, the turret's aim. |
+| 32 | Skinned animation *(planned)* | A rigged glTF model (skins, joints, inverse bind matrices, vertex weights) baked into the same clip tables, and skinning on the GPU. The Space Kit has no rigged models; this step needs one from elsewhere. |
 
 In Obsidian, enable the community plugin [Codeblock Customizer](https://github.com/mugiwara85/CodeblockCustomizer#header) to display a file path as part of the code block. Without the plugin, the path is still visible in the Markdown source on the opening fence (`file:…`). Commands, sample output, and grammar examples don't have file headers.
 
@@ -80,6 +119,16 @@ In snippets for an existing file, `// ... (your existing ...)` marks code to kee
 
 - Robert Nystrom, *Crafting Interpreters*, [Scanning](https://craftinginterpreters.com/scanning.html) — follow `start` and `current` as the scanner consumes a token. Compare its cursor model with the C lexer's byte offsets, not its implementation language or grammar.
 - Robert Nystrom, *Crafting Interpreters*, [Representing Code](https://craftinginterpreters.com/representing-code.html) — see how a grammar turns into a data structure. Compare its expression tree with Lesson 16's much smaller model.
+
+### Data-oriented design, assets, and Slug · Lessons 20–25 and the RTS track
+
+- Richard Fabian, *Data-Oriented Design* (2018). Chapter 2 normalizes a level file into tables; read §2.3–2.4 before Lesson 20. Chapter 3 ("Existential Processing") and chapter 4 ("Component Based Objects") are the basis of the scene tables, and §5.5 ("Collective lodding") of the tile grid.
+- Khronos, [glTF 2.0 specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html). §3.5 covers scenes and nodes, §3.6 buffers and accessors, §3.7 meshes and skins, and §4 the `.glb` container.
+- Johannes Kuhlmann, [cgltf](https://github.com/jkuhlmann/cgltf) — the single-header glTF parser the baker uses, and only the baker.
+- Eric Lengyel, ["GPU-Centered Font Rendering Directly from Glyph Outlines"](https://jcgt.org/published/0006/02/02/), *Journal of Computer Graphics Techniques* 6(2), 2017 — the Slug algorithm. Read it with ["A Decade of Slug"](https://terathon.com/blog/decade-slug.html) (2026), which lists what changed since: band splitting and supersampling removed, dynamic dilation added, color layers drawn as separate glyphs. The [reference shaders](https://github.com/EricLengyel/Slug) are MIT or Apache-2.0, and their README requires credit in any software you distribute.
+- Andre Weissflog, [sokol](https://github.com/floooh/sokol) and [sokol-tools](https://github.com/floooh/sokol-tools) (sokol-shdc) — the window and graphics layer from Lesson 21 on, and the shader compiler Lesson 28 plans to use.
+- Sean Barrett, [stb_truetype.h](https://github.com/nothings/stb) — reads TrueType outlines and metrics for Lesson 24, and its rasterizer is that lesson's independent check.
+- Mikko Mononen, [nanosvg](https://github.com/memononen/nanosvg) — the SVG parser behind Lesson 25.
 
 ### Module loading and reload · Lessons 14 and 18
 

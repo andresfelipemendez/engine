@@ -22,9 +22,9 @@
 
 ![Runtime handoff: both DLLs fill host-owned metadata arenas. The host combines region and field offsets, then copies four state bytes from offset 12 in V1 to offset 20 in V2.](diagrams/dll-snapshot-migration.svg)
 
-Lesson 18's reload pipeline is built from these pieces: it snapshots V1's layout into a per-reload arena, opens V2 beside V1, and calls `migrate_block`. Lesson 17 makes `build` produce real engine DLLs the same way it produces this lesson's fixtures.
+Lesson 18's reload pipeline is built from these pieces: it snapshots V1's layout and state into a per-reload arena, unloads V1, loads V2 from the same file name, and calls `migrate_block`. Here, V1 and V2 are two fixture files loaded side by side, which is simpler for a one-shot test. Lesson 17 makes `build` produce real engine DLLs the same way it produces this lesson's fixtures.
 
-**The test program plays the host.** `host.exe` doesn't exist until Lesson 17, and when it does, it's a loop around `engine_host.c`, the library you write here. The tests call those same functions on fixture DLLs, so every assertion in this lesson is an assertion about what the host does at runtime. Neither one ever runs a compiler: the DLLs are already on disk when they load them, put there by `build`.
+**The test program plays the host.** The host, `engine.exe`, doesn't exist until Lesson 17, and when it does, it's a loop around `engine_host.c`, the library you write here. The tests call those same functions on fixture DLLs, so every assertion in this lesson is an assertion about what the host does at runtime. Neither one ever runs a compiler: the DLLs are already on disk when they load them, put there by `build`.
 
 **How every checkpoint works.** Every function with logic in it is public and gets its own tests. You write a test, add a stub so it compiles, watch an assertion fail, pass it with the simplest code (often a hard-coded value), then write the next test that breaks the shortcut. When a test passes on its first run, you break the code on purpose to prove the test can fail. If a check has to come before its test because the failing run would crash, the lesson says so and pins the check right after.
 
@@ -45,7 +45,7 @@ Here is every file the lesson touches:
 | `memorymigration/memory/arena.h/.c` | `arena_push` (new), `arena_alloc` | the test program; `build.exe`; every fixture DLL that copies a layout |
 | `memorymigration/memory/layout_snapshot.h/.c` (new) | copy a layout into an arena; `capture_layout` | the test program; the same fixture DLLs |
 | `memorymigration/memory/memory.h/.c` | `migrate_block` (new) | the test program |
-| `memorymigration/memory/engine_host.h/.c` (new) | open and close modules and instances | the test program (and `host.exe` from Lesson 17) |
+| `memorymigration/memory/engine_host.h/.c` (new) | open and close modules and instances | the test program (and `engine.exe` from Lesson 17) |
 | `memorymigration/memory/engine_api.h` | `ENGINE_EXPORT` (new, if Lesson 13 didn't add it) | everything above, and every generated output |
 | `memorymigration/memory/templates/memory_layout_suffix.inc` | the exported functions every generated layout gets | each generated `memory_layout.inc` |
 | `platform.h`, `msvc.c`, `posix.c` (repository root) | `library_symbol`, `unload_library` (new); POSIX `load_library` (new) | the test program; `build.exe` |

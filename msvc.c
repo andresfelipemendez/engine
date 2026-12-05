@@ -1,4 +1,3 @@
-
 #include "engine_string.h"
 #include "platform.h"
 
@@ -112,6 +111,42 @@ bool platform_path(PathView path, CharBuffer buffer, Error* err)
 		return false;
 	}
 	return copy_native_text((String){ .data = path.data, .length = path.length }, buffer, err);
+}
+
+bool path_join(PathView directory, PathView leaf, CharBuffer dest, PathView* result, Error* err)
+{
+	if (directory.length == 0 || leaf.length == 0 ||
+		memchr(directory.data, '\0', directory.length) != NULL ||
+		memchr(leaf.data, '\0', leaf.length) != NULL ||
+		memchr(leaf.data, '/', leaf.length) != NULL ||
+		memchr(leaf.data, '\\', leaf.length) != NULL ||
+		memchr(leaf.data, ':', leaf.length) != NULL) {
+		return false;
+	}
+
+	if (directory.length >= dest.capacity) {
+		SET_ERROR(err, "path_join: no room for directory and terminator");
+		return false;
+	}
+
+	size_t slash = directory.data[directory.length - 1] == '/' ? 0 : 1;
+	size_t remaining = dest.capacity - 1 - directory.length;
+	if (slash > remaining || leaf.length > remaining - slash) {
+		SET_ERROR(err, "path_join: no room for separator and filename");
+		return false;
+	}
+
+	memcpy(dest.data, directory.data, directory.length);
+	size_t used = directory.length;
+	if (slash != 0) {
+		dest.data[used] = '/';
+		used++;
+	}
+	memcpy(dest.data + used, leaf.data, leaf.length);
+	used += leaf.length;
+	dest.data[used] = '\0';
+	*result = (PathView){ .data = dest.data, .length = used };
+	return true;
 }
 
 bool reserve_pages(size_t bytes, PlatformPages* out, Error* err)

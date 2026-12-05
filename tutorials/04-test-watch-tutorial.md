@@ -22,7 +22,7 @@ This lesson takes that rule apart into small functions with tests, and puts the 
 For reloading, `devenv` is half of the engine's end goal, and it's worth being exact about which half. Two different things get detected in this project, by two different programs:
 
 - **A source file changed.** `devenv` notices, and runs the builder. It already does that for the test sources; this lesson tests the rule. Lesson 18 points the same loop at the engine sources.
-- **A new DLL appeared.** `host.exe` notices, loads it beside the running one, and migrates the state. The host never compiles anything and never looks at a source file.
+- **A new DLL appeared.** The host, `engine.exe`, notices, unloads its copy of the old one, loads a copy of the new one, and migrates the state. The host never compiles anything and never looks at a source file.
 
 The tests you write from Lesson 14 on assert that second half, by calling the functions the host calls. So `devenv`'s loop is how the host's behavior gets checked on every save, long before there is a host.
 
@@ -975,7 +975,7 @@ Until now the builder compiled the tests and also ran them. Those are two jobs w
 | `build.exe` | Builds everything, every time, and exits. Status 0 means everything is freshly linked. For now, everything is the test program; Lesson 14 adds the fixture DLLs, Lesson 17 the engine DLL and the host. |
 | `devenv.exe` | The program you start. Watches. On a settled change it compiles the builder, runs it, and if that's green calls the test program. |
 
-`build.exe` takes no arguments here. Lesson 17 adds the only one it will ever have, `build_dll`, for building just the hot-reloaded engine DLL. `host.exe` (Lesson 17) never watches a source file. Only `devenv` keeps running and watching.
+`build.exe` takes no arguments here. Lesson 17 adds the only one it will ever have, `build_dll`, for building just the hot-reloaded engine DLL. The host, `engine.exe` (Lesson 17), never watches a source file. Only `devenv` keeps running and watching.
 
 ### 7.1 The builder only builds
 

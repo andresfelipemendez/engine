@@ -83,12 +83,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "08-memory-index-tutorial.md",
+                "file": "01-platform-layer-tutorial.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "08-memory-index-tutorial"
+              "title": "01-platform-layer-tutorial"
             }
           }
         ],
@@ -154,7 +154,8 @@
       }
     ],
     "direction": "horizontal",
-    "width": 200
+    "width": 200,
+    "collapsed": true
   },
   "right": {
     "id": "2bc996070000eb6a",
@@ -261,23 +262,31 @@
   },
   "active": "6677156aed609a6a",
   "lastOpenFiles": [
+    "02-arena-tutorial.md",
+    "19-devenv-tutorial.md",
+    "18-reload-pipeline-tutorial.md",
+    "08-memory-index-tutorial.md",
+    "25-slug-svg-tutorial.md",
+    "24-slug-text-tutorial.md",
+    "23-how-slug-works-tutorial.md",
+    "22-slug-first-glyph-tutorial.md",
+    "21-sokol-triangle-tutorial.md",
+    "sedcvDiK6",
+    "20-asset-bake-tutorial.md",
+    "20-asset-bake-tutorial.md.tmp.43472.832d4be12e9f",
     "05-memory-init-tutorial.md",
     "04-test-watch-tutorial.md",
     "03-lifetimes-tutorial.md",
-    "02-arena-tutorial.md",
     "01-platform-layer-tutorial.md",
     "sedZn1D5g",
     "sedyZrAdM",
     "sed1S9qc6",
     "00-bootstrap-tutorial.md",
-    "19-devenv-tutorial.md",
     "01-platform-layer-tutorial.md.tmp.87352.2f2258042948",
     "01-platform-layer-tutorial.md.tmp.87352.71eccffa1b96",
     "00-bootstrap-tutorial.md.tmp.87352.d0ab5fe68649",
     "00-bootstrap-tutorial.md.tmp.87352.6a725b88308b",
     "README.md.tmp.87352.4e8fb373b3a4",
-    "README.md.tmp.87352.dd07094b908a",
-    "README.md.tmp.87352.d1a286b404c8",
     "diagrams/dev-loop-programs.svg",
     "05-c-codegen-tutorial.md",
     "diagrams/18-reload-pipeline.svg",
@@ -286,7 +295,6 @@
     "diagrams/14-engine-module.svg",
     "diagrams/14-capture-layout.svg",
     "diagrams/04-watch-settle.svg",
-    "18-reload-pipeline-tutorial.md",
     "17-builder-tutorial.md",
     "16-ast-layout-tutorial.md",
     "15-array-migration-tutorial.md",
@@ -296,15 +304,9 @@
     "11-sub-arena-tutorial.md",
     "10-string-pool-tutorial.md",
     "09-live-layout-tutorial.md",
-    "08-memory-index-tutorial.md",
     "07-copy-plan-tutorial.md",
-    "06-first-memory-migration-test.md",
-    "04-lexer-tutorial.md",
-    "05c-schema-document-tutorial.md",
     "diagrams/valid-layout.svg",
     "diagrams/spelling-is.svg",
-    "diagrams/snapshot-pack.svg",
-    "03-arena-tutorial.md",
-    "02c-sub-arena-tutorial.md"
+    "diagrams/snapshot-pack.svg"
   ]
 }

@@ -1,3 +1,7 @@
+Diagnostics:
+  ClangTidy:
+    Add: [bugprone-*, clang-analyzer-*]
+    Remove: [bugprone-easily-swappable-parameters]
 CompileFlags:
   Add: [-std=c99, -Wall, -Wextra]
 ---

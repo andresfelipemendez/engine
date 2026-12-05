@@ -17,9 +17,9 @@
 
 ## Where this fits
 
-The engine's end goal is a running host that loads a new engine DLL beside the old one and migrates live memory between them. The host never builds anything: it only notices that a new DLL has appeared. Building is a separate job with its own two programs, and you write both in this lesson. You only ever start one of them, `devenv.exe`. `build.exe` runs the compiler. `devenv.exe` is your development environment: here it runs `build.exe` every time you save. It gets better as you go, one small step at a time (§9 lists the steps); by [Lesson 19](19-devenv-tutorial.md) it also opens your text editor, starts the host, and attaches the debugger to it. The [roadmap](README.md#Four%20programs) shows all four programs side by side.
+The engine's end goal is a running host that swaps in a new build of the engine DLL and migrates live memory from the old build's layout to the new one's. The host never builds anything: it only notices that a new DLL has appeared. Building is a separate job with its own two programs, and you write both in this lesson. You only ever start one of them, `devenv.exe`. `build.exe` runs the compiler. `devenv.exe` is your development environment: here it runs `build.exe` every time you save. It gets better as you go, one small step at a time (§9 lists the steps); by [Lesson 19](19-devenv-tutorial.md) it also opens your text editor, starts the host, and attaches the debugger to it. The [roadmap](README.md#Four%20programs) shows all four programs side by side.
 
-This lesson uses the builder for the job you need first: compiling and running tests. That order isn't a detour. The tests are where the host's behavior gets written down: from Lesson 14 on, they load DLLs and migrate memory through the same functions `host.exe` will call.
+This lesson uses the builder for the job you need first: compiling and running tests. That order isn't a detour. The tests are where the host's behavior gets written down: from Lesson 14 on, they load DLLs and migrate memory through the same functions the host, `engine.exe`, will call.
 
 Until now, tests ran in Visual Studio's Test Explorer through Google Test, which is C++. That meant `extern "C"` blocks in every header, C++20 test files, a NuGet package, and a project file per library. Replacing all of it with one C program has three effects you'll rely on later:
 

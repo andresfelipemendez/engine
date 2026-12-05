@@ -189,3 +189,25 @@ UTEST(PlatformPath, RejectsEmbeddedNul)
 	EXPECT_TRUE(strstr(err.message, "embedded NUL") != NULL);
 	EXPECT_STREQ("keep", buffer);
 }
+
+UTEST(PlatformPath, JoinsFitsExactlyAndRefusesOneByteShort)
+{
+	Error err = { 0 };
+	char buffer[10];
+
+	PathView joined = { 0 };
+
+	ASSERT_TRUE_MSG(path_join(PATH_VIEW("out"), PATH_VIEW("x.dll"),
+						CHAR_BUFFER(buffer), &joined, &err),
+		err.message);
+	EXPECT_TRUE(joined.data == buffer);
+	EXPECT_EQ((size_t)9, joined.length);
+	EXPECT_STREQ("out/x.dll", buffer);
+
+	CharBuffer short_buffer = { .data = buffer, .capacity = 9 };
+	buffer[0] = '!';
+	joined = (PathView){ 0 };
+	EXPECT_FALSE(path_join(PATH_VIEW("out"), PATH_VIEW("x.dll"), short_buffer, &joined, &err));
+	EXPECT_TRUE(joined.data == NULL);
+	EXPECT_EQ('!', buffer[0]);
+}

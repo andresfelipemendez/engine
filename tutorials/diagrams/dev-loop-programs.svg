@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="760" height="560" viewBox="0 0 760 560" role="img" aria-labelledby="title desc">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="716" viewBox="0 0 760 716" role="img" aria-labelledby="title desc">
   <title id="title">Four programs: who builds, who tests, who reloads</title>
-  <desc id="desc">devenv.exe watches source files. When one changes it runs build.exe, the only program that runs a compiler. build.exe compiles the test program and the engine DLL and writes the DLL's path to current.txt. After a green build of the tests, devenv.exe runs the test program. devenv.exe also opens the text editor, starts host.exe, and opens raddbg attached to host.exe. host.exe never builds: it polls current.txt, and when a new DLL path appears it loads that DLL beside the old one, migrates the state, and swaps. The tests call the same reload functions as host.exe, on fixture DLLs.</desc>
+  <desc id="desc">devenv.exe watches source files. When one changes it runs build.exe, the only program that runs a compiler. build.exe compiles the test program, and links the engine to out/engine.tmp.dll, then renames it over out/engine.dll, one fixed name. After a green build of the tests, devenv.exe runs the test program. devenv.exe also opens the text editor, starts engine.exe, the host, and opens raddbg attached to it. At startup engine.exe copies engine.dll to engine_pid.dll and loads the copy. Every 15 frames it reads engine.dll's time. When the time is new it snapshots the old layout and state, unloads engine_pid.dll, copies engine.dll over it, loads it, reads the new layout, then the host plans and migrates the state into the same block. If the new build is refused, it restores the old bytes, keeps the old layout, and pauses until the next engine.dll. The tests call the same reload functions as engine.exe, on fixture DLLs.</desc>
   <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
-  <rect width="760" height="560" rx="12" fill="#F5F9FF"/>
+  <rect width="760" height="716" rx="12" fill="#F5F9FF"/>
   <path d="M24 40H736" stroke="#CDDAEA"/>
   <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
   <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
@@ -26,59 +26,68 @@
     <text x="548" y="110" font-size="14" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">out/memory_test</text>
     <text x="548" y="129" font-size="13">the tests</text>
 
-    <rect x="536" y="160" width="196" height="64" rx="6" fill="#FFFFFF" stroke="#536B82"/>
-    <text x="548" y="182" font-size="14" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">engine_N.dll</text>
-    <text x="548" y="201" font-size="13">a new name for every build</text>
-    <text x="548" y="217" font-size="13"><tspan font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">current.txt</tspan> names it</text>
+    <rect x="536" y="160" width="196" height="86" rx="6" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="548" y="182" font-size="14" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">out/engine.dll</text>
+    <text x="548" y="201" font-size="13">one name for every build:</text>
+    <text x="548" y="217" font-size="13">linked as <tspan font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">engine.tmp.dll</tspan>,</text>
+    <text x="548" y="235" font-size="13">then renamed over it</text>
 
     <path d="M224 150H286" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
     <text x="255" y="142" font-size="13" font-weight="700" text-anchor="middle">1 runs</text>
 
-    <path d="M470 132H532" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
-    <path d="M470 176H532" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
-    <text x="501" y="124" font-size="12" text-anchor="middle">compiles</text>
-    <text x="501" y="194" font-size="12" text-anchor="middle">compiles,</text>
-    <text x="501" y="208" font-size="12" text-anchor="middle">publishes</text>
+    <path d="M470 120H532" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <path d="M470 180H532" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="501" y="112" font-size="12" text-anchor="middle">compiles</text>
+    <text x="501" y="198" font-size="12" text-anchor="middle">links, then</text>
+    <text x="501" y="212" font-size="12" text-anchor="middle">renames</text>
 
     <path d="M126 104V72H634V84" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
     <text x="380" y="64" font-size="13" font-weight="700" text-anchor="middle">2 runs the tests, after a green build of the tests</text>
 
-    <path d="M24 248H736" stroke="#CDDAEA" stroke-dasharray="4 4"/>
-    <text x="28" y="272" font-size="13" font-weight="700" fill="#536B82">RUN TIME</text>
+    <path d="M24 254H736" stroke="#CDDAEA" stroke-dasharray="4 4"/>
+    <text x="28" y="280" font-size="13" font-weight="700" fill="#536B82">RUN TIME</text>
 
-    <rect x="290" y="288" width="300" height="100" rx="6" fill="#D7F2E6" stroke="#536B82"/>
-    <text x="302" y="312" font-size="16" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">host.exe</text>
-    <text x="302" y="334" font-size="14">owns the pages, ticks the engine</text>
-    <text x="302" y="354" font-size="14">loads V2 beside V1, migrates, swaps</text>
-    <text x="302" y="376" font-size="13" fill="#536B82">never runs a compiler or build.exe</text>
+    <rect x="290" y="296" width="446" height="262" rx="6" fill="#D7F2E6" stroke="#536B82"/>
+    <text x="302" y="320" font-size="16" font-weight="700"><tspan font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">engine.exe</tspan> (the host)</text>
+    <text x="302" y="340" font-size="13" fill="#536B82">owns the pages and the state; never runs a compiler or build.exe</text>
+    <text x="302" y="364" font-size="14" font-weight="700">At startup</text>
+    <text x="302" y="383" font-size="13">copy engine.dll to <tspan font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">engine_&lt;pid&gt;.dll</tspan>, load the copy</text>
+    <text x="302" y="407" font-size="14" font-weight="700">When engine.dll has a new time</text>
+    <text x="302" y="426" font-size="13">1  snapshot the old layout and state bytes</text>
+    <text x="302" y="445" font-size="13">2  unload <tspan font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">engine_&lt;pid&gt;.dll</tspan></text>
+    <text x="302" y="464" font-size="13">3  copy engine.dll over <tspan font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">engine_&lt;pid&gt;.dll</tspan></text>
+    <text x="302" y="483" font-size="13">4  load it; the new engine inits its defaults; read its layout</text>
+    <text x="302" y="502" font-size="13">5  the host plans and copies the fields from the snapshot</text>
+    <text x="302" y="521" font-size="13">6  swap: tick the new engine in the same block</text>
+    <text x="302" y="545" font-size="13" fill="#536B82">refused: put the old bytes back, keep the old layout, pause</text>
 
-    <path d="M660 224V338H594" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
-    <text x="668" y="286" font-size="13" font-weight="700">3 polls</text>
-    <text x="668" y="304" font-size="13">a new path</text>
-    <text x="668" y="320" font-size="13">is news</text>
+    <path d="M680 246V292" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="672" y="268" font-size="13" font-weight="700" text-anchor="end">3 reads its time,</text>
+    <text x="672" y="284" font-size="13" text-anchor="end">copies it</text>
 
-    <rect x="28" y="288" width="210" height="106" rx="6" fill="#FFF3D6" stroke="#C9A24A" stroke-dasharray="5 4"/>
-    <text x="40" y="312" font-size="14" font-weight="700">Tests replicate the host</text>
-    <text x="40" y="333" font-size="13">They call the same reload</text>
-    <text x="40" y="350" font-size="13">functions host.exe calls, on</text>
-    <text x="40" y="367" font-size="13">fixture DLLs, and assert the</text>
-    <text x="40" y="384" font-size="13">migrated state.</text>
-    <path d="M238 338H286" fill="none" stroke="#15283F" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#tip)"/>
+    <rect x="28" y="296" width="210" height="106" rx="6" fill="#FFF3D6" stroke="#C9A24A" stroke-dasharray="5 4"/>
+    <text x="40" y="320" font-size="14" font-weight="700">Tests replicate the host</text>
+    <text x="40" y="341" font-size="13">They call the same reload</text>
+    <text x="40" y="358" font-size="13">functions engine.exe calls,</text>
+    <text x="40" y="375" font-size="13">on fixture DLLs, and assert</text>
+    <text x="40" y="392" font-size="13">the migrated state.</text>
+    <path d="M238 349H286" fill="none" stroke="#15283F" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#tip)"/>
 
-    <path d="M200 196V234H400V284" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
-    <text x="408" y="268" font-size="13" font-weight="700">4 starts</text>
-    <rect x="28" y="428" width="210" height="52" rx="6" fill="#FFFFFF" stroke="#536B82"/>
-    <text x="40" y="450" font-size="14" font-weight="700">text editor</text>
-    <text x="40" y="469" font-size="13">on the repository</text>
-    <rect x="290" y="428" width="300" height="52" rx="6" fill="#FFFFFF" stroke="#536B82"/>
-    <text x="302" y="450" font-size="14" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">raddbg.exe</text>
-    <text x="302" y="469" font-size="13">breakpoints and state, across reloads</text>
-    <path d="M440 428V392" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
-    <text x="450" y="414" font-size="13" font-weight="700">attached</text>
-    <path d="M28 150H14V454H24" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
-    <path d="M14 454V494H440V484" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
-    <text x="264" y="512" font-size="13" font-weight="700" text-anchor="middle">5 opens the editor and the debugger</text>
-    <text x="28" y="534" font-size="13">Solid arrows: one program starts another, or reads what it wrote. Dashed arrow: same code, different caller.</text>
-    <text x="28" y="551" font-size="13">A reload crosses only on disk: a DLL file, and the one line of text that names it.</text>
+    <path d="M200 196V240H380V292" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="388" y="280" font-size="13" font-weight="700">4 starts</text>
+
+    <rect x="28" y="568" width="210" height="52" rx="6" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="40" y="590" font-size="14" font-weight="700">text editor</text>
+    <text x="40" y="609" font-size="13">on the repository</text>
+    <rect x="290" y="590" width="300" height="52" rx="6" fill="#FFFFFF" stroke="#536B82"/>
+    <text x="302" y="612" font-size="14" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">raddbg.exe</text>
+    <text x="302" y="631" font-size="13">breakpoints and state, across reloads</text>
+    <path d="M440 590V562" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="450" y="581" font-size="13" font-weight="700">attached</text>
+    <path d="M28 150H14V594H24" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <path d="M14 594V654H440V646" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
+    <text x="250" y="670" font-size="13" font-weight="700" text-anchor="middle">5 opens the editor and the debugger</text>
+    <text x="28" y="688" font-size="13">Solid arrows: one program starts another, or reads what it wrote. Dashed arrow: same code, different caller.</text>
+    <text x="28" y="705" font-size="13">Only build.exe writes engine.dll, and nobody loads it: each host loads its own engine_&lt;pid&gt;.dll copy.</text>
   </g>
 </svg>
