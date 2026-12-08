@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="390" viewBox="0 0 760 390" role="img" aria-labelledby="title desc">
+  <title id="title">The glyph: a triangle in em space, y up</title>
+  <desc id="desc">Axes x and y run from 0 to 1 em, with y pointing up. The triangle has corners A at (0, 0), B at (1, 0), and C at (0.5, 1). Its three edges are three curves, drawn counterclockwise: curve 0 from A to B, curve 1 from B to C, and curve 2 from C to A. A straight edge from a to b is the quadratic curve a, b, b.</desc>
+  <defs>
+    <marker id="axis" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#536B82"/></marker>
+  </defs>
+  <rect width="760" height="390" rx="12" fill="#F5F9FF"/>
+  <path d="M24 40H736" stroke="#CDDAEA"/>
+  <path d="M24 40h34" stroke="#365CC7" stroke-width="2" stroke-linecap="round"/>
+
+  <g font-family="Inter, Segoe UI, system-ui, sans-serif" fill="#15283F">
+    <text x="28" y="30" font-size="20" font-weight="750">The glyph: a triangle in em space, y up</text>
+    <text x="730" y="30" text-anchor="end" font-size="14">1 em = 240 px in this drawing</text>
+
+    <!-- The shape's interior. -->
+    <path d="M120 320H360L240 80Z" fill="#DDF4EC"/>
+
+    <!-- Axes: origin at (120, 320); y grows upward on the page. -->
+    <path d="M100 320H412" stroke="#536B82" stroke-width="2" marker-end="url(#axis)"/>
+    <path d="M120 340V58" stroke="#536B82" stroke-width="2" marker-end="url(#axis)"/>
+    <text x="424" y="325" font-size="16" font-style="italic">x</text>
+    <text x="132" y="68" font-size="16" font-style="italic">y</text>
+    <path d="M360 314v12M114 80h12" stroke="#536B82" stroke-width="2"/>
+    <text x="106" y="85" font-size="14" text-anchor="end">1</text>
+
+    <!-- Edges. -->
+    <path d="M120 320H360L240 80Z" stroke="#365CC7" stroke-width="3" fill="none" stroke-linejoin="round"/>
+    <!-- One arrowhead per edge at its midpoint, rotated to the edge's direction
+         (page angles: A to B 0 degrees, B to C -116.565, C to A 116.565). -->
+    <g fill="#365CC7">
+      <path d="M10 0L-8 -8L-8 8Z" transform="translate(240 320)"/>
+      <path d="M10 0L-8 -8L-8 8Z" transform="translate(300 200) rotate(-116.565)"/>
+      <path d="M10 0L-8 -8L-8 8Z" transform="translate(180 200) rotate(116.565)"/>
+    </g>
+
+    <!-- Corners. -->
+    <g fill="#15283F"><circle cx="120" cy="320" r="5"/><circle cx="360" cy="320" r="5"/><circle cx="240" cy="80" r="5"/></g>
+    <g font-size="16" text-anchor="middle">
+      <text x="120" y="368"><tspan font-weight="700">A</tspan> (0, 0)</text>
+      <text x="360" y="368"><tspan font-weight="700">B</tspan> (1, 0)</text>
+      <text x="240" y="68"><tspan font-weight="700">C</tspan> (0.5, 1)</text>
+    </g>
+
+    <!-- Edge labels, outside the shape. -->
+    <g font-size="14" fill="#365CC7" font-weight="700">
+      <text x="240" y="344" text-anchor="middle">curve 0</text>
+      <text x="318" y="205">curve 1</text>
+      <text x="162" y="205" text-anchor="end">curve 2</text>
+    </g>
+
+    <!-- Key. -->
+    <text x="480" y="104" font-size="16" font-weight="700">Three edges, three curves</text>
+    <g font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace" font-size="16">
+      <text x="480" y="140">curve 0   A → B</text>
+      <text x="480" y="168">curve 1   B → C</text>
+      <text x="480" y="196">curve 2   C → A</text>
+    </g>
+    <text x="480" y="240" font-size="14">Counterclockwise: each arrow points</text>
+    <text x="480" y="260" font-size="14">from a curve's p1 toward its p3.</text>
+    <text x="480" y="300" font-size="14">A straight edge from a to b is the</text>
+    <text x="480" y="320" font-size="14">quadratic curve <tspan font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">{ a, b, b }</tspan>.</text>
+  </g>
+</svg>

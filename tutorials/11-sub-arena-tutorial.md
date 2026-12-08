@@ -5,7 +5,7 @@
 >
 > 🧪 **Prove** that local cursors are independent and scratch bytes can be reused.
 
-**Prerequisites.** Finish [Lesson 08](08-memory-index-tutorial.md): `out\memory_test.exe --filter=Memory*` (POSIX: `out/memory_test '--filter=Memory*'`) passes 5 tests. Work from the repository root. Declarations go in `memorymigration/memory/memory.h` before `#endif`, code in `memory.c`, tests in `memorymigration/memory_test/memory_test.c`; the builder already compiles all three. Save after each step. None of these helpers is required by the DLL ABI.
+**Prerequisites.** Finish [Lesson 08](08-memory-index-tutorial.md): `out\memory_test.exe --filter=Memory*` (POSIX: `out/memory_test '--filter=Memory*'`) passes 5 tests. Work from the repository root. Declarations go in `memory/memory.h` before `#endif`, code in `memory.c`, tests in `memory_test/memory_test.c`; the builder already compiles all three. Save after each step. None of these helpers is required by the DLL ABI.
 
 **Where this fits in migration.** The root index lays out the block but does not decide which bytes can be reused after a phase ends. Persistent state may need to survive a reload; scratch bytes do not. Reserve independent ranges so resetting scratch can't release live state. This optional lesson models the state ranges that an arena-backed array can occupy in [Lesson 15](15-array-migration-tutorial.md), not the host's separate arena for layout snapshots.
 
@@ -24,7 +24,7 @@ A `SubArena` is a descriptor, not an owner. Its `start` is block-relative, `capa
 
 Add the following after `memory_init` and before the copy/planner API (leave any string helpers in place):
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 bool memory_init(MemoryBlock block);
 
 typedef struct {
@@ -40,7 +40,7 @@ bool memory_reserve_sub_arena(MemoryBlock block, size_t capacity,
 
 Between `memory_init` and `copy_field` in `memory.c`, add this compiling stub:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... existing memory_init and any string helpers ... */
 bool memory_reserve_sub_arena(MemoryBlock block, size_t capacity,
                               SubArena *result)
@@ -55,7 +55,7 @@ bool memory_reserve_sub_arena(MemoryBlock block, size_t capacity,
 
 Append the test below to `memory_test.c`. It uses Lesson 08's fixture on a 64-bit target: `sizeof(Memory) == 64`, three four-byte markers, and initial `front == 76`. The two requested capacities are five bytes and eight bytes.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing tests ...
 
 UTEST(SubArenas, ReservesSeparateAlignedRanges)
@@ -87,7 +87,7 @@ UTEST(SubArenas, ReservesSeparateAlignedRanges)
 > [!success] Green
 > Replace the stub body below. Use a fixed four-byte **offset boundary** for this byte-only lesson. The storage in the tests comes from `arena_alloc` with alignment `16`, but the range start alone doesn't establish alignment for arbitrary types, and local byte allocations aren't individually rounded. See [Lesson 02 §4](02-arena-tutorial.md#4.%20Align%20the%20address,%20including%20the%20padding%20in%20the%20fit%20check) before adding typed allocations. This first version trusts the index and assumes the range fits; §§1.1–1.2 add one guard per failure.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside memory_reserve_sub_arena ... */
     Memory *index = (Memory *)block.base;
 
@@ -116,7 +116,7 @@ Use the padding cells to predict the next test: if `back` stops at `0x5C`, is th
 
 Append this case. Here `back = 92` stands in for the start of an occupied string pool; the test changes the cursor directly only to create a small remaining gap. With `front = 81`, subtract `3` padding bytes from the `11`-byte gap: exactly `8` bytes are usable, not `9`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing SubArenas.ReservesSeparateAlignedRanges ...
 
 UTEST(SubArenas, CountsPaddingBeforeCheckingFit)
@@ -148,7 +148,7 @@ UTEST(SubArenas, CountsPaddingBeforeCheckingFit)
 > [!success] Green
 > Insert the fit check after the padding calculation and before `start`. Save, then `out\memory_test.exe --filter=SubArenas.*` (POSIX: `out/memory_test '--filter=SubArenas.*'`): expect `[  PASSED  ] 2 tests.` If the nine-byte request still succeeds, check that you compare against `usable`, not `gap`.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside memory_reserve_sub_arena, after the padding calculation ... */
     /* Temporary: assumes front <= back and padding <= gap (see §1.2). */
     const size_t gap = index->back - index->front;
@@ -167,7 +167,7 @@ The remaining reservation tests share one helper. It initializes 320 real bytes 
 
 The helper holds no assertions: utest's `ASSERT_*` and `EXPECT_*` write to the running test's own `utest_result` parameter, which exists only inside a `UTEST` body. It does the setup and the one call, reports the outcome through `reserved` and `result`, and returns the index so the test can check `front`. It returns `NULL` if the setup failed.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing SubArenas.CountsPaddingBeforeCheckingFit ...
 
 /* Initializes 320 real bytes, overwrites front and back, then reserves request
@@ -209,7 +209,7 @@ UTEST(SubArenas, RejectsPaddingPastBack)
 > [!success] Green
 > Replace the temporary comment and `usable` line. Rerun `SubArenas.*`: expect three passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     /* Temporary: assumes front <= back (see below). */
     const size_t gap = index->back - index->front;
     /* Subtract padding only after proving that it fits. */
@@ -221,7 +221,7 @@ UTEST(SubArenas, RejectsPaddingPastBack)
 
 Each remaining guard follows the same pattern. Append its test after the previous one, watch it fail, add the guard, and rerun the set.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing SubArenas.RejectsPaddingPastBack ...
 
 UTEST(SubArenas, RejectsZeroCapacity)
@@ -243,7 +243,7 @@ UTEST(SubArenas, RejectsZeroCapacity)
 > [!success] Green
 > Add this guard as the first lines of the body. Expect four passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside memory_reserve_sub_arena ... */
     if (capacity == 0) {
         return false;
@@ -252,7 +252,7 @@ UTEST(SubArenas, RejectsZeroCapacity)
 /* ... */
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing SubArenas.RejectsZeroCapacity ...
 
 UTEST(SubArenas, RejectsFrontPastBack)
@@ -274,7 +274,7 @@ UTEST(SubArenas, RejectsFrontPastBack)
 > [!success] Green
 > Replace the temporary comment above `gap` with this check. Expect five passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     /* Check the order before subtracting so size_t cannot wrap. */
     if (index->front > index->back) {
         return false;
@@ -282,7 +282,7 @@ UTEST(SubArenas, RejectsFrontPastBack)
     const size_t gap = index->back - index->front;
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing SubArenas.RejectsFrontPastBack ...
 
 UTEST(SubArenas, RejectsFrontInsideIndex)
@@ -304,14 +304,14 @@ UTEST(SubArenas, RejectsFrontInsideIndex)
 > [!success] Green
 > Insert directly after `Memory *index = ...`. Expect six passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     /* Ranges start after the index and the Lesson 08 regions. */
     if (index->front < sizeof(Memory)) {
         return false;
     }
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing SubArenas.RejectsFrontInsideIndex ...
 
 UTEST(SubArenas, RejectsBlockSmallerThanIndex)
@@ -334,14 +334,14 @@ UTEST(SubArenas, RejectsBlockSmallerThanIndex)
 > [!success] Green
 > Insert this check **before** `Memory *index = ...`. It also makes the header read safe. Expect seven passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     if (block.capacity < sizeof(Memory)) {
         return false;
     }
     Memory *index = (Memory *)block.base;
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing SubArenas.RejectsBlockSmallerThanIndex ...
 
 UTEST(SubArenas, RejectsBackPastCapacity)
@@ -363,7 +363,7 @@ UTEST(SubArenas, RejectsBackPastCapacity)
 > [!success] Green
 > Insert directly after `Memory *index = ...`, before the `front` checks. Expect eight passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     if (index->back > block.capacity) {
         return false;
     }
@@ -371,7 +371,7 @@ UTEST(SubArenas, RejectsBackPastCapacity)
 
 A test for a null `base` can't go red safely: without a guard, the function dereferences a null pointer. Add the guard and its test together, then prove the test watches that guard with a mutation check.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing SubArenas.RejectsBackPastCapacity ...
 
 UTEST(SubArenas, RejectsNullBlock)
@@ -383,7 +383,7 @@ UTEST(SubArenas, RejectsNullBlock)
 }
 ```
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside memory_reserve_sub_arena, first lines ... */
     if (!block.base) {
         return false;
@@ -402,14 +402,14 @@ The body now checks, top to bottom: null block, zero capacity, block smaller tha
 
 Add this declaration directly after `memory_reserve_sub_arena` in `memory.h`:
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 /* ... existing memory_reserve_sub_arena declaration ... */
 bool sub_arena_take(SubArena *arena, size_t bytes, size_t *offset);
 ```
 
 Add a compiling stub in `memory.c` immediately after the reservation helper. This function receives an authentic, previously reserved descriptor, not untrusted metadata; it deliberately doesn't receive or change the root index.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... existing memory_reserve_sub_arena ... */
 bool sub_arena_take(SubArena *arena, size_t bytes, size_t *offset)
 {
@@ -425,7 +425,7 @@ The parameter is called `arena` like Lesson 02's, but it's a `SubArena *`, not a
 
 Append this case. Each successful call returns a **block-relative** offset; only the descriptor's `cursor` is local. The marker fixture makes the distinction visible: the first scratch allocation has offset `84` but leaves cursor `3`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing SubArenas cases ...
 
 UTEST(SubArenas, AllocatesWithoutMovingOtherCursors)
@@ -470,7 +470,7 @@ UTEST(SubArenas, AllocatesWithoutMovingOtherCursors)
 > [!success] Green
 > Replace the stub body. The test's last request needs the local fit check, so include it now. Rerun `SubArenas.*`: expect ten passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside sub_arena_take ... */
     /* Temporary: assumes cursor <= capacity (see §2.1). */
     const size_t local_remaining = arena->capacity - arena->cursor;
@@ -491,7 +491,7 @@ After using three of eight scratch bytes, `8 − 3 = 5` bytes remain. The next f
 
 These tests need no block, so they don't touch the test arena: `sub_arena_take` only reads and updates the descriptor.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing SubArenas.AllocatesWithoutMovingOtherCursors ...
 
 UTEST(SubArenas, TakeRejectsZeroBytes)
@@ -509,7 +509,7 @@ UTEST(SubArenas, TakeRejectsZeroBytes)
 > [!success] Green
 > Add the guard as the first lines of the body. Expect eleven passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside sub_arena_take ... */
     if (bytes == 0) {
         return false;
@@ -517,7 +517,7 @@ UTEST(SubArenas, TakeRejectsZeroBytes)
 /* ... keep the local fit check and the rest ... */
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing SubArenas.TakeRejectsZeroBytes ...
 
 UTEST(SubArenas, TakeRejectsCursorPastCapacity)
@@ -536,7 +536,7 @@ UTEST(SubArenas, TakeRejectsCursorPastCapacity)
 > [!success] Green
 > Replace the temporary comment above `local_remaining` with this check. Expect twelve passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     /* Check the cursor before subtracting so size_t cannot wrap. */
     if (arena->cursor > arena->capacity) {
         return false;
@@ -548,7 +548,7 @@ UTEST(SubArenas, TakeRejectsCursorPastCapacity)
 
 Append this final case. It keeps the persistent offset from `persistent` while the scratch offset stays inside the temporary phase. This is a lifetime convention, not a property that `size_t` can enforce. The saved scratch offset in the test is used only to compare addresses numerically and prove reuse, never to read expired data. It's Lesson 03 §3.3's dangling frame pointer again, as an offset into the engine block.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing SubArenas cases ...
 
 UTEST(SubArenas, ScratchReuseDoesNotOverwritePersistentBytes)

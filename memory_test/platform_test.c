@@ -149,7 +149,9 @@ UTEST(PlatformPath, CopiesAndTerminates)
 {
 	Error err = { 0 };
 	char buffer[16] = { 0 };
-	ASSERT_TRUE_MSG(platform_path(PATH_VIEW("out/a.txt"), CHAR_BUFFER(buffer), &err), err.message);
+	ASSERT_TRUE_MSG(
+		platform_path(PATH_VIEW("out/a.txt"), CHAR_BUFFER(buffer), &err),
+		err.message);
 	EXPECT_STREQ("out/a.txt", buffer);
 }
 
@@ -158,7 +160,8 @@ UTEST(PlatformPath, CopiesOnlyTheSlice)
 	Error err = { 0 };
 	char buffer[16] = { 0 };
 	PathView slice = { .data = "hp 37", .length = 2 };
-	ASSERT_TRUE_MSG(platform_path(slice, CHAR_BUFFER(buffer), &err), err.message);
+	ASSERT_TRUE_MSG(
+		platform_path(slice, CHAR_BUFFER(buffer), &err), err.message);
 	EXPECT_STREQ("hp", buffer);
 }
 
@@ -177,7 +180,8 @@ UTEST(PlatformPath, AcceptsExactFit)
 {
 	Error err = { 0 };
 	char buffer[4] = { 0 };
-	ASSERT_TRUE_MSG(platform_path(PATH_VIEW("abc"), CHAR_BUFFER(buffer), &err), err.message);
+	ASSERT_TRUE_MSG(platform_path(PATH_VIEW("abc"), CHAR_BUFFER(buffer), &err),
+		err.message);
 	EXPECT_STREQ("abc", buffer);
 }
 
@@ -207,7 +211,131 @@ UTEST(PlatformPath, JoinsFitsExactlyAndRefusesOneByteShort)
 	CharBuffer short_buffer = { .data = buffer, .capacity = 9 };
 	buffer[0] = '!';
 	joined = (PathView){ 0 };
-	EXPECT_FALSE(path_join(PATH_VIEW("out"), PATH_VIEW("x.dll"), short_buffer, &joined, &err));
+	EXPECT_FALSE(path_join(
+		PATH_VIEW("out"), PATH_VIEW("x.dll"), short_buffer, &joined, &err));
 	EXPECT_TRUE(joined.data == NULL);
 	EXPECT_EQ('!', buffer[0]);
+}
+
+typedef struct IntSpan {
+	const int* data;
+	size_t count;
+} IntSpan;
+
+static bool int_at(IntSpan values, size_t index, int* out)
+{
+	if (index >= values.count) {
+		return false;
+	}
+	*out = values.data[index];
+	return true;
+}
+
+UTEST(Spans, IndexMustBeInsideView)
+{
+	const int scores[] = { 10, 20, 30 };
+	IntSpan all = { .data = scores, .count = ARRAY_COUNT(scores) };
+	IntSpan first_two = { .data = scores, .count = 2 };
+	int score = 0;
+	ASSERT_TRUE(int_at(all, 2, &score));
+	EXPECT_EQ(30, score);
+	EXPECT_FALSE(int_at(first_two, 2, &score));
+}
+
+#define TEST_DIR "out/platform_test"
+
+UTEST(Files, CreateDirectoryAcceptsExisting)
+{
+	Error err = { 0 };
+	EXPECT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
+	EXPECT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
+}
+
+UTEST(Files, CreateDirectoryReportsMissingParent)
+{
+	Error err = { 0 };
+	EXPECT_FALSE(
+		create_directory(PATH_VIEW(TEST_DIR "/no_such_parent/child"), &err));
+	EXPECT_TRUE(strstr(err.message, "no_such_parent") != NULL);
+}
+
+UTEST(Files, CreateFileThenClose)
+{
+	Error err = { 0 };
+	PlatformFile file = { 0 };
+	ASSERT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
+	ASSERT_TRUE_MSG(create_file(PATH_VIEW(TEST_DIR "/create.txt"), &file, &err),
+		err.message);
+	EXPECT_TRUE_MSG(close_file(&file, &err), err.message);
+}
+
+UTEST(Files, CreateFileReportsMissingDirectory)
+{
+	Error err = { 0 };
+	PlatformFile file = { 0 };
+	EXPECT_FALSE(create_file(
+		PATH_VIEW(TEST_DIR "/no_such_dir/create.txt"), &file, &err));
+	EXPECT_TRUE(strstr(err.message, "no_such_dir") != NULL);
+}
+
+UTEST(Files, WriteFileWriteAllBytes)
+{
+	Error err = { 0 };
+	PlatformFile file = { 0 };
+	EXPECT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
+	ASSERT_TRUE_MSG(create_file(PATH_VIEW(TEST_DIR "/write.txt"), &file, &err),
+		err.message);
+	ASSERT_TRUE_MSG(write_file(&file, BYTE_VIEW("hp 37"), &err), err.message);
+	EXPECT_TRUE_MSG(close_file(&file, &err), err.message);
+}
+
+UTEST(Files, OpenFileReportsMissingFile)
+{
+	Error err = { 0 };
+	PlatformFile file = { 0 };
+	EXPECT_FALSE(open_file(PATH_VIEW(TEST_DIR "/missing.txt"), &file, &err));
+	EXPECT_TRUE(strstr(err.message, "missing.txt") != NULL);
+}
+
+UTEST(Files, OpenFileUsesOnlyTheSlice)
+{
+	Error err = { 0 };
+	PlatformFile file = { 0 };
+	EXPECT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
+	ASSERT_TRUE_MSG(create_file(PATH_VIEW(TEST_DIR "/slice.txt"), &file, &err),
+		err.message);
+
+	const char* text = TEST_DIR "/slice.txt and more";
+	PathView path = { .data = text, .length = strlen(TEST_DIR "/slice.txt") };
+	PathView ambiguous = PATH_VIEW(TEST_DIR "/slice.txt\0suffix");
+	EXPECT_FALSE(open_file(ambiguous, &file, &err));
+	EXPECT_TRUE(strstr(err.message, "embedded NUL") != NULL);
+}
+
+UTEST(Files, ReadFileReadsWhatWasWritten)
+{
+	Error err = { 0 };
+	PlatformFile file = { 0 };
+	char path_storage[64];
+	PathView path = { 0 };
+
+	ASSERT_TRUE_MSG(path_join(PATH_VIEW(TEST_DIR), PATH_VIEW("round_trip.txt"),
+						CHAR_BUFFER(path_storage), &path, &err),
+		err.message);
+
+	ASSERT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
+	ASSERT_TRUE_MSG(create_file(path, &file, &err), err.message);
+	ASSERT_TRUE_MSG(write_file(&file, BYTE_VIEW("hp 37"), &err), err.message);
+	ASSERT_TRUE_MSG(close_file(&file, &err), err.message);
+
+	unsigned char buffer[64] = { 0 };
+	ByteView contents = { 0 };
+
+	ASSERT_TRUE_MSG(open_file(path, &file, &err), err.message);
+	ASSERT_TRUE_MSG(
+		read_file(&file, BYTE_BUFFER(buffer), &contents, &err), err.message);
+	EXPECT_TRUE_MSG(close_file(&file, &err), err.message);
+
+	ASSERT_EQ((size_t)5, contents.length);
+	EXPECT_EQ(0, memcmp(contents.data, "hp 37", contents.length));
 }

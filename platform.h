@@ -15,10 +15,7 @@ typedef struct PathView {
 
 #define PATH_VIEW(a) ((PathView){ .data = (a), .length = (sizeof(a) - 1) })
 
-typedef enum PlatformKind {
-	KIND_WINDOWS,
-	KIND_POSIX
-} PlatformKind;
+typedef enum PlatformKind { KIND_WINDOWS, KIND_POSIX } PlatformKind;
 
 typedef uint64_t FileTimeStamp;
 
@@ -51,11 +48,13 @@ bool commit_pages(PlatformPages* pages, size_t bytes, Error* err);
 void release_pages(PlatformPages* pages);
 
 bool platform_path(PathView path, CharBuffer buffer, Error* err);
-bool path_join(PathView directory, PathView leaf, CharBuffer dest, PathView* result, Error* err);
+bool path_join(PathView directory, PathView leaf, CharBuffer dest,
+	PathView* result, Error* err);
 bool open_file(PathView path, PlatformFile* out, Error* err);
 bool create_file(PathView path, PlatformFile* out, Error* err);
-bool read_file(PlatformFile* file, void* buffer, size_t capacity, size_t* bytes_read, Error* err);
-bool write_file(PlatformFile* file, const void* data, size_t bytes, Error* err);
+bool read_file(
+	PlatformFile* file, ByteBuffer dest, ByteView* result, Error* err);
+bool write_file(PlatformFile* file, ByteView source, Error* err);
 bool close_file(PlatformFile* file, Error* err);
 void delete_file(PathView path, Error* err);
 bool create_directory(PathView path, Error* err);

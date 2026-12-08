@@ -5,18 +5,18 @@
 >
 > 🛡️ **Preserve** destination defaults and reject counts that exceed the reserved range.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `devenv` compiles and runs the C99 test program. From [Lesson 06](06-first-memory-migration-test.md) you need `MemoryBlock`, `CopyOp`, and `copy_field` in `memorymigration/memory/memory.h` and `memory.c`, with the memory tests in `memorymigration/memory_test/memory_test.c`. For the second fixture, revisit [sub-arenas](11-sub-arena-tutorial.md). You can run both fixtures without generated schemas or DLLs; the final sections show how they relate to [Lesson 14](14-dll-migration-tutorial.md). Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `devenv` compiles and runs the C99 test program. From [Lesson 06](06-first-memory-migration-test.md) you need `MemoryBlock`, `CopyOp`, and `copy_field` in `memory/memory.h` and `memory.c`, with the memory tests in `memory_test/memory_test.c`. For the second fixture, revisit [sub-arenas](11-sub-arena-tutorial.md). You can run both fixtures without generated schemas or DLLs; the final sections show how they relate to [Lesson 14](14-dll-migration-tutorial.md). Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
 
 **Where this fits in migration.** Lesson 14 moved one scalar and left the candidate's defaults intact. An **inline array** adds a count: copy the shared elements, not the whole destination. An **arena-backed array** adds an indirection: the field stores a reference to elements elsewhere in the block, so copying the reference would point at the wrong destination bytes. Prove each case in a unit test before attempting DLL integration. Start with `i32` elements; strings add a terminator rule that would obscure the first checkpoint.
 
-This lesson adds no new files. The tests go in `memory_test.c` and `copy_scores` goes in `memory.c`, both already in `TEST_SOURCES` in `memorymigration/memory/builder.c`, so no list changes. Every fixture is a plain struct or array on the stack, small and fully initialized, so these tests don't take memory from `test_arena_reset()`.
+This lesson adds no new files. The tests go in `memory_test.c` and `copy_scores` goes in `memory.c`, both already in `TEST_SOURCES` in `memory/builder.c`, so no list changes. Every fixture is a plain struct or array on the stack, small and fully initialized, so these tests don't take memory from `test_arena_reset()`.
 
 > [!note] Porting from the Google Test version
 > Skip this box if you haven't done this lesson before. Your current `test.cpp` has no `ArrayMigration` tests and `memory.c` has no `copy_scores`, so you're starting fresh.
 >
-> If you finished it under Google Test, you have four `ArrayMigration` tests in `memorymigration/memory_test/test.cpp`: `PreservesDefaultInNewSlot`, `CopiesLiveScoresToADifferentOffset`, `RejectsTooFewDestinationSlots`, and `RejectsACountWhoseByteSizeWraps`, plus `GameV1` and `GameV2`.
+> If you finished it under Google Test, you have four `ArrayMigration` tests in `memory_test/test.cpp`: `PreservesDefaultInNewSlot`, `CopiesLiveScoresToADifferentOffset`, `RejectsTooFewDestinationSlots`, and `RejectsACountWhoseByteSizeWraps`, plus `GameV1` and `GameV2`.
 >
-> 1. Move them, with `GameV1` and `GameV2`, to the end of `memorymigration/memory_test/memory_test.c`. Make sure the file includes `<stddef.h>` (for `offsetof`) and `<stdint.h>`.
+> 1. Move them, with `GameV1` and `GameV2`, to the end of `memory_test/memory_test.c`. Make sure the file includes `<stddef.h>` (for `offsetof`) and `<stdint.h>`.
 > 2. Change `TEST(ArrayMigration, Name)` to `UTEST(ArrayMigration, Name)`. The `ASSERT_*` and `EXPECT_*` names and argument order stay the same.
 > 3. The fixtures are stack arrays with no `malloc`, so they stay as they are.
 > 4. In `memory.h`, `ArrayRef` and `copy_scores` stay. If the `#ifdef __cplusplus` / `extern "C"` blocks are still there, delete them. Tests are C now.
@@ -24,9 +24,9 @@ This lesson adds no new files. The tests go in `memory_test.c` and `copy_scores`
 
 ## 1. Inline arrays: copy elements, not the whole struct
 
-Append the following to `memorymigration/memory_test/memory_test.c`, after the scalar migration tests from [Lesson 06](06-first-memory-migration-test.md). For the first run set `.size = 0` in the fixture's `CopyOp`: it describes the right locations but no bytes. If the file doesn't already include `<stddef.h>` and `<stdint.h>`, add them below `#include "memory.h"`: `offsetof` comes from the first and `int32_t` from the second. Reuse `copy_field` from `memory.c`. Leave `.mem` and the DLLs alone for this checkpoint.
+Append the following to `memory_test/memory_test.c`, after the scalar migration tests from [Lesson 06](06-first-memory-migration-test.md). For the first run set `.size = 0` in the fixture's `CopyOp`: it describes the right locations but no bytes. If the file doesn't already include `<stddef.h>` and `<stdint.h>`, add them below `#include "memory.h"`: `offsetof` comes from the first and `int32_t` from the second. Reuse `copy_field` from `memory.c`. Leave `.mem` and the DLLs alone for this checkpoint.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing scalar migration and copy-plan tests)
 
 typedef struct { int32_t scores[2]; } GameV1;
@@ -70,7 +70,7 @@ For identical scalar elements, the copy can be one `memcpy`. Count elements firs
 Under clang the first failure reads as below (your line number depends on what `memory_test.c` already holds). MSVC prints only the file, the line, and `Failure (Expected == Actual)`, without the values ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
 
 ```text
-memorymigration/memory_test/memory_test.c:43: Failure
+memory_test/memory_test.c:43: Failure
   Expected : (10) == (destination_game.scores[0])
     Actual : 10 vs -1
 ```
@@ -84,9 +84,9 @@ Before trying the next variation, predict whether a copy sized for the three-ele
 
 ## 2. Arena-backed arrays: move the contents and rebuild the reference
 
-Once inline arrays work, add the following type to `memorymigration/memory/memory.h` next to `CopyOp`, and add `<stdint.h>` with the header's includes. Start with two already-reserved ranges; allocating those ranges is a separate job. A persistent reference stores an offset, not a C pointer. Put it in a shared DLL header later only if the modules need to exchange it directly.
+Once inline arrays work, add the following type to `memory/memory.h` next to `CopyOp`, and add `<stdint.h>` with the header's includes. Start with two already-reserved ranges; allocating those ranges is a separate job. A persistent reference stores an offset, not a C pointer. Put it in a shared DLL header later only if the modules need to exchange it directly.
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 // ... (your existing standard-library includes)
 #include <stdint.h>  // Keep this with the other includes.
 
@@ -101,9 +101,9 @@ typedef struct {
 // ... (keep the existing function declarations)
 ```
 
-Add this declaration after `copy_field` in `memory.h`. In `memorymigration/memory/memory.c`, add a matching definition below `copy_field`. For the first run its body casts the four arguments to `void` and returns `false`. The header's `<stdint.h>` also supplies `int32_t` and `SIZE_MAX` to the source.
+Add this declaration after `copy_field` in `memory.h`. In `memory/memory.c`, add a matching definition below `copy_field`. For the first run its body casts the four arguments to `void` and returns `false`. The header's `<stdint.h>` also supplies `int32_t` and `SIZE_MAX` to the source.
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 // ... (your existing copy_field declaration)
 
 bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
@@ -112,9 +112,9 @@ bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
 // ... (keep the other declarations and the closing #endif)
 ```
 
-Append to `memorymigration/memory_test/memory_test.c`. The fixture stands in for two blocks with pre-reserved slices. The destination reference is chosen independently; it must not be overwritten with the source offset.
+Append to `memory_test/memory_test.c`. The fixture stands in for two blocks with pre-reserved slices. The destination reference is chosen independently; it must not be overwritten with the source offset.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ArrayMigration.PreservesDefaultInNewSlot test)
 
 UTEST(ArrayMigration, CopiesLiveScoresToADifferentOffset)
@@ -151,7 +151,7 @@ Start with only the successful-copy assertions: leave out the `ArrayRef bad` dec
 > [!success] Green
 > Replace the stub below `copy_field` with the known-small-offset version below. Save again, or `out\memory_test.exe --filter=ArrayMigration.*` after it builds: the new test should see `10, 20, -1` in destination slots 3–5.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
                  ArrayRef source_ref, ArrayRef destination_ref)
 {
@@ -176,7 +176,7 @@ Restore the last three test lines. They describe the same two live scores but cl
 > [!success] Green
 > Insert the following check **after** `bytes_per_score` and **before** the live-count comment, cast, and multiplication. The source must contain its own live count. Save: the `ArrayMigration` group shows two passes. If the bad count still succeeds, make sure the check runs **before** `copy_field`.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
                  ArrayRef source_ref, ArrayRef destination_ref)
 {
@@ -194,7 +194,7 @@ bool copy_scores(const MemoryBlock *source, const MemoryBlock *destination,
 
 The destination needs its own check. Before running the next test, predict why it should fail even though the destination block still has room. Append:
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ArrayMigration.CopiesLiveScoresToADifferentOffset test)
 
 UTEST(ArrayMigration, RejectsTooFewDestinationSlots)
@@ -224,7 +224,7 @@ UTEST(ArrayMigration, RejectsTooFewDestinationSlots)
 > [!success] Green
 > Insert this check directly after the source check. Save: the `ArrayMigration` group shows three passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     // ... (keep the source count check)
 
     if (source_ref.count > destination_ref.capacity) {
@@ -236,7 +236,7 @@ UTEST(ArrayMigration, RejectsTooFewDestinationSlots)
 
 `count * bytes_per_score` is a `size_t` multiplication, which wraps instead of failing ([C99 §6.2.5 ¶9](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). With a 64-bit `size_t` (x64 Windows, and 64-bit macOS and Linux), `SIZE_MAX / 4 + 1` scores is `2^62`; times four bytes is `2^64`, which wraps to `0`. A zero-byte `copy_field` succeeds, so a nonsense count would report success. Append:
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ArrayMigration.RejectsTooFewDestinationSlots test)
 
 UTEST(ArrayMigration, RejectsACountWhoseByteSizeWraps)
@@ -265,7 +265,7 @@ UTEST(ArrayMigration, RejectsACountWhoseByteSizeWraps)
 > [!success] Green
 > Insert the overflow check after the two capacity checks. Dividing first means the comparison can't overflow. Save, then `out\memory_test.exe --filter=ArrayMigration.*`: expect `[  PASSED  ] 4 tests.`
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     // ... (keep the source and destination capacity checks)
 
     const size_t max_scores_with_representable_byte_count = SIZE_MAX / bytes_per_score;
@@ -280,7 +280,7 @@ UTEST(ArrayMigration, RejectsACountWhoseByteSizeWraps)
 
 **Later, for a 32-bit target only.** `ArrayRef` stores 64-bit offsets, but `size_t` is 32 bits on x86, so `(size_t)source_ref.offset` can silently drop the high bits there. When you add a 32-bit build, add a test with `.offset = (uint64_t)SIZE_MAX + 1` and then this guard before the cast:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     if (source_ref.offset > SIZE_MAX || destination_ref.offset > SIZE_MAX) {
         return false;
     }

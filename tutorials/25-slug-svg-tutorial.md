@@ -7,7 +7,7 @@
 >
 > 🪐 **Bake** an SVG icon with nanosvg into colored layers, one Slug glyph per shape, and draw it at 220, 64, 24, and 12 pixels.
 
-**Prerequisites.** Lesson [24](24-slug-text-tutorial.md): text on screen and 22 passing tests.
+**Prerequisites.** Lesson [24](24-slug-text-tutorial.md): text on screen and 22 passing Slug tests (Lesson 23 §2 explains the count).
 
 ## Where this fits
 
@@ -47,7 +47,7 @@ Lesson 23 counted crossings into a winding number. The **nonzero** rule fills wh
 
 The reference shader already has both. In `CalcCoverage`, if the shader is compiled with `SLUG_EVENODD` defined, it checks a flag, `0x1000`, in the glyph data, and for flagged glyphs replaces `saturate(coverage)` with
 
-```
+```text
 coverage = 1 − |1 − frac(coverage / 2) × 2|
 ```
 
@@ -120,19 +120,19 @@ A cubic Bézier has two control points: p0, c1, c2, p3. A quadratic can't follow
 
 For one quadratic replacing a whole cubic, a good control point is
 
-```
+```text
 q = (3 (c1 + c2) − (p0 + p3)) / 4
 ```
 
 The quadratic then has the same ends as the cubic, and the same point at t = ½: both give (p0 + 3 c1 + 3 c2 + p3) / 8 there. How far apart can they get? Write the cubic in powers of t. Its t³ coefficient is the **third difference**, d = p3 − 3 c2 + 3 c1 − p0, which is zero exactly when the cubic is really a quadratic. The difference between the cubic and the quadratic is a cubic polynomial with that same t³ coefficient, and it's zero at t = 0, ½, and 1, so it must be
 
-```
+```text
 cubic(t) − quadratic(t) = d · t (t − ½)(t − 1)
 ```
 
 On [0, 1], |t (t − ½)(t − 1)| is largest at t = ½ ± √3/6, where it's √3/36. So the two curves, compared at the same t, are never more than
 
-```
+```text
 error = (√3 / 36) |d|
 ```
 
@@ -140,7 +140,7 @@ apart.
 
 Now split the cubic at t = 1/n, 2/n, ... into n pieces. Each piece is itself a cubic, and its third difference is the original one divided by n³, because the third difference measures the t³ term, and a piece covers 1/n of t. So n pieces are each within error / n³, and the smallest n that meets a tolerance is
 
-```
+```text
 n = ceil(cbrt(error / tolerance))
 ```
 
@@ -240,13 +240,13 @@ static bool read_icon(void)
 
 static SlugAtlas svg_atlas(void)
 {
-    SlugAtlas atlas = { svg_curves, 0, SLUG_TEXTURE_WIDTH, svg_bands, 0, SLUG_TEXTURE_WIDTH * 2 };
+    SlugAtlas atlas = { .curves = svg_curves, .curve_count = 0, .curve_capacity = SLUG_TEXTURE_WIDTH, .bands = svg_bands, .band_count = 0, .band_capacity = SLUG_TEXTURE_WIDTH * 2 };
     return atlas;
 }
 
 static SlugLayers svg_layers(void)
 {
-    SlugLayers layers = { layer_glyphs, layer_colors, 0, 16 };
+    SlugLayers layers = { .glyphs = layer_glyphs, .colors = layer_colors, .count = 0, .capacity = 16 };
     return layers;
 }
 
@@ -257,7 +257,7 @@ static SlugPoint cubic_point(SlugPoint p0, SlugPoint c1, SlugPoint c2, SlugPoint
     float b = 3.0f * u * u * t;
     float c = 3.0f * u * t * t;
     float d = t * t * t;
-    SlugPoint p = { (a * p0.x) + (b * c1.x) + (c * c2.x) + (d * p3.x), (a * p0.y) + (b * c1.y) + (c * c2.y) + (d * p3.y) };
+    SlugPoint p = { .x = (a * p0.x) + (b * c1.x) + (c * c2.x) + (d * p3.x), .y = (a * p0.y) + (b * c1.y) + (c * c2.y) + (d * p3.y) };
     return p;
 }
 
@@ -265,8 +265,8 @@ static SlugPoint quad_point(const SlugQuad *q, float t)
 {
     float u = 1.0f - t;
     SlugPoint p = {
-        ((u * u) * q->p1.x) + ((2.0f * u * t) * q->p2.x) + ((t * t) * q->p3.x),
-        ((u * u) * q->p1.y) + ((2.0f * u * t) * q->p2.y) + ((t * t) * q->p3.y),
+        .x = ((u * u) * q->p1.x) + ((2.0f * u * t) * q->p2.x) + ((t * t) * q->p3.x),
+        .y = ((u * u) * q->p1.y) + ((2.0f * u * t) * q->p2.y) + ((t * t) * q->p3.y),
     };
     return p;
 }
@@ -276,10 +276,10 @@ static SlugPoint quad_point(const SlugQuad *q, float t)
 UTEST(SlugCubic, AStraightCubicIsOneLine)
 {
     // nanosvg's lineTo: control points a third and two thirds of the way.
-    SlugPoint p0 = { 0.0f, 0.0f };
-    SlugPoint p3 = { 0.9f, 0.3f };
-    SlugPoint c1 = { 0.3f, 0.1f };
-    SlugPoint c2 = { 0.6f, 0.2f };
+    SlugPoint p0 = { .x = 0.0f, .y = 0.0f };
+    SlugPoint p3 = { .x = 0.9f, .y = 0.3f };
+    SlugPoint c1 = { .x = 0.3f, .y = 0.1f };
+    SlugPoint c2 = { .x = 0.6f, .y = 0.2f };
     SlugQuad out[8];
     ASSERT_EQ(1u, slug_cubic_to_quads(p0, c1, c2, p3, 0.001f, out, 8));
     EXPECT_EQ(0.9f, out[0].p2.x);
@@ -289,10 +289,10 @@ UTEST(SlugCubic, AStraightCubicIsOneLine)
 UTEST(SlugCubic, StaysWithinTheTolerance)
 {
     // An S curve: no single quadratic can follow it.
-    SlugPoint p0 = { 0.0f, 0.0f };
-    SlugPoint c1 = { 1.0f, 0.0f };
-    SlugPoint c2 = { 0.0f, 1.0f };
-    SlugPoint p3 = { 1.0f, 1.0f };
+    SlugPoint p0 = { .x = 0.0f, .y = 0.0f };
+    SlugPoint c1 = { .x = 1.0f, .y = 0.0f };
+    SlugPoint c2 = { .x = 0.0f, .y = 1.0f };
+    SlugPoint p3 = { .x = 1.0f, .y = 1.0f };
     const float tolerances[3] = { 0.01f, 0.001f, 0.0001f };
     uint32_t previous = 0;
     for (int k = 0; k < 3; ++k) {
@@ -318,10 +318,10 @@ UTEST(SlugCubic, StaysWithinTheTolerance)
 
 UTEST(SlugCubic, ThePiecesJoinExactly)
 {
-    SlugPoint p0 = { 0.0f, 0.0f };
-    SlugPoint c1 = { 1.0f, 0.0f };
-    SlugPoint c2 = { 0.0f, 1.0f };
-    SlugPoint p3 = { 1.0f, 1.0f };
+    SlugPoint p0 = { .x = 0.0f, .y = 0.0f };
+    SlugPoint c1 = { .x = 1.0f, .y = 0.0f };
+    SlugPoint c2 = { .x = 0.0f, .y = 1.0f };
+    SlugPoint p3 = { .x = 1.0f, .y = 1.0f };
     SlugQuad out[64];
     uint32_t n = slug_cubic_to_quads(p0, c1, c2, p3, 0.001f, out, 64);
     ASSERT_GT(n, 1u);
@@ -508,7 +508,7 @@ Replace the `slug_cubic_to_quads` stub with:
 ```c file:slug/slug_svg.c
 static SlugPoint lerp(SlugPoint a, SlugPoint b, float t)
 {
-    SlugPoint p = { a.x + ((b.x - a.x) * t), a.y + ((b.y - a.y) * t) };
+    SlugPoint p = { .x = a.x + ((b.x - a.x) * t), .y = a.y + ((b.y - a.y) * t) };
     return p;
 }
 
@@ -555,8 +555,8 @@ static SlugPoint cubic_slope(SlugPoint p0, SlugPoint c1, SlugPoint c2, SlugPoint
     float b = 6.0f * u * t;
     float c = 3.0f * t * t;
     SlugPoint d = {
-        (a * (c1.x - p0.x)) + (b * (c2.x - c1.x)) + (c * (p3.x - c2.x)),
-        (a * (c1.y - p0.y)) + (b * (c2.y - c1.y)) + (c * (p3.y - c2.y)),
+        .x = (a * (c1.x - p0.x)) + (b * (c2.x - c1.x)) + (c * (p3.x - c2.x)),
+        .y = (a * (c1.y - p0.y)) + (b * (c2.y - c1.y)) + (c * (p3.y - c2.y)),
     };
     return d;
 }
@@ -570,7 +570,7 @@ uint32_t slug_cubic_to_quads(SlugPoint p0, SlugPoint c1, SlugPoint c2, SlugPoint
     // Both control points on the segment from p0 to p3: a straight line.
     if ((distance_to_line(c1, p0, p3) <= (tolerance * 0.01f)) && between(c1, p0, p3) &&
         (distance_to_line(c2, p0, p3) <= (tolerance * 0.01f)) && between(c2, p0, p3)) {
-        out[0] = (SlugQuad){ p0, p3, p3 };
+        out[0] = (SlugQuad){ .p1 = p0, .p2 = p3, .p3 = p3 };
         return 1;
     }
 
@@ -596,13 +596,13 @@ uint32_t slug_cubic_to_quads(SlugPoint p0, SlugPoint c1, SlugPoint c2, SlugPoint
         SlugPoint s0 = cubic_slope(p0, c1, c2, p3, t0);
         SlugPoint s1 = cubic_slope(p0, c1, c2, p3, t1);
         float third = (t1 - t0) / 3.0f;
-        SlugPoint q1 = { start.x + (s0.x * third), start.y + (s0.y * third) };
-        SlugPoint q2 = { end.x - (s1.x * third), end.y - (s1.y * third) };
+        SlugPoint q1 = { .x = start.x + (s0.x * third), .y = start.y + (s0.y * third) };
+        SlugPoint q2 = { .x = end.x - (s1.x * third), .y = end.y - (s1.y * third) };
         SlugPoint control = {
-            ((3.0f * (q1.x + q2.x)) - (start.x + end.x)) / 4.0f,
-            ((3.0f * (q1.y + q2.y)) - (start.y + end.y)) / 4.0f,
+            .x = ((3.0f * (q1.x + q2.x)) - (start.x + end.x)) / 4.0f,
+            .y = ((3.0f * (q1.y + q2.y)) - (start.y + end.y)) / 4.0f,
         };
-        out[i] = (SlugQuad){ start, control, end };
+        out[i] = (SlugQuad){ .p1 = start, .p2 = control, .p3 = end };
         start = end;
     }
     return n;
@@ -695,13 +695,13 @@ bool slug_bake_svg(SlugAtlas *atlas, SlugLayers *layers, char *svg, float tolera
         uint32_t count = 0;
         for (NSVGpath *path = shape->paths; (path != NULL) && ok; path = path->next) {
             // pts: x0 y0, then three points per cubic.
-            SlugPoint first = { path->pts[0] * em, (image->height - path->pts[1]) * em };
+            SlugPoint first = { .x = path->pts[0] * em, .y = (image->height - path->pts[1]) * em };
             SlugPoint start = first;
             for (int i = 1; (i + 2) < path->npts; i += 3) {
                 const float *p = &path->pts[i * 2];
-                SlugPoint c1 = { p[0] * em, (image->height - p[1]) * em };
-                SlugPoint c2 = { p[2] * em, (image->height - p[3]) * em };
-                SlugPoint end = { p[4] * em, (image->height - p[5]) * em };
+                SlugPoint c1 = { .x = p[0] * em, .y = (image->height - p[1]) * em };
+                SlugPoint c2 = { .x = p[2] * em, .y = (image->height - p[3]) * em };
+                SlugPoint end = { .x = p[4] * em, .y = (image->height - p[5]) * em };
                 if (same_point(start, c1) && same_point(c1, c2) && same_point(c2, end)) {
                     continue;  // zero length: nanosvg closes a path that already ends at its start
                 }
@@ -724,7 +724,7 @@ bool slug_bake_svg(SlugAtlas *atlas, SlugLayers *layers, char *svg, float tolera
                     ok = false;
                     break;
                 }
-                quads[count] = (SlugQuad){ start, first, first };
+                quads[count] = (SlugQuad){ .p1 = start, .p2 = first, .p3 = first };
                 count += 1;
             }
         }
@@ -791,7 +791,7 @@ uint32_t slug_layout_icon(const SlugLayers *layers, const SlugIcon *icon, float 
 
 I broke the even-odd path two ways and ran all 29 tests. With the shader's branch never taken (`if (true)` instead of the flag test), and separately with the flag left out of `tex.w`, the same single test failed:
 
-```
+```text
 memory_test\slug_svg_test.c:185: Failure (Expected == Actual)
 [  FAILED  ] SlugSvg.EvenOddLeavesTheRingsHole
 [  PASSED  ] 28 tests.
@@ -831,7 +831,7 @@ Nothing else changes: the rest of the function already frees `pixel_source` and 
 3. In `init`, after the font is baked, bake the icon, and print both:
 
 ```c file:slug/slug_demo.c
-    SlugLayers layers = { layer_glyphs, layer_colors, 0, 64 };
+    SlugLayers layers = { .glyphs = layer_glyphs, .colors = layer_colors, .count = 0, .capacity = 64 };
     SlugIcon planet;
     char *svg = read_text_file("assets/icons/planet.svg");
     if (svg == NULL) {

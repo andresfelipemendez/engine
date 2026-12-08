@@ -9,7 +9,7 @@
 >
 > 🛡️ **Refuse** a missing or undersized block and a `Game` entry that points into the index or past the block.
 
-**Prerequisites.** Finish [the planner](07-copy-plan-tutorial.md) and [the byte-zero index](08-memory-index-tutorial.md) first: `out\memory_test.exe --filter=Memory*` (POSIX: `out/memory_test '--filter=Memory*'`) passes 5 tests. Run commands from the repository root, as in every lesson since 00. Tests go in `memorymigration/memory_test/memory_test.c`, the code in `memorymigration/memory/memory.h` and `memory.c`; the builder already compiles all three. This lesson uses `range_fits`, `build_copy_plan`, `copy_field`, and the `I32_ALIGNMENT` probe from [Lesson 07 §1](07-copy-plan-tutorial.md).
+**Prerequisites.** Finish [the planner](07-copy-plan-tutorial.md) and [the byte-zero index](08-memory-index-tutorial.md) first: `out\memory_test.exe --filter=Memory*` (POSIX: `out/memory_test '--filter=Memory*'`) passes 5 tests. Run commands from the repository root, as in every lesson since 00. Tests go in `memory_test/memory_test.c`, the code in `memory/memory.h` and `memory.c`; the builder already compiles all three. This lesson uses `range_fits`, `build_copy_plan`, `copy_field`, and the `I32_ALIGNMENT` probe from [Lesson 07 §1](07-copy-plan-tutorial.md).
 
 **Where this fits in migration.** The planner can already use two descriptions, and the engine can already find its regions. Connect them without teaching the host to read the engine's private index: pair this instance's region offset with the declared offsets of its fields. Lesson 14 uses this same split when preparing a snapshot of each initialized DLL's block.
 
@@ -32,9 +32,9 @@ In the source, block byte `0x44` starts `hp`. In the destination, that same offs
 
 ## 1. Combine live placement with a field table
 
-In `memorymigration/memory/memory.h`, declare this function after `build_copy_plan`, before `#endif`. This is an **in-process fixture**, not the DLL ABI. Its caller owns `region` and the field rows in these tests, and their name literals stay loaded. Keep all of that storage alive until planning finishes. The goal here is to separate live placement from field offsets before adding the ownership contract.
+In `memory/memory.h`, declare this function after `build_copy_plan`, before `#endif`. This is an **in-process fixture**, not the DLL ABI. Its caller owns `region` and the field rows in these tests, and their name literals stay loaded. Keep all of that storage alive until planning finishes. The goal here is to separate live placement from field offsets before adding the ownership contract.
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 // ... (existing declarations through build_copy_plan)
 
 bool describe_game(MemoryBlock block, const FieldLayout *fields,
@@ -45,7 +45,7 @@ bool describe_game(MemoryBlock block, const FieldLayout *fields,
 
 ## 2. Describe one initialized fixture
 
-In `memorymigration/memory/memory.c`, add `describe_game` with the declared signature, or temporarily replace its body if you started from the checkout that already defines it. Cast the five parameters to `void` and return `false` for now. If `memory_test.c` already has `LiveLayout` fixtures and tests, replace them rather than adding a second set; leave the other sets intact.
+In `memory/memory.c`, add `describe_game` with the declared signature, or temporarily replace its body if you started from the checkout that already defines it. Cast the five parameters to `void` and return `false` for now. If `memory_test.c` already has `LiveLayout` fixtures and tests, replace them rather than adding a second set; leave the other sets intact.
 
 `LiveV1` is a **test fixture, not the real engine state**. It gives the test a single plain struct to view as a `MemoryBlock`, without changing `memory_init` or manually placing bytes. The fixture lives in `memory_test.c` because only the tests need it. It's small and has a known layout, so it stays on the stack; the shared test arena is for blocks whose size the test chooses at run time:
 
@@ -55,9 +55,9 @@ In `memorymigration/memory/memory.c`, add `describe_game` with the declared sign
 
 On a 64-bit target (x64 or ARM64), the 64-byte index plus the four-byte placeholder puts `Game` at byte `68` (`0x44`). `hp` is at offset `0` within `Game`. The test uses `offsetof(LiveV1, game)` to record the actual compiler-measured placement; `describe_game` will eventually read that placement from the index, not know about `LiveV1`.
 
-Append the fixture declarations and first test to `memorymigration/memory_test/memory_test.c`:
+Append the fixture declarations and first test to `memory_test/memory_test.c`:
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing MemoryIndex tests)
 
 typedef struct { int32_t hp; } LiveGame;
@@ -98,9 +98,9 @@ UTEST(LiveLayout, DescribesOneGame)
 > [!success] Green
 > Replace the stub with a fake. Fill in both descriptors, but hard-code the `Game` offset where this fixture puts it on a 64-bit target, `sizeof(Memory) + sizeof(int32_t)` = 68, instead of reading the index. You are deliberately assuming one placement until the next test proves that assumption wrong. The fake reads none of the block's bytes, so it needs no guards yet; §4 adds each one with its own test.
 
-Replace the stub in `memorymigration/memory/memory.c`. This is an **engine-side** helper for already initialized blocks, not a new operation the host performs on arbitrary bytes.
+Replace the stub in `memory/memory.c`. This is an **engine-side** helper for already initialized blocks, not a new operation the host performs on arbitrary bytes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 // ... (keep the planner and range_fits; replace the describe_game stub)
 
 bool describe_game(MemoryBlock block, const FieldLayout *fields,
@@ -130,9 +130,9 @@ Save again: `DescribesOneGame` passes.
 
 ## 3. Move the region, not the field
 
-Append to `memorymigration/memory_test/memory_test.c`. These fixture structs stand in for two engine builds. The setup writes the index directly so the test isolates placement from the allocator. The descriptor passed to the planner is identical in shape for both builds, but its region offset differs.
+Append to `memory_test/memory_test.c`. These fixture structs stand in for two engine builds. The setup writes the index directly so the test isolates placement from the allocator. The descriptor passed to the planner is identical in shape for both builds, but its region offset differs.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing LiveV1 fixture and LiveLayout.DescribesOneGame test)
 
 typedef struct { Memory index; int32_t engine[2]; LiveGame game; } LiveV2;
@@ -189,7 +189,7 @@ UTEST(LiveLayout, FindsHpAfterGameMoves)
 > [!success] Green
 > Replace the fake offset with a read of this block's index. Take the size from the same slot. Save: both `LiveLayout` tests pass. The host did not change at all; it already uses the offsets supplied by the engine.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool describe_game(MemoryBlock block, const FieldLayout *fields,
                    uint32_t count, RegionLayout *region, EngineLayout *layout)
 {
@@ -221,7 +221,7 @@ Each rejection test backs its block with a whole `LiveV1`, so the code from the 
 
 Reading through a null `block.base` is undefined behavior, not a failing assertion. As in [Lesson 05 §3](05-memory-init-tutorial.md#3.%20Reject%20a%20null%20address%20before%20writing), first add a temporary branch at the top of `describe_game` so the next test can **fail safely**: `if (block.base == NULL) { return true; }`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing LiveLayout.FindsHpAfterGameMoves test)
 
 UTEST(LiveLayout, RejectsANullBlock)
@@ -241,7 +241,7 @@ UTEST(LiveLayout, RejectsANullBlock)
 
 ### 4.2 A block smaller than the index
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing LiveLayout.RejectsANullBlock test)
 
 UTEST(LiveLayout, RejectsABlockSmallerThanTheIndex)
@@ -266,7 +266,7 @@ UTEST(LiveLayout, RejectsABlockSmallerThanTheIndex)
 > [!success] Green
 > Right after the null check, before the cast to `const Memory *`:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     /* Check before reading the index: it must lie inside the caller's block. */
     if (block.capacity < sizeof(Memory)) {
         return false;
@@ -275,7 +275,7 @@ UTEST(LiveLayout, RejectsABlockSmallerThanTheIndex)
 
 ### 4.3 A `Game` entry inside the index
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing LiveLayout.RejectsABlockSmallerThanTheIndex test)
 
 UTEST(LiveLayout, RejectsGameInsideTheIndex)
@@ -300,7 +300,7 @@ UTEST(LiveLayout, RejectsGameInsideTheIndex)
 > [!success] Green
 > After reading `game`, before filling `*region`:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     /* Game must start after the index, never inside it. */
     if (game->offset < sizeof(Memory)) {
         return false;
@@ -309,7 +309,7 @@ UTEST(LiveLayout, RejectsGameInsideTheIndex)
 
 ### 4.4 A `Game` entry past the block
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing LiveLayout.RejectsGameInsideTheIndex test)
 
 UTEST(LiveLayout, RejectsGamePastTheBlock)
@@ -334,7 +334,7 @@ UTEST(LiveLayout, RejectsGamePastTheBlock)
 > [!success] Green
 > After the §4.3 check, reuse `range_fits`, the unsigned range check from [Lesson 07 §3.1](07-copy-plan-tutorial.md#3.1%20%60range_fits%60%3A%20is%20%60%5Boffset,%20offset%20+%20size%29%60%20inside%20%60%5B0,%20limit%29%60%3F). If you kept the older private `fits` for `describe_game`, remove it once no callers remain; its signed offset was the source of clang's sign-compare warning.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     if (!range_fits(game->offset, game->size, block.capacity)) {
         return false;
     }
@@ -342,7 +342,7 @@ UTEST(LiveLayout, RejectsGamePastTheBlock)
 
 Run `out\memory_test.exe --filter=LiveLayout.*` (POSIX: `out/memory_test '--filter=LiveLayout.*'`): expect `[  PASSED  ] 6 tests.` The guarded function now reads:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool describe_game(MemoryBlock block, const FieldLayout *fields,
                    uint32_t count, RegionLayout *region, EngineLayout *layout)
 {

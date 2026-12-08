@@ -25,12 +25,12 @@ Until now you opened the environment by hand: a terminal for `devenv`, another f
 
 What doesn't change is the reload. `devenv` starts the host process, and that's all. It never tells the host to reload, never loads the engine DLL, and never touches engine state. You can still start `out\engine.exe` by hand, with no `devenv` at all.
 
-![devenv.exe watches source files and runs build.exe, the only program that runs a compiler. build.exe links out/engine.tmp.dll and renames it over out/engine.dll. devenv.exe also opens the text editor, starts engine.exe, and opens raddbg attached to it. At startup engine.exe copies engine.dll to engine_pid.dll and loads the copy. When engine.dll gets a new time, engine.exe snapshots the old layout and state, unloads engine_pid.dll, copies engine.dll over it, loads it, reads the new layout, and migrates the state itself.](diagrams/dev-loop-programs.svg)
+![devenv.exe watches source files and runs build.exe, the only program that runs a compiler. build.exe links out/engine_build_<unixtime>.dll, with its own PDB, and renames the DLL over out/engine.dll. devenv.exe also opens the text editor, starts engine.exe, and opens raddbg attached to it. At startup engine.exe copies engine.dll to engine_pid.dll and loads the copy. When engine.dll gets a new time, engine.exe snapshots the old layout and state, unloads engine_pid.dll, copies engine.dll over it, loads it, reads the new layout, and migrates the state itself.](diagrams/dev-loop-programs.svg)
 
 The host does the whole reload by itself, exactly as Lesson 18's tests assert:
 
 1. **At startup**, `engine.exe` copies `out\engine.dll` to `out\engine_<pid>.dll`, a name only its process uses, and loads the copy. Nobody ever loads `engine.dll`, so the builder can always replace it.
-2. **Four times a second** it reads `engine.dll`'s time. The builder links to `engine.tmp.dll` and renames it over `engine.dll` only after a green build, so a new time always means a complete, working build.
+2. **Four times a second** it reads `engine.dll`'s time. The builder links to `engine_build_<unixtime>.dll`, with a PDB of the same name, and renames the DLL over `engine.dll` only after a green build, so a new time always means a complete, working build.
 3. **On a new time** it snapshots the running engine's layout and state bytes, unloads `engine_<pid>.dll`, copies the new `engine.dll` over it, loads it, and reads the new engine's layout.
 4. **The host** plans the migration from the two layouts and copies the fields from the snapshot into the same block. The new engine only initializes its own defaults; it never migrates anything.
 5. **If the new build is refused**, the host puts the old bytes back, keeps the old layout, and pauses until the next `engine.dll`.
@@ -42,8 +42,8 @@ The debugger doesn't change any of this. It's attached to the process, not to a 
 | File | What changes | Compiled into |
 | --- | --- | --- |
 | `platform.h`, `msvc.c`, `posix.c` | `start_process` and three small functions around it | every program |
-| `memorymigration/memory/builder.h`, `builder.c` | `arena_printf`, `debugger_attach_command`, debugger names | the test program, `build.exe`, `devenv.exe` |
-| `memorymigration/memory_test/platform_test.c`, `builder_test.c` | the tests | the test program |
+| `memory/builder.h`, `builder.c` | `arena_printf`, `debugger_attach_command`, debugger names | the test program, `build.exe`, `devenv.exe` |
+| `memory_test/platform_test.c`, `builder_test.c` | the tests | the test program |
 | `devenv.c` | launch, attach, recover | `devenv.exe` |
 
 `host.c` and `reload.c` don't change. Neither does any reload test.
@@ -81,7 +81,7 @@ Stub all four in `msvc.c` and `posix.c`: the `bool` ones return `false`, with `(
 
 ### 1.1 It returns while the child runs
 
-```c file:memorymigration/memory_test/platform_test.c
+```c file:memory_test/platform_test.c
 // ... existing Process tests ...
 
 #ifdef _WIN32
@@ -227,7 +227,7 @@ On POSIX, `id` is the shell's. Start commands that need the program's own id wit
 
 ### 1.2 It notices an exit, and a missing program
 
-```c file:memorymigration/memory_test/platform_test.c
+```c file:memory_test/platform_test.c
 // ... existing Process.StartProcessDoesNotWait ...
 
 UTEST(Process, NoticesWhenAStartedProcessExits)
@@ -283,7 +283,7 @@ The attach command depends on the host's process id, which `devenv` learns only 
 
 Declare it at the end of `builder.h`:
 
-```c file:memorymigration/memory/builder.h
+```c file:memory/builder.h
 // ... existing declarations ...
 /* printf into exactly the bytes the text needs, plus a terminator, from arena. */
 bool arena_printf(Arena *arena, String *out, const char *format, ...);
@@ -291,7 +291,7 @@ bool arena_printf(Arena *arena, String *out, const char *format, ...);
 
 Add `#include <stdarg.h>` at the top of `builder.c`, and a stub at its end that casts away `arena` and `format` and returns `false`. Then:
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing tests ...
 
 UTEST(ArenaPrintf, FormatsANumber)
@@ -315,7 +315,7 @@ Fake it: `*out = S("engine_7"); return true;` (keep the casts).
 
 The fake ignores the format, and it doesn't use the arena. One test catches both:
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing ArenaPrintf.FormatsANumber ...
 
 UTEST(ArenaPrintf, TakesOnlyTheBytesItWrites)
@@ -339,7 +339,7 @@ UTEST(ArenaPrintf, TakesOnlyTheBytesItWrites)
 >     Actual : 10 vs 0
 > ```
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 bool arena_printf(Arena *arena, String *out, const char *format, ...)
 {
     va_list args;
@@ -368,7 +368,7 @@ A `va_list` can be walked only once, so the second pass starts it again with `va
 
 Last, Lesson 04 §2.3's rule: a too-small arena fails without moving the cursor.
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing ArenaPrintf.TakesOnlyTheBytesItWrites ...
 
 UTEST(ArenaPrintf, ArenaTooSmallLeavesCursorAlone)
@@ -392,7 +392,7 @@ It passes at once, because `arena_alloc` refuses without moving. Check it can fa
 
 Add the names to `builder.h`, after the `#endif` that closes the per-platform paths, and the declaration at the end:
 
-```c file:memorymigration/memory/builder.h
+```c file:memory/builder.h
 #define DEBUGGER_EXE ".\\raddbg.exe"
 /* Its own port, so devenv never drives a debugger you opened for something else. */
 #define DEBUGGER_IPC " --ipc_port:7424"
@@ -404,7 +404,7 @@ bool debugger_attach_command(Arena *arena, uint64_t process_id, String *out);
 
 Stub it to `return false;` and write the test:
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 UTEST(Debugger, AttachCommandNamesTheProcess)
 {
     Arena *arena = test_arena_reset();
@@ -418,7 +418,7 @@ UTEST(Debugger, AttachCommandNamesTheProcess)
 > [!failure] Red
 > `Expected : true` / `Actual : false`.
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 bool debugger_attach_command(Arena *arena, uint64_t process_id, String *out)
 {
     return arena_printf(arena, out, DEBUGGER_EXE " --ipc" DEBUGGER_IPC " attach %llu", (unsigned long long)process_id);
@@ -633,7 +633,7 @@ int main(int argc, char **argv)
         return 2;
     }
     Error err = {0};
-    if (!create_directory(PATH_LIT("out"), &err)) {
+    if (!create_directory(PATH_VIEW("out"), &err)) {
         printf("devenv: %s\n", err.message);
         return 1;
     }
@@ -669,7 +669,7 @@ What to notice:
 
 - **Failing to open the editor or the debugger isn't fatal.** Each prints one line, and watching goes on.
 - **`devenv` never builds the host separately.** Every full build links it, renaming a running one out of the way (Lesson 17 §7.3). A running host keeps the build it started from: after editing `host.c`, close the host and save, and `ensure_host` starts the new one.
-- **A debugger attached to the host might hold `out\engine.pdb`, the host's own PDB, open.** If a full build then fails to link the host, `devenv` prints `FAIL: build` and doesn't run the tests; stop the debugger and save. `build_dll` isn't affected: the engine's PDB is `out\engine_dll.pdb`. In a scratch test with raddbg 0.9.29 attached to a program called `engine.exe`, raddbg didn't hold that program's PDB open (it reads it once into its own `.rdi` file next to it), so this may never happen to you.
+- **A debugger attached to the host might hold `out\engine.pdb`, the host's own PDB, open.** If a full build then fails to link the host, `devenv` prints `FAIL: build` and doesn't run the tests; stop the debugger and save. `build_dll` isn't affected: every engine build writes a new PDB, `out\engine_build_<unixtime>.pdb` ([Lesson 17 §6](17-builder-tutorial.md#6.%20The%20engine%20build)), because raddbg does hold the engine's PDB open once the host has loaded that build. In a scratch test with raddbg 0.9.29 attached to a program called `engine.exe`, raddbg didn't hold *that program's* PDB open (it reads it once into its own `.rdi` file next to it), but it held the engine DLL's in your setup, so expect it can happen to the host's too. If it does, the same fix applies: give `host_compile_command` a stamped `/PDB:`.
 - **`attach_debugger` builds its command in 256 bytes on the stack.** Every other command is a literal.
 - **The debugger files are the ones in `raddbg/`**, so breakpoints live with the project. raddbg autosaves both, so expect them in `git status`.
 
@@ -693,7 +693,7 @@ build.bat
 >
 > ```text
 > ==== . changed ====
-> build: engine out\engine.dll
+> build: engine out\engine.dll (from out\engine_build_1733300000.dll)
 > build: host out\engine.exe
 > [  PASSED  ] ... tests.
 > ==== PASS: tests ====
@@ -701,11 +701,13 @@ build.bat
 > devenv: raddbg attached to host 84500
 >
 > ==== engine changed ====
-> build: engine out\engine.dll
+> build: engine out\engine.dll (from out\engine_build_1733300000.dll)
 > ==== PUBLISHED: a running host picks it up ====
 > ```
 >
 > Your editor is open, a console window counts `host: frame` lines, and raddbg lists `engine.exe` as a process.
+>
+> The attach line may start with `donedone`, as in `donedonedevenv: raddbg attached to host 84500`. Each `raddbg --ipc` command (the attach, then the continue) prints `done` with no newline into the console it shares with `devenv`.
 
 Then:
 
@@ -715,7 +717,7 @@ Then:
 4. **Recover.** Close the host's window, then save `engine.c`. `devenv` starts a new host and attaches the same raddbg. The count starts from 0: the old process took its state with it.
 
 > [!note] What was run for this lesson
-> These results are from an earlier version of this file, before `build.exe` built everything and `build_dll` existed. The current listing has not been compiled or run. On Windows with MSVC (`/W4`, no warnings) and your `raddbg.exe`, in a scratch tree whose engine layer is the **stub** from Lesson 18. Observed: the four unit tests; a start from a plain shell with no saved compiler paths; host started and attached on every start, and running on 3 of 3 starts where that was measured (with an earlier version of this file); a reload while attached; a killed host restarted and reattached on the next save; stopping `devenv` left host and raddbg running; `devenv watch` opened nothing. Not run: the §1.2 mutation, opening a real editor, step 1's breakpoint, step 2's halted reload, a real engine DLL, and everything on POSIX. Those runs used the old engine naming (`engine_<N>.dll` and `current.txt`). With the current scheme, a scratch `engine.exe` that loads its own `engine_<pid>.dll` copy reloaded two rebuilds of `engine.dll` while raddbg was attached through `--ipc attach` and `continue`.
+> The current listing compiles on Windows with MSVC (`/std:c11 /W4`, no warnings) and on Linux with gcc 13 (`-std=c99 -Wall -Wextra`, no warnings) in a scratch build of Lessons 00 to 19, and the two builder commands it runs were run on both: `build.exe` (fixtures, tests, engine, host; exit code 0) and `build.exe build_dll` (the engine only, picked up by a running host; see Lesson 18's note). `devenv watch` was later run with the current listing on Windows: it built everything at startup, rebuilt only the engine on each save in `engine/`, ran a full build on a save in a full-build directory, and printed the banners shown above (Lesson 18's note has the host side). The same run on Linux (WSL, gcc 13) behaved the same, including a red test run and a green one from saves in a full-build directory. Host start and raddbg attach, which `devenv watch` skips, have not been run with the current listing. The results below are from an earlier version of this file, before `build.exe` built everything and `build_dll` existed. On Windows with MSVC (`/W4`, no warnings) and your `raddbg.exe`, in a scratch tree whose engine layer is the **stub** from Lesson 18. Observed: the four unit tests; a start from a plain shell with no saved compiler paths; host started and attached on every start, and running on 3 of 3 starts where that was measured (with an earlier version of this file); a reload while attached; a killed host restarted and reattached on the next save; stopping `devenv` left host and raddbg running; `devenv watch` opened nothing. Not run: the §1.2 mutation, opening a real editor, step 1's breakpoint, step 2's halted reload, a real engine DLL, and everything on POSIX. Those runs used the old engine naming (`engine_<N>.dll` and `current.txt`). With the current scheme, a scratch `engine.exe` that loads its own `engine_<pid>.dll` copy reloaded two rebuilds of `engine.dll` while raddbg was attached through `--ipc attach` and `continue`.
 
 **Common failures**
 

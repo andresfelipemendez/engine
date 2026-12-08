@@ -20,7 +20,7 @@ The C generator reads a tiny C-like `.mem` language (for example, `struct Player
 | --- | --- |
 | Development host and runtime DLL build | `devenv.c`, `build.c`, `build.bat`, and the DLL example `devenvlib.c` at the repository root. |
 | Platform boundary | `platform.h` for the interface; `msvc.c` for the current Windows implementation. |
-| Memory-migration prototype | `memorymigration/main.c`, `memorymigration/memorymigration.c`, and `memorymigration/memorymigration.h`. The Visual Studio entry point is `memorymigration/memorymigration.slnx`. Check `memorymigration/schemas/` for existing fixtures and `memorymigration/generated/` for generated examples; some predate the move to `.mem`. |
+| Memory library and tests | `memory/` for the library (`arena`, `lexer`, `generate_memory`, `memory`, `engine_api.h`); `memory_test/` for the C99 tests, fixtures, and schemas in `memory_test/schemas/`. `build.c` compiles and runs the tests; there is no IDE project. |
 | `.mem`-to-C generator | `generate_memory/main.c` and `generate_memory/generate_memory.vcxproj`. The earlier TOML prototype may still have vendored `tomlc17` files; the `.mem` tutorial does not depend on them. |
 | Learning material | `tutorials/README.md` for the numbered roadmap, including `tutorials/05-c-codegen-tutorial.md` and `tutorials/06-dll-migration-tutorial.md`. |
 

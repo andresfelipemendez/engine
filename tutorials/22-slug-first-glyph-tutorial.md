@@ -46,16 +46,7 @@ Don't edit or re-save `SlugPixelShader.hlsl`. Two comments spell "Bézier" with 
 
 A **glyph** is a shape in its own coordinate system, **em space**. For a font, 1 em is the font size: a 16-pixel font draws 1 em as 16 pixels. For this lesson, the shape is a triangle with corners A (0, 0), B (1, 0), and C (0.5, 1), in em space, with y up:
 
-```
- y
- 1 ┤      C
-   │     ╱ ╲
-   │    ╱   ╲
-   │   ╱     ╲
- 0 ┤  A───────B
-   └──┬───────┬── x
-      0       1
-```
+![The triangle in em space with y up: A at (0, 0), B at (1, 0), C at (0.5, 1). Arrows show the three edges counterclockwise: curve 0 from A to B, curve 1 from B to C, curve 2 from C to A.](diagrams/22-triangle-em-space.svg)
 
 Its outline is three curves, one per edge. Slug only understands **quadratic Bézier curves**: three points p1, p2, p3, where the curve starts at p1, ends at p3, and is pulled toward p2. A straight line from a to b is the curve { a, b, b }, with the control point on the end; Slug's README recommends exactly that. So the triangle is:
 
@@ -125,7 +116,7 @@ Three of these need a word:
 
 The vertex shader also reads a constant buffer, `ParamStruct`: the four **rows** of the object-to-clip matrix, then the viewport size in pixels. For object space in pixels with y up:
 
-```
+```text
 clip x = (2 / width)  · x − 1
 clip y = (2 / height) · y − 1
 clip w = 1
@@ -473,7 +464,7 @@ So `ycov` = 0 and `ywgt` = 0.
 
 **Combine.** `CalcCoverage` weights each ray's coverage by how close its nearest crossing was to the pixel's center:
 
-```
+```text
 max(|xcov · xwgt + ycov · ywgt| / max(xwgt + ywgt, 1/65536), min(|xcov|, |ycov|))
   = max(|−0.25 · 0.5 + 0| / 0.5, min(0.25, 0))
   = 0.25

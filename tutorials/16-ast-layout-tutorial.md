@@ -5,16 +5,16 @@
 >
 > 📏 **Compute** member offsets and compare the result with the compiler.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `devenv` compiles and runs the C99 test program from the lists in `memorymigration/memory/builder.c`. Revisit [Lesson 02's arena alignment](02-arena-tutorial.md#4.%20Align%20the%20address%2C%20including%20the%20padding%20in%20the%20fit%20check): §5 reuses its remainder rule. For the parser sketch, use the [Lesson 12 scanner](12-lexer-tutorial.md) with `struct` and braces from [Lesson 13 §2](13-c-codegen-tutorial.md#2.%20Teach%20the%20lexer%20just%20three%20new%20tokens) and the `Parser`, `parser_init`, `take`, and `spelling_is` from [Lesson 13 §§3.3–3.5](13-c-codegen-tutorial.md#3.3%20%60parser_init%60:%20load%20the%20first%20token). For the runnable checkpoint, you only need the `Record` fixture in §1 and the tests in §5; you can skip the parser sketch in §§2–3. `member_offset` is library code, so it goes in `memorymigration/memory/`; keep the fixtures and tests in `memorymigration/memory_test/`. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `devenv` compiles and runs the C99 test program from the lists in `memory/builder.c`. Revisit [Lesson 02's arena alignment](02-arena-tutorial.md#4.%20Align%20the%20address%2C%20including%20the%20padding%20in%20the%20fit%20check): §5 reuses its remainder rule. For the parser sketch, use the [Lesson 12 scanner](12-lexer-tutorial.md) with `struct` and braces from [Lesson 13 §2](13-c-codegen-tutorial.md#2.%20Teach%20the%20lexer%20just%20three%20new%20tokens) and the `Parser`, `parser_init`, `take`, and `spelling_is` from [Lesson 13 §§3.3–3.5](13-c-codegen-tutorial.md#3.3%20%60parser_init%60:%20load%20the%20first%20token). For the runnable checkpoint, you only need the `Record` fixture in §1 and the tests in §5; you can skip the parser sketch in §§2–3. `member_offset` is library code, so it goes in `memory/`; keep the fixtures and tests in `memory_test/`. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
 
 **Where this fits in migration.** The main path in [Lesson 13](13-c-codegen-tutorial.md) asks the compiler for `offsetof` and `sizeof`; the host doesn't implement the compiler's layout rules. This optional detour lets you predict those numbers yourself. First parse a small C declaration into an abstract syntax tree (AST), a structured description of its declarations. Then compute its layout under one target's rules and compare with the compiler. If parsing and layout disagree, neither lesson changes what the runtime host reads from a DLL. Work through one struct first; the parser snippets are a sketch, not a complete C parser.
 
 > [!note] Porting from the Google Test version
 > Skip this box if you haven't done this lesson before. Your checkout has no `member_layout.c` and no `MemberLayout` tests yet, so you're starting fresh.
 >
-> If you finished it under Google Test, you have `memorymigration/memory/member_layout.h` and `member_layout.c`, `memorymigration/memory_test/fixtures/record_fixture.h`, and three tests in `memorymigration/memory_test/layout_test.cpp`: `MemberLayout.PlacesFirstMemberAtZero`, `PadsBeforeAnInt`, and `MatchesRecordIncludingTailPadding`.
+> If you finished it under Google Test, you have `memory/member_layout.h` and `member_layout.c`, `memory_test/fixtures/record_fixture.h`, and three tests in `memory_test/layout_test.cpp`: `MemberLayout.PlacesFirstMemberAtZero`, `PadsBeforeAnInt`, and `MatchesRecordIncludingTailPadding`.
 >
-> 1. `git mv memorymigration/memory_test/layout_test.cpp memorymigration/memory_test/layout_test.c`. Replace `#include "pch.h"` with `#include "utest.h"` and change each `TEST(` to `UTEST(`.
+> 1. `git mv memory_test/layout_test.cpp memory_test/layout_test.c`. Replace `#include "pch.h"` with `#include "utest.h"` and change each `TEST(` to `UTEST(`.
 > 2. C has no `alignof` operator, and C99 has no `_Alignof`. Replace each `alignof(T)` with the probe from §5 (`offsetof(IntAlignProbe, value)` and so on).
 > 3. In C a struct tag is not a type name. Write `struct Record` in `offsetof` and `sizeof`, and give `OneMember` and `TwoMembers` a `typedef`, as §5 shows.
 > 4. Delete the `#ifdef __cplusplus` / `extern "C"` blocks from `member_layout.h`. Tests are C now. `member_layout.c` doesn't change.
@@ -23,9 +23,9 @@
 
 ## 1. Pick a tiny grammar and an expected result
 
-Start with tagged struct definitions containing one or more named fields of type `char`, `int`, or `double`. For now, require one field per declaration. No typedefs, pointers, arrays, bit-fields, or packing directives yet. Save this fixture under `memorymigration/memory_test/fixtures/`:
+Start with tagged struct definitions containing one or more named fields of type `char`, `int`, or `double`. For now, require one field per declaration. No typedefs, pointers, arrays, bit-fields, or packing directives yet. Save this fixture under `memory_test/fixtures/`:
 
-```c file:memorymigration/memory_test/fixtures/record_fixture.h
+```c file:memory_test/fixtures/record_fixture.h
 struct Record {
     char tag;
     int count;
@@ -43,7 +43,7 @@ field      = builtin_type IDENTIFIER ";"
 builtin_type = "char" | "int" | "double"
 ```
 
-Reuse the lexer in `memorymigration/memory/lexer.c` without changing it or making a copy. The scanner reports `char` and `double` as identifiers, so this optional parser checks their spelling in the type position. `int` already has `TOK_KW_INT`. If your lexer setup is uncertain, run `out\memory_test.exe --filter=Lexer.ScansAStructHeaderAndBraces` (POSIX: `out/memory_test '--filter=Lexer.ScansAStructHeaderAndBraces'`), the test from Lesson 13 §2. It checks that the lexer reads the same `struct`–name–`{` prefix used by `Record`.
+Reuse the lexer in `memory/lexer.c` without changing it or making a copy. The scanner reports `char` and `double` as identifiers, so this optional parser checks their spelling in the type position. `int` already has `TOK_KW_INT`. If your lexer setup is uncertain, run `out\memory_test.exe --filter=Lexer.ScansAStructHeaderAndBraces` (POSIX: `out/memory_test '--filter=Lexer.ScansAStructHeaderAndBraces'`), the test from Lesson 13 §2. It checks that the lexer reads the same `struct`–name–`{` prefix used by `Record`.
 
 When the parser is eventually wired to a caller that prints the AST, the target output looks like this (the sketch below doesn't print it):
 
@@ -59,9 +59,9 @@ There are deliberately no byte offsets in that output yet. The source token for 
 
 ## 2. Decide what the AST stores
 
-Keep the parser sketch in `memorymigration/memory_test/fixtures/ast_example.c`, next to the fixture. Don't add it to `TEST_SOURCES` until you give it a caller and tests. Include `generate_memory.h` from Lesson 13: it already brings in `Token`, `Lexer`, and `Arena`, and it declares the `Parser`, `parser_init`, `take`, and `spelling_is` you built there. That header also declares the `.mem` parser's `FieldDecl`, `StructDecl`, and `parse_field`, so this sketch gives its C-header nodes and rules a `C`/`c_` prefix. Here, a name token is a compact reference back to the original source bytes. An arena-allocated linked list is a simple first choice: you can add fields without knowing how many are coming, and you can keep them in declaration order.
+Keep the parser sketch in `memory_test/fixtures/ast_example.c`, next to the fixture. Don't add it to `TEST_SOURCES` until you give it a caller and tests. Include `generate_memory.h` from Lesson 13: it already brings in `Token`, `Lexer`, and `Arena`, and it declares the `Parser`, `parser_init`, `take`, and `spelling_is` you built there. That header also declares the `.mem` parser's `FieldDecl`, `StructDecl`, and `parse_field`, so this sketch gives its C-header nodes and rules a `C`/`c_` prefix. Here, a name token is a compact reference back to the original source bytes. An arena-allocated linked list is a simple first choice: you can add fields without knowing how many are coming, and you can keep them in declaration order.
 
-```c file:memorymigration/memory_test/fixtures/ast_example.c
+```c file:memory_test/fixtures/ast_example.c
 /* Parser, parser_init, take, and spelling_is from Lesson 13; also lexer.h and arena.h. */
 #include "generate_memory.h"
 #include <stdbool.h>
@@ -98,7 +98,7 @@ Call `parser_init(&p, source, length)` **once** before parsing; it loads the fir
 
 Each grammar rule can be a function. Here's the field rule. Notice that it validates the tokens before it allocates the node. Lesson 13's `parse_field` keeps the `.mem` rule; this one is `c_parse_field`:
 
-```c file:memorymigration/memory_test/fixtures/ast_example.c
+```c file:memory_test/fixtures/ast_example.c
 // ... (your existing CTypeKind, CFieldDecl, and CStructDecl declarations)
 
 /* C99 has no _Alignof; the offset of a member placed after one char is its alignment. */
@@ -157,7 +157,7 @@ Start `c_parse_struct` with **one** call to `c_parse_field` between the braces. 
 
 One way to append without a special case for the first field uses a pointer to the link where the next field goes:
 
-```c file:memorymigration/memory_test/fixtures/ast_example.c
+```c file:memory_test/fixtures/ast_example.c
 bool c_parse_struct(Parser *p, Arena *arena, CStructDecl **out)
 {
     // ... (read struct, the tag, and the opening brace)
@@ -184,11 +184,11 @@ bool c_parse_struct(Parser *p, Arena *arena, CStructDecl **out)
 To check that the sketch still compiles against your current `generate_memory.h`, compile it on its own without linking. The output goes to `out/`, like every other build product:
 
 ```bat
-cl /nologo /std:c11 /W4 /c /I memorymigration\memory /Fo:out\ast_example.obj memorymigration\memory_test\fixtures\ast_example.c
+cl /nologo /std:c11 /W4 /c /I memory /Fo:out\ast_example.obj memory_test\fixtures\ast_example.c
 ```
 
 ```sh
-cc -std=c99 -Wall -Wextra -pedantic -c -I memorymigration/memory -o out/ast_example.o memorymigration/memory_test/fixtures/ast_example.c
+cc -std=c99 -Wall -Wextra -pedantic -c -I memory -o out/ast_example.o memory_test/fixtures/ast_example.c
 ```
 
 Expect no warnings or errors (`cl` echoes only the file name). `error: unknown type name 'Parser'` means `generate_memory.h` isn't found or doesn't declare `Parser` yet: check the `-I` path and Lesson 13 §3.3.
@@ -223,9 +223,9 @@ Store this separately from the AST at first. For example, a layout record can po
 
 Before walking an AST, test the rule for **placing one member**. `member_offset` is code under test, so it goes in the library with the other implementation sources, not in `memory_test/`. Here `cursor` is the end of the preceding member and `alignment` is a known nonzero target alignment. The function needs only `<stddef.h>`.
 
-Create `memorymigration/memory/member_layout.h`:
+Create `memory/member_layout.h`:
 
-```c file:memorymigration/memory/member_layout.h
+```c file:memory/member_layout.h
 #ifndef MEMBER_LAYOUT_H
 #define MEMBER_LAYOUT_H
 
@@ -238,7 +238,7 @@ size_t member_offset(size_t cursor, size_t alignment);
 
 Start the source file with a compiling stub:
 
-```c file:memorymigration/memory/member_layout.c
+```c file:memory/member_layout.c
 #include "member_layout.h"
 
 size_t member_offset(size_t cursor, size_t alignment)
@@ -249,9 +249,9 @@ size_t member_offset(size_t cursor, size_t alignment)
 }
 ```
 
-Create `memorymigration/memory_test/layout_test.c`. It doesn't compile the parser sketch. C has no `alignof` operator and C99 has no `_Alignof`, so each alignment comes from a probe struct, the same pattern as `CFieldDeclAlignProbe` in §3:
+Create `memory_test/layout_test.c`. It doesn't compile the parser sketch. C has no `alignof` operator and C99 has no `_Alignof`, so each alignment comes from a probe struct, the same pattern as `CFieldDeclAlignProbe` in §3:
 
-```c file:memorymigration/memory_test/layout_test.c
+```c file:memory_test/layout_test.c
 #include "utest.h"
 #include "member_layout.h"
 #include <stddef.h>
@@ -268,9 +268,9 @@ UTEST(MemberLayout, PlacesFirstMemberAtZero)
 }
 ```
 
-Add both source files to `TEST_SOURCES` in `memorymigration/memory/builder.c`, before `PLATFORM_SOURCE`:
+Add both source files to `TEST_SOURCES` in `memory/builder.c`, before `PLATFORM_SOURCE`:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 #define TEST_SOURCES                \
     // ... (your existing test and library files) ...
     TESTS "layout_test.c",          \
@@ -284,19 +284,19 @@ The `// ...` lines mark entries you keep; don't type them into the macro. Every 
 > Save. `MemberLayout.PlacesFirstMemberAtZero` fails: the stub returns `(size_t)-1`. Under clang:
 >
 > ```text
-> memorymigration/memory_test/layout_test.c:13: Failure
+> memory_test/layout_test.c:13: Failure
 >   Expected : (__builtin_offsetof(OneMember, tag)) == (member_offset(0, char_alignment))
 >     Actual : 0 vs 18446744073709551615
 > ```
 >
-> MSVC prints only `memorymigration\memory_test\layout_test.c:13: Failure (Expected == Actual)`, without the values ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
+> MSVC prints only `memory_test\layout_test.c:13: Failure (Expected == Actual)`, without the values ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
 
 **Common failure:** `cannot open source file` (MSVC `C1083`) or `no such file or directory` for `layout_test.c` or `member_layout.c` means a path in `TEST_SOURCES` has a typo. An unresolved `member_offset` at link time means `LIBRARY "member_layout.c"` is missing from `TEST_SOURCES`, or you haven't saved the list.
 
 > [!success] Green
 > Fake it: return the cursor unchanged. Save. At the start of this struct there is no padding.
 
-```c file:memorymigration/memory/member_layout.c
+```c file:memory/member_layout.c
 size_t member_offset(size_t cursor, size_t alignment)
 {
     (void)alignment;
@@ -306,7 +306,7 @@ size_t member_offset(size_t cursor, size_t alignment)
 
 Now append a second case with a member that cannot start immediately after the preceding byte:
 
-```c file:memorymigration/memory_test/layout_test.c
+```c file:memory_test/layout_test.c
 // ... (your existing MemberLayout.PlacesFirstMemberAtZero test)
 
 typedef struct { char c; int value; } IntAlignProbe;
@@ -326,7 +326,7 @@ UTEST(MemberLayout, PadsBeforeAnInt)
 > [!success] Green
 > Replace the body with the padding calculation below. This helper is for the small test inputs; validate overflow and alignment before applying it to a general layout.
 
-```c file:memorymigration/memory/member_layout.c
+```c file:memory/member_layout.c
 size_t member_offset(size_t cursor, size_t alignment)
 {
     /* A cursor already on a boundary needs zero padding. */
@@ -344,7 +344,7 @@ Run `out\memory_test.exe --filter=MemberLayout.*` (POSIX: `out/memory_test '--fi
 
 Use four explicit calls instead of walking the AST yet. In C the struct's name is `struct Record`; the fixture has no `typedef`. Start with the obvious guess for the struct size, the byte after the last member:
 
-```c file:memorymigration/memory_test/layout_test.c
+```c file:memory_test/layout_test.c
 // ... (your existing MemberLayout.PadsBeforeAnInt test; keep the fixture include at the top)
 
 typedef struct { char c; double value; } DoubleAlignProbe;
@@ -377,7 +377,7 @@ UTEST(MemberLayout, MatchesRecordIncludingTailPadding)
 > [!success] Green
 > Replace the last line with the round-up from §4. `member_offset` already rounds a cursor up to an alignment, so reuse it with the struct's alignment, which another probe measures. Save, then the `MemberLayout` filter: expect `[  PASSED  ] 3 tests.`
 
-```c file:memorymigration/memory_test/layout_test.c
+```c file:memory_test/layout_test.c
 // ... (your existing DoubleAlignProbe typedef)
 typedef struct { char c; struct Record value; } RecordAlignProbe;
 

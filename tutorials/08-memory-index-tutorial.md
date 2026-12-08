@@ -5,7 +5,7 @@
 >
 > 📏 **Check** that all three regions fit before placing them.
 
-**Prerequisites.** Finish Lessons [00](00-bootstrap-tutorial.md) through [07](07-copy-plan-tutorial.md). The [initialization tests](05-memory-init-tutorial.md) must pass before you change the layout: save, then `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filter=MemoryInit.*'`, quoted so zsh doesn't expand the `*`). Expect `[  PASSED  ] 3 tests.` Every test in this lesson goes in `memorymigration/memory_test/memory_test.c`, and every library change in `memorymigration/memory/memory.h` and `memory.c`, all of which Lesson 05 already put in the builder's lists. No new files, so no list edits.
+**Prerequisites.** Finish Lessons [00](00-bootstrap-tutorial.md) through [07](07-copy-plan-tutorial.md). The [initialization tests](05-memory-init-tutorial.md) must pass before you change the layout: save, then `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filter=MemoryInit.*'`, quoted so zsh doesn't expand the `*`). Expect `[  PASSED  ] 3 tests.` Every test in this lesson goes in `memory_test/memory_test.c`, and every library change in `memory/memory.h` and `memory.c`, all of which Lesson 05 already put in the builder's lists. No new files, so no list edits.
 
 **Where this fits in migration.** Lesson 05 initialized a header but had no regions to look up. Lesson 07 accepted region offsets provided by a test. Now give the engine a place to record where it actually put its regions. The engine uses these slots for normal access; Lesson 09 reads them inside the engine to describe placement for the host.
 
@@ -26,9 +26,9 @@ The block starts with `Memory`. Each slot contains a byte offset **from the bloc
 
 ![Example byte grid: the 64-byte Memory index starts at zero, the three markers start at 64, 68, and 72, and the first free byte is 76. No padding is needed in this example.](diagrams/memory-index.svg)
 
-In `memorymigration/memory/memory.h`, replace the `Memory` definition with the following types, keeping them inside the header guard. Use the enum constants as direct indexes into `regions`; no lookup function is needed.
+In `memory/memory.h`, replace the `Memory` definition with the following types, keeping them inside the header guard. Use the enum constants as direct indexes into `regions`; no lookup function is needed.
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 // ... (keep MemoryBlock and the header includes above these types)
 
 typedef enum {
@@ -60,7 +60,7 @@ typedef struct { int value; } Marker;
 
 Append the test after the existing `CopyPlan` tests in `memory_test.c`. Keep those tests; the `// ...` comment shows where the new code goes. The test takes 256 bytes from the shared test arena (Lesson 03 §5). Each fatal `ASSERT_*` returns from the test before it reads an invalid offset, and there's nothing to free: the next test's `test_arena_reset` reclaims the bytes.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing tests, including the CopyPlan tests)
 
 UTEST(MemoryIndex, FindsGameInFixedSlot)
@@ -97,7 +97,7 @@ UTEST(MemoryIndex, FindsGameInFixedSlot)
 >
 > ```text
 > [ RUN      ] MemoryIndex.FindsGameInFixedSlot
-> memorymigration/memory_test/memory_test.c:…: Failure
+> memory_test/memory_test.c:…: Failure
 >   Expected : (game->offset) >= (sizeof(Memory))
 >     Actual : 0 vs 64
 > [  FAILED  ] MemoryIndex.FindsGameInFixedSlot (…ns)
@@ -114,7 +114,7 @@ Work through the math before changing the code. Suppose, just for this example, 
 
 Now check the space in two steps. With capacity `15`, there are `15 - 10 = 5` bytes left. Padding takes `2`, leaving `3` for a four-byte marker, so reject the block. Capacity `16` leaves exactly `4` after padding, so the marker fits. Check that the padding fits **before** subtracting it: `size_t` is unsigned, so subtracting too much would wrap instead of producing a negative number. These checks happen before any write.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 // ... (keep the includes; replace memory_init below)
 
 bool memory_init(MemoryBlock block)
@@ -167,7 +167,7 @@ Save: `FindsGameInFixedSlot` passes.
 
 In `memory_test.c`, replace the whole `MemoryInit.SetsCursors` test with the version below. Only the block of region checks is new; the allocation and the `back` check are Lesson 05's. Distinct markers aren't needed here: the sizes prove the slots are populated, and the offsets prove placement order.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 UTEST(MemoryInit, SetsCursors)
 {
     Arena *arena = test_arena_reset();
@@ -200,13 +200,13 @@ UTEST(MemoryInit, SetsCursors)
 
 In `MemoryInit.RejectsUndersizedBlock`, advertise the header alone: a header no longer fits the layout. Allocate room for the header and all three markers so a wrong `true` still writes only bytes the test owns, and keep Lesson 05's poison check:
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 UTEST(MemoryInit, RejectsUndersizedBlock)
 {
     Arena *arena = test_arena_reset();
     /* Real storage for the header and all three markers; advertise the header alone. */
     MemoryBlock block = {
-        .base = arena_alloc(arena, sizeof(Memory) + REGION_COUNT * sizeof(Marker), 16),
+        .base = arena_alloc(arena, sizeof(Memory) + (REGION_COUNT * sizeof(Marker)), 16),
         .capacity = sizeof(Memory),
     };
     ASSERT_TRUE(block.base != NULL);
@@ -231,7 +231,7 @@ The hex numbers inside the grid are **byte offsets from the block’s base**, no
 > [!success] Green
 > Replace the direct `Game` placement block in `memory_init`, from its comment through `cursor += stride`, with the loop shown here. Leave the `if (usable < stride)` check alone for now; the next test shows why it is no longer enough.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool memory_init(MemoryBlock block)
 {
     // ... (keep the header and padding checks, the usable check, cursor += padding,
@@ -254,7 +254,7 @@ Now `Game` keeps its marker value but moves after `Engine`; the lookup test stil
 
 The loop writes three markers, but the only size check still asks whether **one** marker fits. Append this case after `MemoryInit.RejectsUndersizedBlock`. Its block has room after the header for two markers, not three. A plain struct needs no arena, so it stays on the stack:
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing MemoryInit.RejectsUndersizedBlock test)
 
 UTEST(MemoryInit, RejectsBlockMissingOneRegion)
@@ -267,7 +267,7 @@ UTEST(MemoryInit, RejectsBlockMissingOneRegion)
     /* ...but advertise one marker less: 64 + 2 * 4 = 72 bytes on a 64-bit target. */
     MemoryBlock block = {
         .base = (unsigned char *)&storage,
-        .capacity = sizeof(Memory) + 2 * sizeof(Marker),
+        .capacity = sizeof(Memory) + (2 * sizeof(Marker)),
     };
     EXPECT_FALSE(memory_init(block));
 }
@@ -281,7 +281,7 @@ Only the advertised capacity is short; `storage` really holds the third marker, 
 > [!success] Green
 > Keep the padding check. For one marker we asked whether `usable` held at least `stride` bytes. Now divide `usable` by `stride` to count **whole markers**: with `11` usable bytes and a stride of `4`, two markers fit and three bytes are left over. Here `8 / 4` is `2`, one short of `REGION_COUNT`. Comparing the count also avoids multiplying sizes before checking that they fit. In `memory_init`, replace the `if (usable < stride)` check with the `markers_that_fit` calculation and guard below.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool memory_init(MemoryBlock block)
 {
     // ... (keep the header and padding checks and the usable calculation)

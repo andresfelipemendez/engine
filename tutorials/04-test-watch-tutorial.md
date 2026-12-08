@@ -26,19 +26,19 @@ For reloading, `devenv` is half of the engine's end goal, and it's worth being e
 
 The tests you write from Lesson 14 on assert that second half, by calling the functions the host calls. So `devenv`'s loop is how the host's behavior gets checked on every save, long before there is a host.
 
-To get there, the builder needs real functions, not one macro string. And functions with logic get tests. So the first job is to move the builder's logic into `memorymigration/memory/builder.c`, which `build.c`, `devenv.c`, and the test program all compile:
+To get there, the builder needs real functions, not one macro string. And functions with logic get tests. So the first job is to move the builder's logic into `memory/builder.c`, which `build.c`, `devenv.c`, and the test program all compile:
 
 ```text
 build.c                              main: compile the tests, and run them unless asked not to   (not unit-tested)
   #include "msvc.c" / "posix.c"
-  #include "memorymigration/memory/arena.c"
-  #include "memorymigration/memory/builder.c"
+  #include "memory/arena.c"
+  #include "memory/builder.c"
 devenv.c                             main: watch, run build.exe, call the test program           (not unit-tested)
   (the same three includes)
 platform.h, msvc.c, posix.c          directory_time
-memorymigration/memory/builder.h     declarations, TEST_EXE, BUILDER_EXE
-memorymigration/memory/builder.c     file lists + build_command, first_changed, should_rebuild, watch_snapshot
-memorymigration/memory_test/builder_test.c   tests for all of them
+memory/builder.h     declarations, TEST_EXE, BUILDER_EXE
+memory/builder.c     file lists + build_command, first_changed, should_rebuild, watch_snapshot
+memory_test/builder_test.c   tests for all of them
 ```
 
 `build.c` and `devenv.c` include `.c` files directly. That's a *unity build*: one translation unit each, so each tool needs only one compiler command. The test program compiles the same `builder.c` separately, from its file list.
@@ -49,7 +49,7 @@ Start with a stub that compiles and fails. A linker error isn't a useful red, so
 
 Create the header. It includes `platform.h` with a path relative to the header itself, so the include resolves from the tests and from `build.c` alike, whatever `/I` flags are set:
 
-```c file:memorymigration/memory/builder.h
+```c file:memory/builder.h
 #ifndef BUILDER_H
 #define BUILDER_H
 
@@ -58,7 +58,7 @@ Create the header. It includes `platform.h` with a path relative to the header i
 
 #include "arena.h"
 /* Relative to this header, so it resolves from build.c and from the tests alike. */
-#include "../../platform.h"
+#include "../platform.h"
 
 bool build_command(Arena *arena, const char *const *parts, size_t count, String *out);
 
@@ -67,7 +67,7 @@ bool build_command(Arena *arena, const char *const *parts, size_t count, String 
 
 Create the source with a stub that always fails:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 #include <stdio.h>
 #include <string.h>
 
@@ -90,13 +90,13 @@ Now open `build.c`. Lessons 01 to 03 left the file list in the `COMPILE_TESTS` m
 ```c file:build.c
 #ifdef _WIN32
 // ... existing COMPILE_TESTS lines through test_arena_test.c ...
-    " memorymigration\\memory_test\\builder_test.c"                       \
-    " memorymigration\\memory\\builder.c"                                 \
+    " memory_test\\builder_test.c"                                        \
+    " memory\\builder.c"                                                  \
     " msvc.c"
 #else
 // ... existing COMPILE_TESTS lines through test_arena_test.c ...
-    " memorymigration/memory_test/builder_test.c"                         \
-    " memorymigration/memory/builder.c"                                   \
+    " memory_test/builder_test.c"                                         \
+    " memory/builder.c"                                                   \
     " posix.c"
 #endif
 ```
@@ -111,7 +111,7 @@ The command is built from an array, not typed as one string, so later lessons ca
 
 Create the test file:
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 #include <string.h>
 
 #include "utest.h"
@@ -137,7 +137,7 @@ Save. `devenv` recompiles `build.c` before every build.
 >
 > ```text
 > [ RUN      ] Builder.OnePartIsTheWholeCommand
-> memorymigration/memory_test/builder_test.c:13: Failure
+> memory_test/builder_test.c:13: Failure
 >   Expected : true
 >     Actual : false
 > [  FAILED  ] Builder.OnePartIsTheWholeCommand
@@ -147,7 +147,7 @@ Save. `devenv` recompiles `build.c` before every build.
 
 Fake it. Return the only part as it is:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 bool build_command(Arena *arena, const char *const *parts, size_t count, String *out)
 {
     (void)arena;
@@ -165,7 +165,7 @@ bool build_command(Arena *arena, const char *const *parts, size_t count, String 
 
 Add a test that needs spaces between parts and checks where the bytes live:
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing Builder.OnePartIsTheWholeCommand ...
 
 UTEST(Builder, JoinsPartsWithOneSpace)
@@ -186,7 +186,7 @@ The byte count: `"cc"` (2) + space (1) + `"-o"` (2) + space (1) + `"out/memory_t
 
 > [!failure] Red
 > ```text
-> memorymigration/memory_test/builder_test.c:25: Failure
+> memory_test/builder_test.c:25: Failure
 >   Expected : "cc -o out/memory_test"
 >     Actual : "cc"
 > builder_test.c:26: ... Actual : 21 vs 2
@@ -196,7 +196,7 @@ The byte count: `"cc"` (2) + space (1) + `"-o"` (2) + space (1) + `"out/memory_t
 
 Now write the general version. It measures first and copies second, so a too-small arena fails before any byte is written:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 bool build_command(Arena *arena, const char *const *parts, size_t count, String *out)
 {
     /* Measure first, so a too-small arena fails before anything is written. */
@@ -238,7 +238,7 @@ bool build_command(Arena *arena, const char *const *parts, size_t count, String 
 
 The builder's arena never runs out in practice, but the contract matters for Lesson 17, where the command grows. Use the "real storage, smaller advertised capacity" trick: allocate 32 real bytes, tell a small arena it has 22, and use 1 of them first.
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing Builder.JoinsPartsWithOneSpace ...
 
 UTEST(Builder, ArenaTooSmallLeavesCursorAlone)
@@ -268,19 +268,19 @@ Now replace the `COMPILE_TESTS` string with an array. The source list gets its o
 
 Add the lists to `builder.c`, between the includes and `build_command`:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 #include <stdio.h>
 #include <string.h>
 
 #include "builder.h"
 
 #ifdef _WIN32
-#define TESTS "memorymigration\\memory_test\\"
-#define LIBRARY "memorymigration\\memory\\"
+#define TESTS "memory_test\\"
+#define LIBRARY "memory\\"
 #define PLATFORM_SOURCE "msvc.c"
 #else
-#define TESTS "memorymigration/memory_test/"
-#define LIBRARY "memorymigration/memory/"
+#define TESTS "memory_test/"
+#define LIBRARY "memory/"
 #define PLATFORM_SOURCE "posix.c"
 #endif
 
@@ -302,11 +302,11 @@ Add the lists to `builder.c`, between the includes and `build_command`:
 const char *const test_compile_command[] = {
 #ifdef _WIN32
     "cl", "/nologo", "/std:c11", "/W4", "/Zi", "/Od",
-    "/I", "memorymigration\\memory",
+    "/I", "memory",
     "/Fo:out\\", "/Fd:out\\", "/Fe:" TEST_EXE,
 #else
     "cc", "-std=c99", "-Wall", "-Wextra", "-pedantic", "-g",
-    "-I", "memorymigration/memory",
+    "-I", "memory",
     "-o", TEST_EXE,
 #endif
     TEST_SOURCES
@@ -327,7 +327,7 @@ A few details:
 
 Declare the list and `TEST_EXE` in the header, before `build_command`:
 
-```c file:memorymigration/memory/builder.h
+```c file:memory/builder.h
 // ... existing includes ...
 
 #ifdef _WIN32
@@ -351,8 +351,8 @@ Now replace `build.c` entirely. It takes 64 KB of pages from the platform layer 
 #else
 #include "posix.c"
 #endif
-#include "memorymigration/memory/arena.c"
-#include "memorymigration/memory/builder.c"
+#include "memory/arena.c"
+#include "memory/builder.c"
 
 #include <stdio.h>
 
@@ -421,14 +421,14 @@ A watcher compares two snapshots of timestamps: one per watched place, in list o
 
 Declare it in `builder.h`, after `build_command`:
 
-```c file:memorymigration/memory/builder.h
+```c file:memory/builder.h
 // ... existing build_command declaration ...
 size_t first_changed(const FileTimeStamp *before, const FileTimeStamp *after, size_t count);
 ```
 
 Add a stub at the end of `builder.c`:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 // ... existing build_command ...
 
 size_t first_changed(const FileTimeStamp *before, const FileTimeStamp *after, size_t count)
@@ -442,7 +442,7 @@ size_t first_changed(const FileTimeStamp *before, const FileTimeStamp *after, si
 
 These tests need no files. Timestamps are plain numbers, so the tests use small made-up values.
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing Builder tests ...
 
 UTEST(Watch, NothingChangedReturnsCount)
@@ -456,7 +456,7 @@ UTEST(Watch, NothingChangedReturnsCount)
 
 > [!failure] Red
 > ```text
-> memorymigration/memory_test/builder_test.c:54: Failure
+> memory_test/builder_test.c:54: Failure
 >   Expected : (2u) == (first_changed(before, after, 2))
 >     Actual : 2 vs 0
 > [  FAILED  ] Watch.NothingChangedReturnsCount
@@ -469,7 +469,7 @@ Fake it: replace the stub's body with `(void)before; (void)after; return count;`
 
 Add a change at the last index:
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing Watch.NothingChangedReturnsCount ...
 
 UTEST(Watch, FindsTheLastFileChanged)
@@ -486,7 +486,7 @@ UTEST(Watch, FindsTheLastFileChanged)
 
 Compare each pair:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 size_t first_changed(const FileTimeStamp *before, const FileTimeStamp *after, size_t count)
 {
     for (size_t i = 0; i < count; i += 1) {
@@ -506,7 +506,7 @@ The comparison is `!=`, not `>`. Copying an older file over a newer one (restori
 
 Finally, pin down "first":
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing Watch.FindsTheLastFileChanged ...
 
 UTEST(Watch, ReportsTheFirstOfTwoChanges)
@@ -538,14 +538,14 @@ Predict before you read on: at poll 2 above, `current` (26) differs from `built`
 
 Declare the function after `first_changed`:
 
-```c file:memorymigration/memory/builder.h
+```c file:memory/builder.h
 // ... existing first_changed declaration ...
 bool should_rebuild(const FileTimeStamp *built, const FileTimeStamp *previous, const FileTimeStamp *current, size_t count);
 ```
 
 Stub it to `return false;` at the end of `builder.c`, with `(void)` casts for the four parameters. Then write the outer behavior first, poll 3 from the diagram:
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing first_changed tests ...
 
 UTEST(Watch, RebuildsOnceTheChangeSettles)
@@ -569,7 +569,7 @@ Fake it: `return true;`
 
 Polls 0 and 4 break the fake:
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing Watch.RebuildsOnceTheChangeSettles ...
 
 UTEST(Watch, SkipsWhenNothingChanged)
@@ -587,7 +587,7 @@ UTEST(Watch, SkipsWhenNothingChanged)
 
 Reuse `first_changed` for the first half of the rule:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 bool should_rebuild(const FileTimeStamp *built, const FileTimeStamp *previous, const FileTimeStamp *current, size_t count)
 {
     (void)previous;
@@ -601,7 +601,7 @@ bool should_rebuild(const FileTimeStamp *built, const FileTimeStamp *previous, c
 
 Polls 1 and 2 break it next:
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing Watch.SkipsWhenNothingChanged ...
 
 UTEST(Watch, WaitsWhileAFileIsStillChanging)
@@ -620,7 +620,7 @@ UTEST(Watch, WaitsWhileAFileIsStillChanging)
 
 Add the second half of the rule:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 bool should_rebuild(const FileTimeStamp *built, const FileTimeStamp *previous, const FileTimeStamp *current, size_t count)
 {
     bool changed_since_build = first_changed(built, current, count) < count;
@@ -642,25 +642,25 @@ bool should_rebuild(const FileTimeStamp *built, const FileTimeStamp *previous, c
 
 Declare it after `build_command`:
 
-```c file:memorymigration/memory/builder.h
+```c file:memory/builder.h
 // ... existing build_command declaration ...
 bool watch_snapshot(const char *const *paths, size_t count, FileTimeStamp *times, Error *err);
 ```
 
-Stub it at the end of `builder.c` to `return false;`, with `(void)` casts. The paths are `const char *` rather than `String` because the lists from §3 are C string literals; the function makes each one a `String` for `file_time`.
+Stub it at the end of `builder.c` to `return false;`, with `(void)` casts. The paths are `const char *` rather than `PathView` because the lists from §3 are C string literals; the function makes each one a `PathView` for `file_time`.
 
 ### 6.1 One file
 
 The test helper creates an empty file through the platform layer. It's a fixture, not engine code, so it stays `static` in the test file:
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing should_rebuild tests ...
 
 /* Test fixture: an empty file under out/, which the watcher itself never watches. */
-static bool make_empty_file(String path, Error *err)
+static bool make_empty_file(PathView path, Error *err)
 {
     PlatformFile file = {0};
-    return create_directory(S("out/watch_test"), err)
+    return create_directory(PATH_VIEW("out/watch_test"), err)
         && create_file(path, &file, err)
         && close_file(&file, err);
 }
@@ -668,9 +668,9 @@ static bool make_empty_file(String path, Error *err)
 UTEST(Watch, SnapshotReadsOneFileTime)
 {
     Error err = {0};
-    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/a.txt"), &err), err.message);
+    ASSERT_TRUE_MSG(make_empty_file(PATH_VIEW("out/watch_test/a.txt"), &err), err.message);
     FileTimeStamp expected = 0;
-    ASSERT_TRUE_MSG(file_time(S("out/watch_test/a.txt"), &expected, &err), err.message);
+    ASSERT_TRUE_MSG(file_time(PATH_VIEW("out/watch_test/a.txt"), &expected, &err), err.message);
 
     const char *const paths[] = { "out/watch_test/a.txt" };
     FileTimeStamp times[1] = {0};
@@ -687,12 +687,12 @@ The expected value comes from `file_time` itself, read right before the snapshot
 
 Fake it by reading only the first path:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 bool watch_snapshot(const char *const *paths, size_t count, FileTimeStamp *times, Error *err)
 {
     (void)count;
     /* Fake: reads only the first path. */
-    String path = { .data = paths[0], .length = strlen(paths[0]) };
+    PathView path = { .data = paths[0], .length = strlen(paths[0]) };
     return file_time(path, &times[0], err);
 }
 ```
@@ -702,18 +702,18 @@ bool watch_snapshot(const char *const *paths, size_t count, FileTimeStamp *times
 
 ### 6.2 Every file
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing Watch.SnapshotReadsOneFileTime ...
 
 UTEST(Watch, SnapshotReadsEveryFileTime)
 {
     Error err = {0};
-    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/a.txt"), &err), err.message);
-    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/b.txt"), &err), err.message);
+    ASSERT_TRUE_MSG(make_empty_file(PATH_VIEW("out/watch_test/a.txt"), &err), err.message);
+    ASSERT_TRUE_MSG(make_empty_file(PATH_VIEW("out/watch_test/b.txt"), &err), err.message);
     FileTimeStamp expected_a = 0;
     FileTimeStamp expected_b = 0;
-    ASSERT_TRUE_MSG(file_time(S("out/watch_test/a.txt"), &expected_a, &err), err.message);
-    ASSERT_TRUE_MSG(file_time(S("out/watch_test/b.txt"), &expected_b, &err), err.message);
+    ASSERT_TRUE_MSG(file_time(PATH_VIEW("out/watch_test/a.txt"), &expected_a, &err), err.message);
+    ASSERT_TRUE_MSG(file_time(PATH_VIEW("out/watch_test/b.txt"), &expected_b, &err), err.message);
 
     const char *const paths[] = { "out/watch_test/a.txt", "out/watch_test/b.txt" };
     FileTimeStamp times[2] = {0};
@@ -726,7 +726,7 @@ UTEST(Watch, SnapshotReadsEveryFileTime)
 
 > [!failure] Red
 > ```text
-> memorymigration/memory_test/builder_test.c:140: Failure
+> memory_test/builder_test.c:140: Failure
 >   Expected : (expected_b) == (times[1])
 >     Actual : 1796211741305096613 vs 0
 > ```
@@ -735,11 +735,11 @@ UTEST(Watch, SnapshotReadsEveryFileTime)
 
 Loop over every path:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 bool watch_snapshot(const char *const *paths, size_t count, FileTimeStamp *times, Error *err)
 {
     for (size_t i = 0; i < count; i += 1) {
-        String path = { .data = paths[i], .length = strlen(paths[i]) };
+        PathView path = { .data = paths[i], .length = strlen(paths[i]) };
         if (!file_time(path, &times[i], err)) {
             return false;
         }
@@ -755,13 +755,13 @@ bool watch_snapshot(const char *const *paths, size_t count, FileTimeStamp *times
 
 When a snapshot fails, the caller has to say *which* file it couldn't read. Lesson 01's error starts with the platform call: `open_file: open("…") failed: …` on POSIX, `open_file: CreateFileA("…") failed, err=2` on Windows. Make `watch_snapshot` lead with the path from the list:
 
-```c file:memorymigration/memory_test/builder_test.c
+```c file:memory_test/builder_test.c
 // ... existing Watch.SnapshotReadsEveryFileTime ...
 
 UTEST(Watch, SnapshotNamesTheMissingFile)
 {
     Error err = {0};
-    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/a.txt"), &err), err.message);
+    ASSERT_TRUE_MSG(make_empty_file(PATH_VIEW("out/watch_test/a.txt"), &err), err.message);
     /* Never created, so file_time fails on the second path. */
     const char *const missing = "out/watch_test/never_created.txt";
     const char *const paths[] = { "out/watch_test/a.txt", missing };
@@ -778,15 +778,16 @@ UTEST(Watch, SnapshotNamesTheMissingFile)
 
 Prefix the message. `file_time` writes into a separate `Error`, because `snprintf` mustn't read from the buffer it's writing into ([C99 §7.19.6.5](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf): copying between overlapping objects is undefined):
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 bool watch_snapshot(const char *const *paths, size_t count, FileTimeStamp *times, Error *err)
 {
     for (size_t i = 0; i < count; i += 1) {
-        String path = { .data = paths[i], .length = strlen(paths[i]) };
+        PathView path = { .data = paths[i], .length = strlen(paths[i]) };
         /* A separate Error: snprintf must not read the buffer it is writing. */
         Error cause = {0};
         if (!file_time(path, &times[i], &cause)) {
-            SET_ERROR(err, "%s: %s", paths[i], cause.message);
+            /* %.200s: cause.message is as big as err.message, so leave room for the path. */
+            SET_ERROR(err, "%s: %.200s", paths[i], cause.message);
             return false;
         }
     }
@@ -796,6 +797,8 @@ bool watch_snapshot(const char *const *paths, size_t count, FileTimeStamp *times
 
 > [!success] Green
 > Save: all snapshot tests pass.
+
+**Why `%.200s`.** `cause.message` and `err.message` are both 256-byte arrays, so the path plus the whole cause can't always fit. `snprintf` would cut the end off safely, but gcc's `-Wall` sees two 256-byte arrays and warns (`-Wformat-truncation`) on every build. The precision caps how much of the cause is copied, which makes the cut explicit and the warning go away. MSVC doesn't warn either way. Use the same cap whenever one `Error`'s message goes inside another's.
 
 Mutation check: delete the `return false;` inside the loop. `EXPECT_FALSE(watch_snapshot(...))` goes red with `Actual : true`, because a missing file would otherwise look like a successful snapshot. Restore it.
 
@@ -819,13 +822,13 @@ UTEST(Watch, DirectoryTimeChangesWhenASourceIsSaved)
     Error err = {0};
     FileTimeStamp before = 0;
     FileTimeStamp after = 0;
-    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/a.c"), &err), err.message);
-    ASSERT_TRUE_MSG(directory_time(PATH_LIT("out/watch_test"), &before, &err), err.message);
+    ASSERT_TRUE_MSG(make_empty_file(PATH_VIEW("out/watch_test/a.c"), &err), err.message);
+    ASSERT_TRUE_MSG(directory_time(PATH_VIEW("out/watch_test"), &before, &err), err.message);
 
     /* Longer than one clock tick, as in Lesson 01's Files.FileTimeChangesAfterRewrite. */
     sleep_ms(50);
-    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/a.c"), &err), err.message);
-    ASSERT_TRUE_MSG(directory_time(PATH_LIT("out/watch_test"), &after, &err), err.message);
+    ASSERT_TRUE_MSG(make_empty_file(PATH_VIEW("out/watch_test/a.c"), &err), err.message);
+    ASSERT_TRUE_MSG(directory_time(PATH_VIEW("out/watch_test"), &after, &err), err.message);
     EXPECT_NE(before, after);
 }
 ```
@@ -848,7 +851,7 @@ bool directory_time(PathView path, FileTimeStamp *out, Error *err)
     char joined[MAX_PATH];
     wchar_t native[MAX_PATH];
     PathView pattern;
-    if (!path_join(path, PATH_LIT("*"), CHAR_BUFFER(joined), &pattern, err) ||
+    if (!path_join(path, PATH_VIEW("*"), CHAR_BUFFER(joined), &pattern, err) ||
         !native_path(pattern, WIDE_BUFFER(native), err)) {
         return false;
     }
@@ -930,13 +933,13 @@ UTEST(Watch, DirectoryTimeSeesANewSource)
     Error ignored = {0};
     FileTimeStamp before = 0;
     FileTimeStamp after = 0;
-    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/a.c"), &err), err.message);
+    ASSERT_TRUE_MSG(make_empty_file(PATH_VIEW("out/watch_test/a.c"), &err), err.message);
     /* Left by the previous run; a failure here only means there was none. */
-    delete_file(S("out/watch_test/new.c"), &ignored);
-    ASSERT_TRUE_MSG(directory_time(PATH_LIT("out/watch_test"), &before, &err), err.message);
+    delete_file(PATH_VIEW("out/watch_test/new.c"), &ignored);
+    ASSERT_TRUE_MSG(directory_time(PATH_VIEW("out/watch_test"), &before, &err), err.message);
 
-    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/new.c"), &err), err.message);
-    ASSERT_TRUE_MSG(directory_time(PATH_LIT("out/watch_test"), &after, &err), err.message);
+    ASSERT_TRUE_MSG(make_empty_file(PATH_VIEW("out/watch_test/new.c"), &err), err.message);
+    ASSERT_TRUE_MSG(directory_time(PATH_VIEW("out/watch_test"), &after, &err), err.message);
     EXPECT_NE(before, after);
 }
 
@@ -945,12 +948,12 @@ UTEST(Watch, DirectoryTimeIgnoresOtherFiles)
     Error err = {0};
     FileTimeStamp before = 0;
     FileTimeStamp after = 0;
-    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/a.c"), &err), err.message);
-    ASSERT_TRUE_MSG(directory_time(PATH_LIT("out/watch_test"), &before, &err), err.message);
+    ASSERT_TRUE_MSG(make_empty_file(PATH_VIEW("out/watch_test/a.c"), &err), err.message);
+    ASSERT_TRUE_MSG(directory_time(PATH_VIEW("out/watch_test"), &before, &err), err.message);
 
     sleep_ms(50);
-    ASSERT_TRUE_MSG(make_empty_file(S("out/watch_test/notes.txt"), &err), err.message);
-    ASSERT_TRUE_MSG(directory_time(PATH_LIT("out/watch_test"), &after, &err), err.message);
+    ASSERT_TRUE_MSG(make_empty_file(PATH_VIEW("out/watch_test/notes.md"), &err), err.message);
+    ASSERT_TRUE_MSG(directory_time(PATH_VIEW("out/watch_test"), &after, &err), err.message);
     EXPECT_EQ(before, after);
 }
 
@@ -959,7 +962,7 @@ UTEST(Watch, DirectoryTimeNamesTheMissingDirectory)
     Error err = {0};
     FileTimeStamp time = 0;
 
-    EXPECT_FALSE(directory_time(PATH_LIT("out/never_created"), &time, &err));
+    EXPECT_FALSE(directory_time(PATH_VIEW("out/never_created"), &time, &err));
     EXPECT_TRUE(strstr(err.message, "out/never_created") != NULL);
 }
 ```
@@ -981,7 +984,7 @@ Until now the builder compiled the tests and also ran them. Those are two jobs w
 
 `devenv` starts the builder by name, so the name goes next to `TEST_EXE` in the header:
 
-```c file:memorymigration/memory/builder.h
+```c file:memory/builder.h
 // ... existing includes ...
 
 #ifdef _WIN32
@@ -1008,8 +1011,8 @@ Now replace `build.c` entirely. `build_and_test` becomes `compile_tests`, which 
 #else
 #include "posix.c"
 #endif
-#include "memorymigration/memory/arena.c"
-#include "memorymigration/memory/builder.c"
+#include "memory/arena.c"
+#include "memory/builder.c"
 
 #include <stdio.h>
 #include <string.h>
@@ -1127,7 +1130,7 @@ int main(void)
     FileTimeStamp current[DIRECTORY_COUNT] = {0};
     Error err = {0};
 
-    if (!create_directory(PATH_LIT("out"), &err)) {
+    if (!create_directory(PATH_VIEW("out"), &err)) {
         printf("devenv: %s\n", err.message);
         return 1;
     }
@@ -1205,7 +1208,7 @@ Timestamp resolution matters less than it seems: NTFS stores [100 ns ticks](http
 
 ## 10. Predict, then check
 
-With `devenv` running, save `memorymigration/memory/arena.h` without changing it (in most editors, `:w` or Ctrl+S on an unmodified buffer still writes). Predict: does `devenv` rebuild, and what does it name?
+With `devenv` running, save `memory/arena.h` without changing it (in most editors, `:w` or Ctrl+S on an unmodified buffer still writes). Predict: does `devenv` rebuild, and what does it name?
 
 It rebuilds and names `memory`: saving rewrites the file and updates its timestamp even when the bytes are the same. The watcher compares timestamps, not contents. Comparing contents would need a hash of every file each poll. The builder doesn't compare anything: once `devenv` starts it, it builds everything.
 

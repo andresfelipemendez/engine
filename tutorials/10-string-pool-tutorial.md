@@ -5,7 +5,7 @@
 >
 > ➡️ **Migrate** the bytes and install a destination reference.
 
-**Prerequisites.** Finish [Lesson 08](08-memory-index-tutorial.md) first; [Lesson 09](09-live-layout-tutorial.md) is recommended but not required. `out\memory_test.exe --filter=Memory*` (POSIX: `out/memory_test '--filter=Memory*'`) passes 5 tests. Work from the repository root. Declarations go in `memorymigration/memory/memory.h` before `#endif`, code in `memory.c`, tests in `memorymigration/memory_test/memory_test.c`. The builder already compiles all three, so this lesson adds no files to its lists. These are proposed edits, not APIs already provided by the library.
+**Prerequisites.** Finish [Lesson 08](08-memory-index-tutorial.md) first; [Lesson 09](09-live-layout-tutorial.md) is recommended but not required. `out\memory_test.exe --filter=Memory*` (POSIX: `out/memory_test '--filter=Memory*'`) passes 5 tests. Work from the repository root. Declarations go in `memory/memory.h` before `#endif`, code in `memory.c`, tests in `memory_test/memory_test.c`. The builder already compiles all three, so this lesson adds no files to its lists. These are proposed edits, not APIs already provided by the library.
 
 **Where this fits in migration.** A scalar's bytes can be copied directly; a string reference points to bytes stored elsewhere in its block. Even an in-range source offset may name the wrong bytes in the destination. This optional lesson establishes the pattern used again for arena-backed arrays in [Lesson 15](15-array-migration-tutorial.md): move the bytes, then install a destination reference.
 
@@ -20,7 +20,7 @@ Every test that needs a block takes it from the shared test arena (Lesson 03 §5
 
 Keep the existing `StringRef` in your `memory.h`. If your header does not have it yet, add the type shown below immediately after `MemoryBlock`. Add the function declaration immediately after `memory_init`. The caller supplies readable text with at least `length` bytes; it doesn't need to supply a terminating zero. This helper operates on an initialized block.
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 /* ... existing MemoryBlock ... */
 typedef struct {
     size_t offset;
@@ -36,7 +36,7 @@ bool memory_push_string(MemoryBlock block, const char *text, size_t length,
 
 Add this compiling stub between `memory_init` and `copy_field` in `memory.c`:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... existing memory_init ... */
 bool memory_push_string(MemoryBlock block, const char *text, size_t length,
                         StringRef *result)
@@ -52,7 +52,7 @@ bool memory_push_string(MemoryBlock block, const char *text, size_t length,
 
 Append a case to `memory_test.c`, and add `#include <string.h>` with its other includes if it isn't there: the test uses `memcmp`. The test asserts that `memory_init` succeeded before it reads the index, so a failed init stops the test instead of reading poison.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing tests ...
 
 UTEST(StringPool, AppendsFromBack)
@@ -83,7 +83,7 @@ UTEST(StringPool, AppendsFromBack)
 > [!success] Green
 > Replace just the stub body with the code below. `memory.c` already includes `<string.h>` for `memcpy`; it also declares `memmove`. This first version trusts the index and assumes the text fits; §2 adds one guard per failure, each driven by its own test.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside memory_push_string ... */
     Memory *index = (Memory *)block.base;
 
@@ -112,7 +112,7 @@ Each test below breaks one assumption of the first version. Every fixture keeps 
 
 Append these two independent cases. Set `front` to `240` **only in the fixture** to simulate other reservations. One test fills the entire gap including the terminator; the other asks for the same gap without room for that terminator.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing StringPool.AppendsFromBack ...
 
 UTEST(StringPool, FitsExactlyWithTerminator)
@@ -158,10 +158,10 @@ UTEST(StringPool, RejectsTextThatLeavesNoTerminatorSpace)
 >
 > ```text
 > [ RUN      ] StringPool.RejectsTextThatLeavesNoTerminatorSpace
-> memorymigration/memory_test/memory_test.c:…: Failure
+> memory_test/memory_test.c:…: Failure
 >   Expected : false
 >     Actual : true
-> memorymigration/memory_test/memory_test.c:…: Failure
+> memory_test/memory_test.c:…: Failure
 >   Expected : (256u) == (index->back)
 >     Actual : 256 vs 239
 > ```
@@ -171,7 +171,7 @@ UTEST(StringPool, RejectsTextThatLeavesNoTerminatorSpace)
 > [!success] Green
 > Insert the gap check after `index` and before `stored_bytes`, then save and `out\memory_test.exe --filter=StringPool.*` (POSIX: `out/memory_test '--filter=StringPool.*'`): expect `[  PASSED  ] 3 tests.`
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside memory_push_string, after Memory *index = ... ... */
     /* Temporary: assumes front <= back (see §2.2). */
     const size_t gap = index->back - index->front;
@@ -193,7 +193,7 @@ The helper can't contain assertions: utest's `ASSERT_*` and `EXPECT_*` write to 
 
 Add it after `RejectsTextThatLeavesNoTerminatorSpace`, then the first test:
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing StringPool.RejectsTextThatLeavesNoTerminatorSpace ...
 
 /* Initializes 320 real bytes, overwrites front and back, then pushes "door"
@@ -235,7 +235,7 @@ UTEST(StringPool, RejectsFrontPastBack)
 > [!success] Green
 > Replace the temporary comment above `gap` with this check. Rerun: `StringPool.*` expects `[  PASSED  ] 4 tests.`
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside memory_push_string, after Memory *index = ... ... */
     /* Check the order before subtracting so size_t cannot wrap. */
     if (index->front > index->back) {
@@ -247,7 +247,7 @@ UTEST(StringPool, RejectsFrontPastBack)
 
 Each remaining guard follows the same pattern. Append its test after the previous one, watch it fail, add the guard, and rerun the set.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing StringPool.RejectsFrontPastBack ...
 
 UTEST(StringPool, RejectsFrontInsideIndex)
@@ -269,14 +269,14 @@ UTEST(StringPool, RejectsFrontInsideIndex)
 > [!success] Green
 > Insert the check directly above the `front > back` check. Expect five passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     /* The regions, and therefore the pool's lower limit, start after the index. */
     if (index->front < sizeof(Memory)) {
         return false;
     }
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing StringPool.RejectsFrontInsideIndex ...
 
 UTEST(StringPool, RejectsBlockSmallerThanIndex)
@@ -299,7 +299,7 @@ UTEST(StringPool, RejectsBlockSmallerThanIndex)
 > [!success] Green
 > Insert this check **before** `Memory *index = ...`. It also makes the header read safe: a block smaller than `Memory` has no `front` or `back` to read. Expect six passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside memory_push_string ... */
     if (block.capacity < sizeof(Memory)) {
         return false;
@@ -308,7 +308,7 @@ UTEST(StringPool, RejectsBlockSmallerThanIndex)
 /* ... keep the cursor checks ... */
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing StringPool.RejectsBlockSmallerThanIndex ...
 
 UTEST(StringPool, RejectsBackPastCapacity)
@@ -330,7 +330,7 @@ UTEST(StringPool, RejectsBackPastCapacity)
 > [!success] Green
 > Insert the check directly after `Memory *index = ...`. Expect seven passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     if (index->back > block.capacity) {
         return false;
     }
@@ -342,7 +342,7 @@ UTEST(StringPool, RejectsBackPastCapacity)
 
 A test for a null `base` can't go red safely: without a guard, the function dereferences a null pointer. Add the guard and its test together, then prove the test watches that guard with a mutation check.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing StringPool.RejectsBackPastCapacity ...
 
 UTEST(StringPool, RejectsNullBlock)
@@ -354,7 +354,7 @@ UTEST(StringPool, RejectsNullBlock)
 }
 ```
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside memory_push_string, first lines ... */
     if (!block.base) {
         return false;
@@ -372,14 +372,14 @@ The function body should now read, top to bottom: null block, block smaller than
 
 Add this declaration immediately after `memory_push_string` in `memory.h`:
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 /* ... existing memory_push_string declaration ... */
 const char *memory_resolve_string(MemoryBlock block, StringRef ref);
 ```
 
 Add this stub after `memory_push_string` and before `copy_field` in `memory.c`:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... existing memory_push_string ... */
 const char *memory_resolve_string(MemoryBlock block, StringRef ref)
 {
@@ -394,7 +394,7 @@ const char *memory_resolve_string(MemoryBlock block, StringRef ref)
 
 Append the first resolver test:
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing StringPool cases ...
 
 UTEST(StringPool, ResolvesStoredText)
@@ -417,7 +417,7 @@ UTEST(StringPool, ResolvesStoredText)
 > [!success] Green
 > Fake it: replace the stub body with one line that trusts the reference completely. Rerun `StringPool.*`: expect nine passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside memory_resolve_string ... */
     return (const char *)block.base + ref.offset;
 ```
@@ -426,7 +426,7 @@ UTEST(StringPool, ResolvesStoredText)
 
 The fake passes because the test only asks for a reference that is correct. Migration is where a wrong one shows up. This test takes two blocks from the arena with different capacities, so the first string naturally gets a different offset in each block. Stack lifetime of `StringRef` is irrelevant: install the returned reference in the destination field, not the source reference.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing StringPool.ResolvesStoredText ...
 
 UTEST(StringPool, MigratesBytesAndInstallsDestinationReference)
@@ -460,7 +460,7 @@ UTEST(StringPool, MigratesBytesAndInstallsDestinationReference)
 > [!success] Green
 > Read `back` and reject an offset below the pool. Rerun `StringPool.*`: expect ten passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside memory_resolve_string ... */
     const Memory *index = (const Memory *)block.base;
     if (ref.offset < index->back) {
@@ -473,7 +473,7 @@ UTEST(StringPool, MigratesBytesAndInstallsDestinationReference)
 
 The next three tests push `door` at `251` in a 256-byte block, then resolve a probe reference. They share a second assertion-free helper, built like `push_into_index`: it returns `false` if the setup failed and reports the resolver's answer through `resolved`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing StringPool.MigratesBytesAndInstallsDestinationReference ...
 
 /* Initializes 256 real bytes, pushes "door" (it lands at 251), then resolves
@@ -514,13 +514,13 @@ UTEST(StringPool, ResolveRejectsOffsetAtEnd)
 > [!success] Green
 > Insert after the pool check. Expect eleven passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     if (ref.offset >= block.capacity) {
         return NULL;
     }
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing StringPool.ResolveRejectsOffsetAtEnd ...
 
 UTEST(StringPool, ResolveRejectsLengthPastEnd)
@@ -539,14 +539,14 @@ UTEST(StringPool, ResolveRejectsLengthPastEnd)
 > [!success] Green
 > Insert after the offset check. The offset check above makes the subtraction safe. Expect twelve passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     const size_t bytes_remaining = block.capacity - ref.offset;
     if (ref.length >= bytes_remaining) {
         return NULL; /* The terminator at offset + length must fit too. */
     }
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing StringPool.ResolveRejectsLengthPastEnd ...
 
 UTEST(StringPool, ResolveRejectsMissingTerminator)
@@ -566,7 +566,7 @@ UTEST(StringPool, ResolveRejectsMissingTerminator)
 > [!success] Green
 > Replace the final `return` with the terminator check. The length check above keeps `text[ref.length]` inside the block. Do not use `strlen` to verify untrusted references: it doesn't know the range you intended to read. Expect thirteen passes.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     const unsigned char *text = block.base + ref.offset;
     if (text[ref.length] != '\0') {
         return NULL;
@@ -578,7 +578,7 @@ UTEST(StringPool, ResolveRejectsMissingTerminator)
 
 The resolver reads `back` from the header. A null `base` or a block smaller than `Memory` makes that read invalid, so add both guards above `const Memory *index = ...` together with their tests. Neither test can show a safe red: without the first guard the read dereferences null, and in the second fixture the offset check already rejects `251 >= 63`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing StringPool.ResolveRejectsMissingTerminator ...
 
 UTEST(StringPool, ResolveRejectsNullBlock)
@@ -598,7 +598,7 @@ UTEST(StringPool, ResolveRejectsBlockSmallerThanIndex)
 }
 ```
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 /* ... inside memory_resolve_string, first lines ... */
     if (!block.base) {
         return NULL;

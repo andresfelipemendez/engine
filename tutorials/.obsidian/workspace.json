@@ -8,31 +8,17 @@
         "type": "tabs",
         "children": [
           {
-            "id": "e2567fb1b4a88018",
-            "type": "leaf",
-            "state": {
-              "type": "markdown",
-              "state": {
-                "file": "01-platform-layer-tutorial.md",
-                "mode": "source",
-                "source": false
-              },
-              "icon": "lucide-file",
-              "title": "01-platform-layer-tutorial"
-            }
-          },
-          {
             "id": "ea8b2c21fc803e82",
             "type": "leaf",
             "state": {
               "type": "markdown",
               "state": {
-                "file": "02-arena-tutorial.md",
+                "file": "01-platform-layer-tutorial.md",
                 "mode": "preview",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "02-arena-tutorial"
+              "title": "01-platform-layer-tutorial"
             }
           },
           {
@@ -48,51 +34,8 @@
               "icon": "lucide-file",
               "title": "03-lifetimes-tutorial"
             }
-          },
-          {
-            "id": "01d592456b3a26cc",
-            "type": "leaf",
-            "state": {
-              "type": "markdown",
-              "state": {
-                "file": "04-test-watch-tutorial.md",
-                "mode": "source",
-                "source": false
-              },
-              "icon": "lucide-file",
-              "title": "04-test-watch-tutorial"
-            }
-          },
-          {
-            "id": "2c8a15e74d26c992",
-            "type": "leaf",
-            "state": {
-              "type": "markdown",
-              "state": {
-                "file": "05-memory-init-tutorial.md",
-                "mode": "source",
-                "source": false
-              },
-              "icon": "lucide-file",
-              "title": "05-memory-init-tutorial"
-            }
-          },
-          {
-            "id": "6677156aed609a6a",
-            "type": "leaf",
-            "state": {
-              "type": "markdown",
-              "state": {
-                "file": "01-platform-layer-tutorial.md",
-                "mode": "source",
-                "source": false
-              },
-              "icon": "lucide-file",
-              "title": "01-platform-layer-tutorial"
-            }
           }
-        ],
-        "currentTab": 5
+        ]
       }
     ],
     "direction": "vertical"
@@ -154,7 +97,7 @@
       }
     ],
     "direction": "horizontal",
-    "width": 200,
+    "width": 268.5,
     "collapsed": true
   },
   "right": {
@@ -260,9 +203,27 @@
       "bases:Create new base": false
     }
   },
-  "active": "6677156aed609a6a",
+  "active": "ea8b2c21fc803e82",
   "lastOpenFiles": [
+    "06-first-memory-migration-test.md",
+    "04-test-watch-tutorial.md",
+    "03-lifetimes-tutorial.md",
     "02-arena-tutorial.md",
+    "01-platform-layer-tutorial.md",
+    "05-memory-init-tutorial.md",
+    "19-devenv-tutorial.md.tmp.59340.b4b1bd629070",
+    "$null",
+    "20-asset-bake-tutorial.md.tmp.59340.c9d36f054253",
+    "13-c-codegen-tutorial.md.tmp.59340.7634639c4ddf",
+    "01-platform-layer-tutorial.md.tmp.59340.59ba871c9520",
+    "diagrams/22-triangle-em-space.svg",
+    "run-tests-on-linux.md",
+    "run-tests-on-linux.md.tmp.59340.66ba52095116",
+    "01a-enum-validation-tutorial.md",
+    "01a-enum-validation-tutorial.md.tmp.59340.a72187e6c3ff",
+    "00-bootstrap-tutorial.md.tmp.59340.db3487e68bd4",
+    "00-bootstrap-tutorial.md.tmp.59340.b8c9dfde7bb0",
+    "sedJscyZ3",
     "19-devenv-tutorial.md",
     "18-reload-pipeline-tutorial.md",
     "08-memory-index-tutorial.md",
@@ -271,22 +232,8 @@
     "23-how-slug-works-tutorial.md",
     "22-slug-first-glyph-tutorial.md",
     "21-sokol-triangle-tutorial.md",
-    "sedcvDiK6",
     "20-asset-bake-tutorial.md",
-    "20-asset-bake-tutorial.md.tmp.43472.832d4be12e9f",
-    "05-memory-init-tutorial.md",
-    "04-test-watch-tutorial.md",
-    "03-lifetimes-tutorial.md",
-    "01-platform-layer-tutorial.md",
-    "sedZn1D5g",
-    "sedyZrAdM",
-    "sed1S9qc6",
     "00-bootstrap-tutorial.md",
-    "01-platform-layer-tutorial.md.tmp.87352.2f2258042948",
-    "01-platform-layer-tutorial.md.tmp.87352.71eccffa1b96",
-    "00-bootstrap-tutorial.md.tmp.87352.d0ab5fe68649",
-    "00-bootstrap-tutorial.md.tmp.87352.6a725b88308b",
-    "README.md.tmp.87352.4e8fb373b3a4",
     "diagrams/dev-loop-programs.svg",
     "05-c-codegen-tutorial.md",
     "diagrams/18-reload-pipeline.svg",
@@ -302,11 +249,7 @@
     "13-c-codegen-tutorial.md",
     "12-lexer-tutorial.md",
     "11-sub-arena-tutorial.md",
-    "10-string-pool-tutorial.md",
-    "09-live-layout-tutorial.md",
-    "07-copy-plan-tutorial.md",
     "diagrams/valid-layout.svg",
-    "diagrams/spelling-is.svg",
-    "diagrams/snapshot-pack.svg"
+    "diagrams/spelling-is.svg"
   ]
 }

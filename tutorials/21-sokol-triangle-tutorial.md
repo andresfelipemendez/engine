@@ -7,7 +7,7 @@
 >
 > 🏗️ **Build** it on every save, next to the tests, and learn the four ways it fails.
 
-**Prerequisites.** Lesson [00](00-bootstrap-tutorial.md): `devenv` running, and a `build.c` that compiles and runs the tests. Nothing else. Lessons 21–25 are a separate track: you can do them right after Lesson 00, in the middle of Lesson 01, or after Lesson 20.
+**Prerequisites.** Lesson [00](00-bootstrap-tutorial.md): `devenv` running, and a `build.c` that compiles and runs the tests. From Lesson 23 on, Slug also uses `error.h`, which is already at the repository root. Nothing else. Lessons 21–25 are a separate track: you can do them right after Lesson 00, in the middle of Lesson 01, or after Lesson 20.
 
 ## Where this fits
 
@@ -213,7 +213,7 @@ and run it after the tests pass, before `return 0;`:
 
 The tests come first on purpose: a red test stops the build before it gets to the window program. If you're in the middle of Lesson 01 with a test red on purpose, the window program won't rebuild until that test is green; build it by hand with the `cl` line above in the meantime. If you've done Lesson 01 §6, where `build.c` switches from `system()` to `run_process`, call the program the same way the tests are called.
 
-Then add `"slug"` to the `directories` array in `devenv.c`, so a save in `slug/` triggers a build. `devenv` watches only `.c` and `.h` files. Restart `devenv` once, since it can't rebuild itself.
+Then add `"slug"` to the `directories` array in `devenv.c`, so a save in `slug/` triggers a build. `devenv` only notices the extensions `is_source` accepts: `.c` and `.h` in Lesson 00, more after Lessons 04 and 20. Everything in `slug/` is `.c` or `.h`. If you've done Lesson 19, add `"slug"` to `everything` and raise its `.count`; after Lesson 20 that set already fills all 4 slots, so also raise `MAX_DIRECTORIES` to 5, or MSVC stops at `error C2078: too many initializers`. Restart `devenv` once, since it can't rebuild itself.
 
 > [!success] Green
 > Save `slug/triangle.c`. `devenv` prints the test results, then `triangle.c`, then `=== PASS ===`. Run `out\triangle.exe` from the repository root in a second terminal and the same window opens.

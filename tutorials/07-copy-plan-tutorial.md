@@ -27,9 +27,9 @@
 
 ## 1. Describe the layouts
 
-Create `memorymigration/memory/engine_api.h`. If the checkout already has one with these exact types, keep it. These types describe the shape of a block from the outside. A field's offset is relative to its region, and a region's offset is relative to the block. A kind isn't a size: `i32` and `u32` are both four bytes but mean different things.
+Create `memory/engine_api.h`. If the checkout already has one with these exact types, keep it. These types describe the shape of a block from the outside. A field's offset is relative to its region, and a region's offset is relative to the block. A kind isn't a size: `i32` and `u32` are both four bytes but mean different things.
 
-```c file:memorymigration/memory/engine_api.h
+```c file:memory/engine_api.h
 #ifndef ENGINE_API_H
 #define ENGINE_API_H
 #include <stdint.h>
@@ -59,13 +59,13 @@ typedef struct {
 
 The offsets are `uint64_t`, not `size_t`, because a layout crosses the boundary between builds and must mean the same thing in both. The planner converts to `size_t` only after validating the ranges (§3).
 
-In `memorymigration/memory/memory.h`, add `#include "engine_api.h"` after `#include <stddef.h>`. Every declaration in this lesson goes after `copy_field`, before `#endif`.
+In `memory/memory.h`, add `#include "engine_api.h"` after `#include <stddef.h>`. Every declaration in this lesson goes after `copy_field`, before `#endif`.
 
 Save and check that the same tests as at the end of Lesson 06 pass. `engine_api.h` needs no entry in any list: `devenv` watches the whole `memory` directory.
 
-Put the shared fixtures after the `ScalarMigration` tests in `memorymigration/memory_test/memory_test.c`. `offsetof` ([C99 §7.17](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)) measures where the compiler put each member, so the rows describe the real structs. `PlayerLayout` wraps a field table in a one-region layout, which most tests need.
+Put the shared fixtures after the `ScalarMigration` tests in `memory_test/memory_test.c`. `offsetof` ([C99 §7.17](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)) measures where the compiler put each member, so the rows describe the real structs. `PlayerLayout` wraps a field table in a one-region layout, which most tests need.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing MemoryInit and ScalarMigration tests)
 
 /* C99 has no alignof: the compiler pads after c up to an int32_t boundary, so value's offset is the alignment. */
@@ -113,7 +113,7 @@ static EngineLayout PlayerLayout(RegionLayout *region, const FieldLayout *fields
 
 ## 2. Start from the outside: `build_copy_plan`
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 /* Fills ops with one copy per field that both layouts name, or returns false and sets *count = 0. */
 bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
                      CopyOp *ops, size_t limit, size_t *count);
@@ -121,7 +121,7 @@ bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination
 
 Add the stub to `memory.c`. If you already have a `build_copy_plan` there (the checkout does), replace its existing body with this stub. It sets `*count = 0` on every path. The caller must never run operations from a plan that failed.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 // ... (your existing copy_field)
 
 bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
@@ -138,7 +138,7 @@ bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination
 
 The first test plans the copy, checks the operation **before** running it (so a planning bug and a copy bug look different), then runs it with Lesson 06's `copy_field`:
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (fixtures and PlayerLayout)
 
 UTEST(CopyPlan, MovesOnlyHp)
@@ -171,7 +171,7 @@ UTEST(CopyPlan, MovesOnlyHp)
 > [!success] Green
 > Fake it with the numbers the test expects (on x64 and ARM64, `hp` is at byte 4 of `PlanPlayerV2`).
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
                      CopyOp *ops, size_t limit, size_t *count)
 {
@@ -186,7 +186,7 @@ bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination
 
 ### 2.1 Read the offset from the destination's row
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing CopyPlan tests)
 
 UTEST(CopyPlan, UsesTheDestinationRowsOffset)
@@ -224,7 +224,7 @@ UTEST(CopyPlan, UsesTheDestinationRowsOffset)
 > [!success] Green
 > Read the rows. Notice the shortcut: in both tests so far, `hp` is the **last** destination row. Use exactly that, and nothing smarter.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
                      CopyOp *ops, size_t limit, size_t *count)
 {
@@ -251,7 +251,7 @@ It passes both tests and is obviously wrong, which is the point. A hack that sur
 
 ### 2.2 Find the field by name
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing CopyPlan tests)
 
 UTEST(CopyPlan, FindsHpWhenDescriptorOrderChanges)
@@ -275,14 +275,14 @@ UTEST(CopyPlan, FindsHpWhenDescriptorOrderChanges)
 
 `build_copy_plan` needs "the destination row called `hp`". That's its own function:
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 /* The field called name in region, or NULL. */
 const FieldLayout *find_field(const RegionLayout *region, const char *name);
 ```
 
 Stub: return `NULL`. These tests build one region by hand, with no layout around it.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing CopyPlan tests)
 
 UTEST(FindField, FindsTheOnlyField)
@@ -301,7 +301,7 @@ UTEST(FindField, FindsTheOnlyField)
 > [!success] Green
 > Fake it: `return &region->fields[0];`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing FindField test)
 
 UTEST(FindField, FindsALaterField)
@@ -320,7 +320,7 @@ UTEST(FindField, FindsALaterField)
 > [!success] Green
 > Search, comparing spellings. Add `#include <string.h>` to `memory.c` if it isn't there. Rerun `FindField.*`.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 const FieldLayout *find_field(const RegionLayout *region, const char *name)
 {
     for (uint32_t i = 0; i < region->field_count; ++i) {
@@ -336,7 +336,7 @@ const FieldLayout *find_field(const RegionLayout *region, const char *name)
 
 Two pins, both passing. The first compares with `NULL` inside `EXPECT_TRUE` rather than `EXPECT_EQ(NULL, ...)`: C lets `NULL` be a plain `0`, and utest would then compare an `int` with a pointer.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing FindField tests)
 
 UTEST(FindField, ReturnsNullForAMissingName)
@@ -365,7 +365,7 @@ Mutation check for the second: replace `strcmp(field->name, name) == 0` with `fi
 > [!success] Green (`CopyPlan.FindsHpWhenDescriptorOrderChanges`)
 > Replace the hack with a lookup. `find_field` can return `NULL`, and the very next line dereferences the result, so refuse that case now (returning `false` for the moment).
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     const FieldLayout *destination_field = find_field(destination_region, source_field->name);
     /* find_field may say "not found"; ops[0] below would dereference NULL. */
     if (destination_field == NULL) {
@@ -377,7 +377,7 @@ Rerun `CopyPlan.*` and `FindField.*`.
 
 ### 2.3 Refuse a match that means something else
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing FindField tests)
 
 UTEST(CopyPlan, RejectsSameSizeKindMismatch)
@@ -400,14 +400,14 @@ UTEST(CopyPlan, RejectsSameSizeKindMismatch)
 > [!failure] Red
 > The planner returns `true`: same name, same width, so it copies. But an `i32` value of `-1` would arrive as `u32` `4294967295`.
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 /* True when a and b may be copied into each other byte for byte. */
 bool fields_compatible(const FieldLayout *a, const FieldLayout *b);
 ```
 
 Stub: return `false`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing CopyPlan tests)
 
 UTEST(FieldsCompatible, AcceptsTheSameKindAndSize)
@@ -422,7 +422,7 @@ UTEST(FieldsCompatible, AcceptsTheSameKindAndSize)
 > [!success] Green
 > Fake it: `return true;`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing FieldsCompatible test)
 
 UTEST(FieldsCompatible, RejectsADifferentKind)
@@ -439,7 +439,7 @@ UTEST(FieldsCompatible, RejectsADifferentKind)
 > [!success] Green
 > `return a->kind == b->kind;`
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing FieldsCompatible tests)
 
 UTEST(FieldsCompatible, RejectsADifferentSize)
@@ -456,7 +456,7 @@ UTEST(FieldsCompatible, RejectsADifferentSize)
 > [!success] Green
 > Require both. Rerun `FieldsCompatible.*`.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool fields_compatible(const FieldLayout *a, const FieldLayout *b)
 {
     /* Same width isn't enough: i32 and u32 are both 4 bytes but mean different things. */
@@ -469,7 +469,7 @@ bool fields_compatible(const FieldLayout *a, const FieldLayout *b)
 
 ### 2.4 A removed field is not an error
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing CopyPlan tests)
 
 UTEST(CopyPlan, SkipsAFieldTheDestinationRemoved)
@@ -496,7 +496,7 @@ UTEST(CopyPlan, SkipsAFieldTheDestinationRemoved)
 
 ## 3. Refuse a description that points outside its own memory
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing CopyPlan tests)
 
 UTEST(CopyPlan, RejectsAFieldOutsideItsRegion)
@@ -525,14 +525,14 @@ A layout can be wrong in a dozen ways. Checking them all is one function, `valid
 
 This is the same question Lesson 06's `copy_field` answers for a `CopyOp`, asked here about a description.
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 /* True when [offset, offset + size) lies inside [0, limit). */
 bool range_fits(uint64_t offset, uint64_t size, uint64_t limit);
 ```
 
 Stub: return `false`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing CopyPlan tests)
 
 UTEST(RangeFits, AcceptsARangeInside)
@@ -547,7 +547,7 @@ UTEST(RangeFits, AcceptsARangeInside)
 > [!success] Green
 > Fake it: `return true;`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing RangeFits tests)
 
 UTEST(RangeFits, RejectsARangeThatRunsPastTheLimit)
@@ -562,7 +562,7 @@ UTEST(RangeFits, RejectsARangeThatRunsPastTheLimit)
 > [!success] Green
 > The obvious version: `return offset + size <= limit;`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing RangeFits tests)
 
 UTEST(RangeFits, RejectsARangeWhoseEndWrapsAround)
@@ -578,7 +578,7 @@ UTEST(RangeFits, RejectsARangeWhoseEndWrapsAround)
 > [!success] Green
 > Never add. Check the start, then subtract, which can't wrap once the start is known to be in range. Rerun `RangeFits.*`.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool range_fits(uint64_t offset, uint64_t size, uint64_t limit)
 {
     /* Check the start first, so limit - offset below can't wrap around. */
@@ -590,7 +590,7 @@ bool range_fits(uint64_t offset, uint64_t size, uint64_t limit)
 }
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing RangeFits tests)
 
 UTEST(RangeFits, AcceptsARangeEndingExactlyAtTheLimit)
@@ -603,14 +603,14 @@ It passes: `4 <= 8 - 4`. An off-by-one here (`<` instead of `<=`) would reject e
 
 ### 3.2 `storage_size`: what width does a kind mean?
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 /* Bytes a field of this kind occupies, or 0 for an unknown kind. */
 uint64_t storage_size(uint32_t kind);
 ```
 
 Stub: return `0`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing RangeFits tests)
 
 UTEST(StorageSize, IsFourBytesForI32)
@@ -625,7 +625,7 @@ UTEST(StorageSize, IsFourBytesForI32)
 > [!success] Green
 > Fake it: `return 4;`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing StorageSize test)
 
 UTEST(StorageSize, IsZeroForAnUnknownKind)
@@ -641,7 +641,7 @@ UTEST(StorageSize, IsZeroForAnUnknownKind)
 > [!success] Green
 > One `case` per kind. `0` doubles as "unknown", since no real kind has width 0. Rerun `StorageSize.*`.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 uint64_t storage_size(uint32_t kind)
 {
     switch (kind) {
@@ -652,7 +652,7 @@ uint64_t storage_size(uint32_t kind)
 }
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing StorageSize tests)
 
 UTEST(StorageSize, IsFourBytesForU32)
@@ -669,14 +669,14 @@ It passes. Adding `i16` later means one `case` here and one row in Lesson 13's t
 
 **Predict:** why must `name != NULL` be checked *before* "name unique"? (The uniqueness check calls `strcmp`, which would follow a null pointer.)
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 /* True when every region and field is complete, unique, and inside its container. */
 bool valid_layout(const EngineLayout *layout);
 ```
 
 Stub: return `false`. Each test starts from one valid layout and breaks exactly one thing. `LayoutUnderTest` keeps the rows, the region and the layout together, so a test can change any of them in place.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing StorageSize tests)
 
 /* A valid two-field layout each ValidLayout test copies and breaks one way. */
@@ -709,7 +709,7 @@ UTEST(ValidLayout, AcceptsAWellFormedLayout)
 
 Now one test per rule. Each one fails against the previous step's code, and each green step adds exactly one check. The checks go in the order of the diagram: the layout first, then a loop over regions, then a loop over fields inside it.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ValidLayout tests)
 
 UTEST(ValidLayout, RejectsARegionCountWithoutRegions)
@@ -727,7 +727,7 @@ UTEST(ValidLayout, RejectsARegionCountWithoutRegions)
 > [!success] Green
 > Replace the fake with the layout-level checks, then rerun `ValidLayout.*`:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool valid_layout(const EngineLayout *layout)
 {
     /* shortcut: only reachable where size_t is 32 bits; no 64-bit test can make it fail. */
@@ -744,7 +744,7 @@ bool valid_layout(const EngineLayout *layout)
 
 The `SIZE_MAX` line comes without a test, and the lesson says so: on x64 and ARM64, `size_t` and `uint64_t` are the same width, so no value can fail it. It exists so that the planner's `(size_t)` casts are safe on a 32-bit build too.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ValidLayout tests)
 
 UTEST(ValidLayout, RejectsARegionOutsideTheBlock)
@@ -762,7 +762,7 @@ UTEST(ValidLayout, RejectsARegionOutsideTheBlock)
 > [!success] Green
 > Loop over the regions before `return true;`:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     for (uint32_t i = 0; i < layout->region_count; ++i) {
         const RegionLayout *region = &layout->regions[i];
         if (!range_fits(region->offset, region->size, layout->block_size)) {
@@ -771,7 +771,7 @@ UTEST(ValidLayout, RejectsARegionOutsideTheBlock)
     }
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ValidLayout tests)
 
 UTEST(ValidLayout, RejectsARegionWithoutAName)
@@ -789,7 +789,7 @@ UTEST(ValidLayout, RejectsARegionWithoutAName)
 > [!success] Green
 > First thing in the region loop: `if (region->name == NULL) { return false; }`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ValidLayout tests)
 
 UTEST(ValidLayout, RejectsTwoRegionsWithTheSameName)
@@ -811,7 +811,7 @@ UTEST(ValidLayout, RejectsTwoRegionsWithTheSameName)
 > [!success] Green
 > After the `range_fits` check, compare against every earlier region. Two regions called `Player` would make "match by name" ambiguous.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
         /* Each name must pick exactly one region, or matching by name is ambiguous. */
         for (uint32_t k = 0; k < i; ++k) {
             if (strcmp(region->name, layout->regions[k].name) == 0) {
@@ -820,7 +820,7 @@ UTEST(ValidLayout, RejectsTwoRegionsWithTheSameName)
         }
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ValidLayout tests)
 
 UTEST(ValidLayout, RejectsAFieldCountWithoutFields)
@@ -838,7 +838,7 @@ UTEST(ValidLayout, RejectsAFieldCountWithoutFields)
 > [!success] Green
 > Still inside the region loop: `if (region->field_count != 0 && region->fields == NULL) { return false; }`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ValidLayout tests)
 
 UTEST(ValidLayout, RejectsAFieldOutsideItsRegion)
@@ -856,7 +856,7 @@ UTEST(ValidLayout, RejectsAFieldOutsideItsRegion)
 > [!success] Green
 > Add the field loop at the end of the region loop. A field is measured against its **region**, not the block: a field that spills out of `Player` lands in someone else's bytes even if it's still inside the block.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
         for (uint32_t j = 0; j < region->field_count; ++j) {
             const FieldLayout *field = &region->fields[j];
             if (!range_fits(field->offset, field->size, region->size)) {
@@ -865,7 +865,7 @@ UTEST(ValidLayout, RejectsAFieldOutsideItsRegion)
         }
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ValidLayout tests)
 
 UTEST(ValidLayout, RejectsAFieldWithoutAName)
@@ -883,7 +883,7 @@ UTEST(ValidLayout, RejectsAFieldWithoutAName)
 > [!success] Green
 > First thing in the field loop: `if (field->name == NULL) { return false; }`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ValidLayout tests)
 
 UTEST(ValidLayout, RejectsTwoFieldsWithTheSameName)
@@ -901,7 +901,7 @@ UTEST(ValidLayout, RejectsTwoFieldsWithTheSameName)
 > [!success] Green
 > At the end of the field loop, add the same comparison as for regions, against `region->fields[k].name` for every `k < j`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ValidLayout tests)
 
 UTEST(ValidLayout, RejectsAnUnknownKind)
@@ -919,14 +919,14 @@ UTEST(ValidLayout, RejectsAnUnknownKind)
 > [!success] Green
 > After the name check in the field loop:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
             const uint64_t expected_size = storage_size(field->kind);
             if (expected_size == 0) {
                 return false;
             }
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ValidLayout tests)
 
 UTEST(ValidLayout, RejectsASizeThatDoesNotMatchItsKind)
@@ -945,7 +945,7 @@ UTEST(ValidLayout, RejectsASizeThatDoesNotMatchItsKind)
 > [!success] Green
 > Insert the size check right after the unknown-kind check. Rerun `ValidLayout.*`.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
             /* The kind fixes the width; any other size means the row is corrupt. */
             if (field->size != expected_size) {
                 return false;
@@ -957,7 +957,7 @@ Every one of those ten tests failed first: each broken layout was accepted by th
 > [!success] Green (`CopyPlan.RejectsAFieldOutsideItsRegion`)
 > In `build_copy_plan`, right after `*count = 0;`, validate both layouts before reading them:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     if (!valid_layout(source) || !valid_layout(destination)) {
         return false;
     }
@@ -967,7 +967,7 @@ Every one of those ten tests failed first: each broken layout was accepted by th
 
 ## 4. More than one region
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ValidLayout tests)
 
 UTEST(CopyPlan, MatchesTwoRegionsByName)
@@ -1005,14 +1005,14 @@ UTEST(CopyPlan, MatchesTwoRegionsByName)
 
 Both regions contain a field called `hp`. Only the **region** name says which `hp` goes where, so regions need the same lookup fields got:
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 /* The region called name in layout, or NULL. */
 const RegionLayout *find_region(const EngineLayout *layout, const char *name);
 ```
 
 Stub: return `NULL`. Two layouts with two regions are shared by the rest of the lesson:
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing CopyPlan tests)
 
 static const RegionLayout kTwoRegions[] = {
@@ -1037,7 +1037,7 @@ UTEST(FindRegion, FindsTheFirstRegion)
 > [!success] Green
 > Fake it: `return &layout->regions[0];`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing FindRegion test)
 
 UTEST(FindRegion, FindsALaterRegion)
@@ -1052,7 +1052,7 @@ UTEST(FindRegion, FindsALaterRegion)
 > [!success] Green
 > The same loop as `find_field`, over `layout->regions` and `layout->region_count`. Rerun `FindRegion.*`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing FindRegion tests)
 
 UTEST(FindRegion, ReturnsNullForAMissingName)
@@ -1066,7 +1066,7 @@ It passes.
 > [!success] Green (`CopyPlan.MatchesTwoRegionsByName`)
 > Replace the body of `build_copy_plan` with two loops: each source region, then each of its fields. Each match appends one operation. `find_region` can return `NULL`, and `find_field` would dereference it on the next line, so refuse that case for now, exactly as §2.2 first did for a missing field. Rerun every set.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool build_copy_plan(const EngineLayout *source, const EngineLayout *destination,
                      CopyOp *ops, size_t limit, size_t *count)
 {
@@ -1111,7 +1111,7 @@ Notice what didn't change: the removed-field rule became `continue` (§2.4's `re
 
 ### 4.1 A removed region is not an error either
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing FindRegion tests)
 
 UTEST(CopyPlan, SkipsARegionTheDestinationRemoved)
@@ -1136,7 +1136,7 @@ UTEST(CopyPlan, SkipsARegionTheDestinationRemoved)
 
 The loop writes `ops[n]` for every match, but `limit` is still ignored. A test with more matches than array elements would make the current code write past the array, which is memory corruption rather than a failing assertion. So the test gives the planner a two-element array but tells it the limit is `1`: the missing check then writes `ops[1]`, which still lies inside real storage.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing CopyPlan.SkipsARegionTheDestinationRemoved test)
 
 UTEST(CopyPlan, RejectsAPlanLongerThanTheCallersArray)
@@ -1156,7 +1156,7 @@ UTEST(CopyPlan, RejectsAPlanLongerThanTheCallersArray)
 > [!success] Green
 > Delete `(void)limit;` and check the limit right before the write. Rerun every set.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
             if (!fields_compatible(source_field, destination_field)) {
                 return false;
             }
@@ -1171,7 +1171,7 @@ UTEST(CopyPlan, RejectsAPlanLongerThanTheCallersArray)
 
 One more rule the loop already follows: `*count` is published only after every match succeeded. Pin it with a plan that fails on its **second** region, after `ops[0]` was written:
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing CopyPlan.RejectsAPlanLongerThanTheCallersArray test)
 
 UTEST(CopyPlan, PublishesNothingWhenALaterFieldIsIncompatible)

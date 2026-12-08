@@ -1,8 +1,6 @@
 # 01 · Platform layer: pages, files, and processes on Windows and POSIX
 
 > [!info] What you'll accomplish
-> 📂 **Move** the active library and tests out of the old Visual Studio solution directory; keep the prototype separate from the build.
->
 > 🧱 **Draw** the OS boundary: `platform.h` is the only interface the engine and tests see, and only `msvc.c` and `posix.c` include operating-system headers.
 >
 > 📄 **Reserve** a 32 GB address range, **commit** pages as you need them, and prove committed bytes keep their contents when the commitment grows.
@@ -28,25 +26,7 @@ This lesson gives the engine one OS boundary and tests every function behind it:
 `platform.h` is the contract. `msvc.c` implements it for Windows and `posix.c` for macOS and Linux. Engine code and tests include only `platform.h`, so they never see `<windows.h>`, `HANDLE`, or `fork`.
 
 > [!note] You can run only one implementation per machine
-> Every red and green below shows both files, one after the other. On Windows you compile and run `msvc.c`; on a Mac or Linux box, `posix.c`. Write both anyway: the other one is checked the first time you build on that OS. The tests are the same file on both, so they're what keeps the two implementations honest.
-
-## 0. Move the library and tests to the repository root
-
-Lesson 00 still uses the old paths. Once its bootstrap test passes and the Visual Studio projects are gone, drop the solution-directory wrapper. Put the active library (`memory/`) and its tests and fixtures (`memory_test/`) beside `build.c`. Archive the old standalone migration prototype together rather than mixing its `main.c` and separate `memory.h` into the active library.
-
-From the repository root, check `git status --short` first so you can distinguish your existing edits from the moves. Run these Git commands in the Native Tools Command Prompt or a POSIX shell:
-
-```sh
-git mv memorymigration/memory memory
-git mv memorymigration/memory_test memory_test
-git mv memorymigration legacy_migration_prototype
-```
-
-The last command archives the remaining prototype, which is not part of the test build. Old local files under that directory will move too; don't stage `.vs`, `x64`, `packages`, or user-local VS files. Check `git status --short`: expect tracked renames, not newly added build outputs. Skip moves already done.
-
-Open `build.c`. In both `COMPILE_TESTS` branches, change the include directory to `memory` and the test sources to `memory_test\\test_main.c` and `memory_test\\bootstrap_test.c` **inside Windows C strings**, or `memory_test/test_main.c` and `memory_test/bootstrap_test.c` on POSIX. Leave `TEST_EXE` under `out/`. Save. Expect the same one passing bootstrap test as before the move. If the compiler can't open an old path, check both the include option and the source arguments for the old prefix.
-
-Later lessons that still show the old tree need the same translation: strip the `memorymigration/` prefix from active `memory/` and `memory_test/` paths, including source lists, fixtures, and generated-file paths. From a source now one level below the root, change a root-header include like `../../platform.h` to `../platform.h`; includes between sibling directories still cross via `../`.
+> Every red and green below shows both files, one after the other. On Windows you compile and run `msvc.c`; on a Mac or Linux box, `posix.c`. Write both anyway: the other one is checked the first time you build on that OS. The tests are the same file on both, so they're what keeps the two implementations honest. To run `posix.c` from this Windows PC, on WSL (x64) and on the Raspberry Pi (ARM64), see [Run the tests on Linux](run-tests-on-linux.md).
 
 ## 1. Draw the boundary
 
@@ -120,7 +100,7 @@ typedef struct CharBuffer {
 #define BYTE_BUFFER(a) ((ByteBuffer){ .data = (a), .capacity = sizeof(a) })
 #define CHAR_BUFFER(a) ((CharBuffer){ .data = (a), .capacity = sizeof(a) })
 /* String literals only. Write the payload, not the implicit terminator. */
-#define BYTE_LIT(lit) ((ByteView){ .data = (const unsigned char *)(lit), .length = sizeof(lit) - 1 })
+#define BYTE_VIEW(lit) ((ByteView){ .data = (const unsigned char *)(lit), .length = sizeof(lit) - 1 })
 
 #endif
 ```
@@ -153,7 +133,7 @@ typedef struct PathView {
 } PathView;
 
 /* String literals only. */
-#define PATH_LIT(lit) ((PathView){ .data = (lit), .length = sizeof(lit) - 1 })
+#define PATH_VIEW(lit) ((PathView){ .data = (lit), .length = sizeof(lit) - 1 })
 
 typedef enum PlatformKind {
     KIND_WINDOWS,
@@ -1014,7 +994,7 @@ UTEST(Pages, ReservesHugeRangeCommitsOnePage)
 
 `(size_t)32 << 30` is 34,359,738,368 bytes (`0x800000000`); it needs a 64-bit `size_t`.
 
-This passes on the first run. **Mutation check, with an honest result:** change `reserve_pages` to commit everything up front (`MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE` on Windows; `PROT_READ | PROT_WRITE` on POSIX). On a Windows machine whose commit limit (RAM plus page file) is under 32 GB, the reserve should fail and the test go red with `err=1455` (`ERROR_COMMITMENT_LIMIT`). On the two machines this lesson was checked on, it stayed green: the Windows machine's commit limit is above 32 GB, and macOS doesn't account commit. So the test proves the reservation size works on your machine; it can't prove you didn't over-commit. Undo the change.
+This passes on the first run. **Mutation check, with an honest result:** change `reserve_pages` to commit everything up front (`MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE` on Windows; `PROT_READ | PROT_WRITE` on POSIX). On a Windows machine whose commit limit (RAM plus page file) is under 32 GB, the reserve should fail and the test go red with `err=1455` (`ERROR_COMMITMENT_LIMIT`). On every machine this lesson was checked on, it stayed green: the Windows machine's commit limit is above 32 GB, macOS doesn't account commit, and Linux in its default overcommit mode (`/proc/sys/vm/overcommit_memory` is `0`) refuses only a mapping larger than its RAM and swap together. So the test proves the reservation size works on your machine; it can't prove you didn't over-commit. Undo the change.
 
 **Checkpoint.** Save; the run reports `[  PASSED  ] 11 tests.` (the bootstrap test plus ten `Pages` tests).
 
@@ -1034,7 +1014,7 @@ UTEST(PlatformPath, CopiesAndTerminates)
     Error err = {0};
     char buffer[16] = {0};
 
-    ASSERT_TRUE_MSG(platform_path(PATH_LIT("out/a.txt"), CHAR_BUFFER(buffer), &err), err.message);
+    ASSERT_TRUE_MSG(platform_path(PATH_VIEW("out/a.txt"), CHAR_BUFFER(buffer), &err), err.message);
     EXPECT_STREQ("out/a.txt", buffer);
 }
 ```
@@ -1049,7 +1029,7 @@ bool platform_path(PathView path, CharBuffer buffer, Error *err)
 {
 
     (void)err;
-    /* fake: PATH_LIT() literals happen to carry a terminator, so copy it too. */
+    /* fake: PATH_VIEW() literals happen to carry a terminator, so copy it too. */
     memcpy(buffer.data, path.data, path.length + 1);
     return true;
 }
@@ -1110,7 +1090,7 @@ UTEST(PlatformPath, RejectsOneByteTooFew)
     char buffer[8] = {0};
 
     CharBuffer advertised = { .data = buffer, .capacity = 4 };
-    EXPECT_FALSE(platform_path(PATH_LIT("abcd"), advertised, &err));
+    EXPECT_FALSE(platform_path(PATH_VIEW("abcd"), advertised, &err));
     EXPECT_TRUE(strstr(err.message, "capacity") != NULL);
     EXPECT_EQ(0, buffer[0]);
 }
@@ -1155,6 +1135,38 @@ static bool copy_native_text(String text, CharBuffer dest, Error *err)
 }
 ```
 
+In `posix.c` the two functions are identical. Replace its `platform_path` stub with both, the helper first:
+
+```c file:posix.c
+static bool copy_native_text(String text, CharBuffer dest, Error *err)
+{
+    /* Leave one slot for NUL. Compare before adding or indexing. */
+    if (text.length >= dest.capacity) {
+        SET_ERROR(err, "native text: %zu payload bytes exceed capacity %zu with terminator",
+                  text.length, dest.capacity);
+        return false;
+    }
+    if (text.length != 0) {
+        if (memchr(text.data, '\0', text.length) != NULL) {
+            SET_ERROR(err, "native text: embedded NUL");
+            return false;
+        }
+        memcpy(dest.data, text.data, text.length);
+    }
+    dest.data[text.length] = '\0';
+    return true;
+}
+
+bool platform_path(PathView path, CharBuffer buffer, Error *err)
+{
+    if (path.length == 0) {
+        SET_ERROR(err, "platform_path: empty path");
+        return false;
+    }
+    return copy_native_text((String){ .data = path.data, .length = path.length }, buffer, err);
+}
+```
+
 > [!success] Green
 > Rerun. Three `PlatformPath` tests pass.
 
@@ -1168,7 +1180,7 @@ UTEST(PlatformPath, AcceptsExactFit)
     Error err = {0};
     char buffer[4] = {0};
 
-    ASSERT_TRUE_MSG(platform_path(PATH_LIT("abc"), CHAR_BUFFER(buffer), &err), err.message);
+    ASSERT_TRUE_MSG(platform_path(PATH_VIEW("abc"), CHAR_BUFFER(buffer), &err), err.message);
     EXPECT_STREQ("abc", buffer);
 }
 ```
@@ -1185,7 +1197,7 @@ UTEST(PlatformPath, RejectsEmbeddedNul)
     Error err = {0};
     char buffer[8] = "keep";
 
-    EXPECT_FALSE(platform_path(PATH_LIT("a\0b"), CHAR_BUFFER(buffer), &err));
+    EXPECT_FALSE(platform_path(PATH_VIEW("a\0b"), CHAR_BUFFER(buffer), &err));
     EXPECT_TRUE(strstr(err.message, "embedded NUL") != NULL);
     EXPECT_STREQ("keep", buffer);
 }
@@ -1212,7 +1224,7 @@ UTEST(PlatformPath, JoinFitsExactlyAndRefusesOneByteShort)
     char storage[10];
     PathView joined = {0};
 
-    ASSERT_TRUE_MSG(path_join(PATH_LIT("out"), PATH_LIT("x.dll"),
+    ASSERT_TRUE_MSG(path_join(PATH_VIEW("out"), PATH_VIEW("x.dll"),
                               CHAR_BUFFER(storage), &joined, &err), err.message);
     EXPECT_TRUE(joined.data == storage);
     EXPECT_EQ((size_t)9, joined.length);
@@ -1222,7 +1234,7 @@ UTEST(PlatformPath, JoinFitsExactlyAndRefusesOneByteShort)
     CharBuffer short_buffer = { .data = storage, .capacity = 9 };
     storage[0] = '!';
     joined = (PathView){0};
-    EXPECT_FALSE(path_join(PATH_LIT("out"), PATH_LIT("x.dll"), short_buffer, &joined, &err));
+    EXPECT_FALSE(path_join(PATH_VIEW("out"), PATH_VIEW("x.dll"), short_buffer, &joined, &err));
     EXPECT_TRUE(joined.data == NULL);
     EXPECT_EQ('!', storage[0]);
 }
@@ -1234,6 +1246,46 @@ UTEST(PlatformPath, JoinFitsExactlyAndRefusesOneByteShort)
 Replace the stub in both adapters. For this fixture, reserve 1 byte for NUL from 10; the directory uses 3 of the 9 remaining bytes, the slash uses 1, and the leaf uses the final 5. Compare each cost to what's left **before** subtracting. That makes the exact fit work without risking overflow by adding untrusted lengths first.
 
 ```c file:msvc.c
+// ... existing platform_path ...
+
+bool path_join(PathView directory, PathView leaf, CharBuffer dest, PathView *result, Error *err)
+{
+    if (directory.length == 0 || leaf.length == 0 ||
+        memchr(directory.data, '\0', directory.length) != NULL ||
+        memchr(leaf.data, '\0', leaf.length) != NULL ||
+        memchr(leaf.data, '/', leaf.length) != NULL ||
+        memchr(leaf.data, '\\', leaf.length) != NULL ||
+        memchr(leaf.data, ':', leaf.length) != NULL) {
+        SET_ERROR(err, "path_join: need a nonempty directory and a single filename");
+        return false;
+    }
+    size_t slash = directory.data[directory.length - 1] == '/' ? 0 : 1;
+    if (directory.length >= dest.capacity) {
+        SET_ERROR(err, "path_join: no room for directory and terminator");
+        return false;
+    }
+    size_t remaining = dest.capacity - 1 - directory.length;
+    if (slash > remaining || leaf.length > remaining - slash) {
+        SET_ERROR(err, "path_join: no room for separator and filename");
+        return false;
+    }
+
+    memcpy(dest.data, directory.data, directory.length);
+    size_t used = directory.length;
+    if (slash != 0) {
+        dest.data[used++] = '/';
+    }
+    memcpy(dest.data + used, leaf.data, leaf.length);
+    used += leaf.length;
+    dest.data[used] = '\0';
+    *result = (PathView){ .data = dest.data, .length = used };
+    return true;
+}
+```
+
+The same function replaces the stub in `posix.c`. Nothing in it is platform-specific: it only copies bytes.
+
+```c file:posix.c
 // ... existing platform_path ...
 
 bool path_join(PathView directory, PathView leaf, CharBuffer dest, PathView *result, Error *err)
@@ -1380,8 +1432,8 @@ UTEST(Files, CreateDirectoryAcceptsExisting)
     Error err = {0};
 
     /* The first call may create it; the second always finds it. */
-    EXPECT_TRUE_MSG(create_directory(PATH_LIT(TEST_DIR), &err), err.message);
-    EXPECT_TRUE_MSG(create_directory(PATH_LIT(TEST_DIR), &err), err.message);
+    EXPECT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
+    EXPECT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
 }
 ```
 
@@ -1413,12 +1465,12 @@ UTEST(Files, CreateDirectoryReportsMissingParent)
 {
     Error err = {0};
 
-    EXPECT_FALSE(create_directory(PATH_LIT(TEST_DIR "/no_such_parent/child"), &err));
+    EXPECT_FALSE(create_directory(PATH_VIEW(TEST_DIR "/no_such_parent/child"), &err));
     EXPECT_TRUE(strstr(err.message, "no_such_parent") != NULL);
 }
 ```
 
-`TEST_DIR "/no_such_parent/child"` is string-literal concatenation: one literal, so `PATH_LIT()` works on it.
+`TEST_DIR "/no_such_parent/child"` is string-literal concatenation: one literal, so `PATH_VIEW()` works on it.
 
 > [!failure] Red
 > The fake returns `true` and leaves the message empty.
@@ -1471,9 +1523,9 @@ UTEST(Files, CreateFileThenClose)
 {
     Error err = {0};
     PlatformFile file = {0};
-    ASSERT_TRUE_MSG(create_directory(PATH_LIT(TEST_DIR), &err), err.message);
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
 
-    ASSERT_TRUE_MSG(create_file(PATH_LIT(TEST_DIR "/create.txt"), &file, &err), err.message);
+    ASSERT_TRUE_MSG(create_file(PATH_VIEW(TEST_DIR "/create.txt"), &file, &err), err.message);
     EXPECT_TRUE_MSG(close_file(&file, &err), err.message);
 }
 ```
@@ -1564,7 +1616,7 @@ UTEST(Files, CreateFileReportsMissingDirectory)
     Error err = {0};
     PlatformFile file = {0};
 
-    EXPECT_FALSE(create_file(PATH_LIT(TEST_DIR "/no_such_dir/create.txt"), &file, &err));
+    EXPECT_FALSE(create_file(PATH_VIEW(TEST_DIR "/no_such_dir/create.txt"), &file, &err));
     EXPECT_TRUE(strstr(err.message, "no_such_dir") != NULL);
 }
 ```
@@ -1582,10 +1634,10 @@ UTEST(Files, WriteFileWritesAllBytes)
 {
     Error err = {0};
     PlatformFile file = {0};
-    ASSERT_TRUE_MSG(create_directory(PATH_LIT(TEST_DIR), &err), err.message);
-    ASSERT_TRUE_MSG(create_file(PATH_LIT(TEST_DIR "/write.txt"), &file, &err), err.message);
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
+    ASSERT_TRUE_MSG(create_file(PATH_VIEW(TEST_DIR "/write.txt"), &file, &err), err.message);
 
-    EXPECT_TRUE_MSG(write_file(&file, BYTE_LIT("hp 37"), &err), err.message);
+    EXPECT_TRUE_MSG(write_file(&file, BYTE_VIEW("hp 37"), &err), err.message);
     EXPECT_TRUE_MSG(close_file(&file, &err), err.message);
 }
 ```
@@ -1661,7 +1713,7 @@ UTEST(Files, OpenFileReportsMissingFile)
     Error err = {0};
     PlatformFile file = {0};
 
-    EXPECT_FALSE(open_file(PATH_LIT(TEST_DIR "/missing.txt"), &file, &err));
+    EXPECT_FALSE(open_file(PATH_VIEW(TEST_DIR "/missing.txt"), &file, &err));
     EXPECT_TRUE(strstr(err.message, "missing.txt") != NULL);
 }
 ```
@@ -1669,7 +1721,7 @@ UTEST(Files, OpenFileReportsMissingFile)
 > [!failure] Red (POSIX)
 > The stub's message is `open_file: not implemented`, which doesn't name the file.
 
-On Windows this passes already: your existing `open_file` puts `path.data` in the message, and `PATH_LIT()` literals are terminated. Write the POSIX version with `platform_path` from the start:
+On Windows this passes already: your existing `open_file` puts `path.data` in the message, and `PATH_VIEW()` literals are terminated. Write the POSIX version with `platform_path` from the start:
 
 ```c file:posix.c
 bool open_file(PathView path, PlatformFile *out, Error *err)
@@ -1702,8 +1754,8 @@ UTEST(Files, OpenFileUsesOnlyTheSlice)
 {
     Error err = {0};
     PlatformFile file = {0};
-    ASSERT_TRUE_MSG(create_directory(PATH_LIT(TEST_DIR), &err), err.message);
-    ASSERT_TRUE_MSG(create_file(PATH_LIT(TEST_DIR "/slice.txt"), &file, &err), err.message);
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
+    ASSERT_TRUE_MSG(create_file(PATH_VIEW(TEST_DIR "/slice.txt"), &file, &err), err.message);
     ASSERT_TRUE_MSG(close_file(&file, &err), err.message);
 
     /* Only the length bytes name the file; the text after them must be ignored. */
@@ -1713,7 +1765,7 @@ UTEST(Files, OpenFileUsesOnlyTheSlice)
     EXPECT_TRUE_MSG(close_file(&file, &err), err.message);
 
     /* Without the embedded-NUL check, this would open the existing file. */
-    PathView ambiguous = PATH_LIT(TEST_DIR "/slice.txt\0suffix");
+    PathView ambiguous = PATH_VIEW(TEST_DIR "/slice.txt\0suffix");
     EXPECT_FALSE(open_file(ambiguous, &file, &err));
     EXPECT_TRUE(strstr(err.message, "embedded NUL") != NULL);
 }
@@ -1771,11 +1823,11 @@ UTEST(Files, ReadFileReadsWhatWasWritten)
     PlatformFile file = {0};
     char path_storage[64];
     PathView path = {0};
-    ASSERT_TRUE_MSG(path_join(PATH_LIT(TEST_DIR), PATH_LIT("round_trip.txt"),
+    ASSERT_TRUE_MSG(path_join(PATH_VIEW(TEST_DIR), PATH_VIEW("round_trip.txt"),
                               CHAR_BUFFER(path_storage), &path, &err), err.message);
-    ASSERT_TRUE_MSG(create_directory(PATH_LIT(TEST_DIR), &err), err.message);
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
     ASSERT_TRUE_MSG(create_file(path, &file, &err), err.message);
-    ASSERT_TRUE_MSG(write_file(&file, BYTE_LIT("hp 37"), &err), err.message);
+    ASSERT_TRUE_MSG(write_file(&file, BYTE_VIEW("hp 37"), &err), err.message);
     ASSERT_TRUE_MSG(close_file(&file, &err), err.message);
 
     unsigned char buffer[16] = {0};
@@ -1845,10 +1897,10 @@ UTEST(Files, ReadFileReturnsZeroAtEnd)
 {
     Error err = {0};
     PlatformFile file = {0};
-    PathView path = PATH_LIT(TEST_DIR "/end.txt");
-    ASSERT_TRUE_MSG(create_directory(PATH_LIT(TEST_DIR), &err), err.message);
+    PathView path = PATH_VIEW(TEST_DIR "/end.txt");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
     ASSERT_TRUE_MSG(create_file(path, &file, &err), err.message);
-    ASSERT_TRUE_MSG(write_file(&file, BYTE_LIT("hp 37"), &err), err.message);
+    ASSERT_TRUE_MSG(write_file(&file, BYTE_VIEW("hp 37"), &err), err.message);
     ASSERT_TRUE_MSG(close_file(&file, &err), err.message);
 
     unsigned char buffer[16] = {0};
@@ -1873,8 +1925,8 @@ UTEST(Files, DeleteFileRemovesIt)
 {
     Error err = {0};
     PlatformFile file = {0};
-    PathView path = PATH_LIT(TEST_DIR "/delete.txt");
-    ASSERT_TRUE_MSG(create_directory(PATH_LIT(TEST_DIR), &err), err.message);
+    PathView path = PATH_VIEW(TEST_DIR "/delete.txt");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
     ASSERT_TRUE_MSG(create_file(path, &file, &err), err.message);
     ASSERT_TRUE_MSG(close_file(&file, &err), err.message);
 
@@ -1934,8 +1986,8 @@ UTEST(Files, GetFileTimeReadsAnOpenFile)
 {
     Error err = {0};
     PlatformFile file = {0};
-    PathView path = PATH_LIT(TEST_DIR "/stamp.txt");
-    ASSERT_TRUE_MSG(create_directory(PATH_LIT(TEST_DIR), &err), err.message);
+    PathView path = PATH_VIEW(TEST_DIR "/stamp.txt");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
     ASSERT_TRUE_MSG(create_file(path, &file, &err), err.message);
     ASSERT_TRUE_MSG(close_file(&file, &err), err.message);
 
@@ -1970,7 +2022,7 @@ bool get_file_time(PlatformFile *file, FileTimeStamp *out, Error *err)
 #endif
     FileTimeStamp seconds = (FileTimeStamp)modified.tv_sec;
     FileTimeStamp nanoseconds = (FileTimeStamp)modified.tv_nsec;
-    *out = seconds * 1000000000u + nanoseconds;
+    *out = (seconds * 1000000000u) + nanoseconds;
     return true;
 }
 ```
@@ -2023,12 +2075,12 @@ UTEST(Files, FileTimeChangesAfterRewrite)
 {
     Error err = {0};
     PlatformFile file = {0};
-    PathView path = PATH_LIT(TEST_DIR "/rewrite.txt");
-    ASSERT_TRUE_MSG(create_directory(PATH_LIT(TEST_DIR), &err), err.message);
+    PathView path = PATH_VIEW(TEST_DIR "/rewrite.txt");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(TEST_DIR), &err), err.message);
 
     FileTimeStamp before = 0;
     ASSERT_TRUE_MSG(create_file(path, &file, &err), err.message);
-    ASSERT_TRUE_MSG(write_file(&file, BYTE_LIT("hp 37"), &err), err.message);
+    ASSERT_TRUE_MSG(write_file(&file, BYTE_VIEW("hp 37"), &err), err.message);
     ASSERT_TRUE_MSG(close_file(&file, &err), err.message);
     ASSERT_TRUE_MSG(file_time(path, &before, &err), err.message);
 
@@ -2037,7 +2089,7 @@ UTEST(Files, FileTimeChangesAfterRewrite)
 
     FileTimeStamp after = 0;
     ASSERT_TRUE_MSG(create_file(path, &file, &err), err.message);
-    ASSERT_TRUE_MSG(write_file(&file, BYTE_LIT("hp 38"), &err), err.message);
+    ASSERT_TRUE_MSG(write_file(&file, BYTE_VIEW("hp 38"), &err), err.message);
     ASSERT_TRUE_MSG(close_file(&file, &err), err.message);
     ASSERT_TRUE_MSG(file_time(path, &after, &err), err.message);
 
@@ -2070,7 +2122,27 @@ bool file_time(PathView path, FileTimeStamp *out, Error *err)
 }
 ```
 
-Copy the identical function into `posix.c`. When reading the time fails, the file still gets closed, but into a throwaway `Error`, so the caller sees why the read failed rather than a secondary close message.
+Copy the identical function into `posix.c`:
+
+```c file:posix.c
+bool file_time(PathView path, FileTimeStamp *out, Error *err)
+{
+    PlatformFile file;
+    if (!open_file(path, &file, err)) {
+        return false;
+    }
+
+    if (!get_file_time(&file, out, err)) {
+        /* Still close the handle; the get_file_time message is the one worth keeping. */
+        Error ignored = {0};
+        close_file(&file, &ignored);
+        return false;
+    }
+    return close_file(&file, err);
+}
+```
+
+When reading the time fails, the file still gets closed, but into a throwaway `Error`, so the caller sees why the read failed rather than a secondary close message.
 
 > [!success] Green
 > Rerun. All twelve `Files` tests pass.
@@ -2265,7 +2337,7 @@ UTEST(Process, RunProcessMissingProgram)
 }
 ```
 
-On Windows nothing starts, so `run_process` returns `false` with `err=2`. On POSIX, `fork` and `exec` of `/bin/sh` both succeed; the *shell* can't find the program, prints `sh: no_such_program_37: command not found`, and exits with 127, as the [shell's exit-status rules](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_08_02) require. Either way the builder sees a failure: `false` on one platform, a nonzero code on the other. You'll see that `sh:` line in the POSIX test output; it's expected.
+On Windows nothing starts, so `run_process` returns `false` with `err=2`. On POSIX, `fork` and `exec` of `/bin/sh` both succeed; the *shell* can't find the program, prints a line such as `sh: 1: no_such_program_37: not found` (Ubuntu's `dash`) or `sh: no_such_program_37: command not found` (`bash`, macOS), and exits with 127, as the [shell's exit-status rules](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_08_02) require. Either way the builder sees a failure: `false` on one platform, a nonzero code on the other. You'll see that `sh:` line in the POSIX test output; it's expected.
 
 This passes on its first run. **Mutation check (Windows):** drop the command from the `CreateProcessA` error message. The `strstr` check fails. Undo it.
 
@@ -2439,10 +2511,10 @@ When a later lesson shows an older file signature, use this lesson's contract, n
 
 | Older snippet | Use instead |
 | --- | --- |
-| `file_time(S("out/x.dll"), &stamp, &err)` | `file_time(PATH_LIT("out/x.dll"), &stamp, &err)`; likewise for other path-taking file calls. |
+| `file_time(S("out/x.dll"), &stamp, &err)` | `file_time(PATH_VIEW("out/x.dll"), &stamp, &err)`; likewise for other path-taking file calls. |
 | `String path` assembled at runtime | Prefer `path_join`. To borrow an already assembled `String text`, use `(PathView){ .data = text.data, .length = text.length }`. |
 | `read_file(&file, data, cap, &n, &err)` | Pass `BYTE_BUFFER(array)` or a `ByteBuffer` constructed at allocation. Receive a `ByteView bytes`; use `bytes.length` for the count. To hand known text to the parser, borrow `(String){ .data = (const char *)bytes.data, .length = bytes.length }`. |
-| `write_file(&file, data, n, &err)` | Pass a `ByteView` from a producer, `BYTE_LIT("text")`, or explicitly borrow text as `(ByteView){ .data = (const unsigned char *)text.data, .length = text.length }`. |
+| `write_file(&file, data, n, &err)` | Pass a `ByteView` from a producer, `BYTE_VIEW("text")`, or explicitly borrow text as `(ByteView){ .data = (const unsigned char *)text.data, .length = text.length }`. |
 
 Use the same rule in your own APIs: grouped storage or a typed span, never parallel pointer and size parameters for the same memory range.
 
@@ -2458,7 +2530,7 @@ Use the same rule in your own APIs: grouped storage or a typed span, never paral
 - Files round-trip through `PathView`, `ByteBuffer`, and `ByteView`, a slice that isn't NUL-terminated opens the right file, and a rewritten file gets a new timestamp once you allow for the file system's clock.
 - `build` runs the compiler and the tests through `run_process` and fails with status 1 when either one fails.
 
-What you haven't proved: which pages are physically resident (no test may touch uncommitted memory to find out), that commit failures near the machine's limit are reported well, or anything about `posix.c` on the OS you didn't build on. That's checked the first time you start `devenv` there. **Next:** [02 · Arena](02-arena-tutorial.md) hands out aligned slices of a block, the kind `commit_pages` gives you.
+What you haven't proved: which pages are physically resident (no test may touch uncommitted memory to find out), that commit failures near the machine's limit are reported well, or anything about `posix.c` on the OS you didn't build on. That's checked the first time you start `devenv` there. **Next:** [02 · Arena](02-arena-tutorial.md) hands out aligned slices of a block, the kind `commit_pages` gives you. Optional, any time after §4.7: [01a · Enum kinds](01a-enum-validation-tutorial.md) makes a zeroed or closed `PlatformFile` an error and turns enum mistakes into build errors.
 
 ## Sources and further reading
 

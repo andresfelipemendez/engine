@@ -4,7 +4,7 @@ Build toward one observable result: **you save an engine source, and a running h
 
 ## Four programs
 
-![devenv.exe watches source files and runs build.exe, the only program that runs a compiler. build.exe compiles the test program, and links the engine to engine.tmp.dll and renames it over out/engine.dll, one fixed name. devenv.exe runs the test program after a green build. It also opens the text editor, starts engine.exe, the host, and opens raddbg attached to it. engine.exe loads its own copy, engine_pid.dll. When engine.dll gets a new time it snapshots the old layout and state, unloads the copy, copies engine.dll over it, loads it, reads the new layout, and migrates the state itself. The tests call the same reload functions as engine.exe.](diagrams/dev-loop-programs.svg)
+![devenv.exe watches source files and runs build.exe, the only program that runs a compiler. build.exe compiles the test program, and links the engine to engine_build_<unixtime>.dll, with its own PDB, and renames the DLL over out/engine.dll, one fixed name. devenv.exe runs the test program after a green build. It also opens the text editor, starts engine.exe, the host, and opens raddbg attached to it. engine.exe loads its own copy, engine_pid.dll. When engine.dll gets a new time it snapshots the old layout and state, unloads the copy, copies engine.dll over it, loads it, reads the new layout, and migrates the state itself. The tests call the same reload functions as engine.exe.](diagrams/dev-loop-programs.svg)
 
 | Program | Source | What it does | What it never does |
 | --- | --- | --- | --- |
@@ -15,11 +15,13 @@ Build toward one observable result: **you save an engine source, and a running h
 
 `devenv` starts the host process but never tells it to reload. Reloads go through the disk: `build.exe` renames a finished build over `out\engine.dll`, and the host notices the new file time. So you can also start `out\engine.exe` by hand, and it behaves the same.
 
-These are exercises, not a list of features already implemented. Lesson 00 bootstraps using the old solution paths. [Lesson 01 §0](01-platform-layer-tutorial.md#0.%20Move%20the%20library%20and%20tests%20to%20the%20repository%20root) moves the active library to `memory/` and tests and fixtures to `memory_test/`. Keep build outputs in `out/` (already ignored by git). If a later lesson still uses the `memorymigration/` prefix or older file signatures, use the path translation in Lesson 01 §0 and the [API mapping in §7](01-platform-layer-tutorial.md#7.%20Improve%20%60devenv.c%60).
+These are exercises, not a list of features already implemented. The library lives in `memory/` and its tests and fixtures in `memory_test/`, both at the repository root. Keep build outputs in `out/` (already ignored by git). If a later lesson uses older file signatures, use the [API mapping in Lesson 01 §7](01-platform-layer-tutorial.md#7.%20Improve%20%60devenv.c%60).
 
 ## How the lessons build and test
 
 There is no IDE project. `build.bat` (Windows) or `build.sh` (POSIX) compiles one file, `devenv.c`; run it on a fresh clone and after changing `devenv.c`. Then start `.\devenv.exe` (POSIX: `./devenv`) once. From there, **every build is a save**: you never call `build.exe`. `devenv` starts in Lesson 00 as a small watcher, and [later lessons improve it](00-bootstrap-tutorial.md#9.%20How%20%60devenv%60%20grows) step by step. On every save it compiles `build.c`, runs the builder, and runs the C99 test program. To run one test set, call the test program with a filter. Tests use the single header [`utest.h`](https://github.com/sheredom/utest.h). Memory comes from the platform layer (`reserve_pages` / `commit_pages`), never from `malloc`, and every test begins with `Arena *arena = test_arena_reset();` on one shared arena. Files go through `platform.h`, never `stdio.h`.
+
+To run the same tests on Linux, x64 under WSL and ARM64 on the Raspberry Pi, see [Run the tests on Linux](run-tests-on-linux.md): a script copies the checkout to both machines, and each runs its own `devenv`.
 
 ## Pick up where you left off
 
@@ -32,7 +34,8 @@ At each red–green checkpoint, run the named test before changing the implement
 | Step | Lesson | Move on when… |
 | --- | --- | --- |
 | 00 | [Bootstrap: save a file, see the tests run](00-bootstrap-tutorial.md) | The Visual Studio projects are gone, a deliberately failing test makes `devenv` print `FAIL`, and the fixed test prints `PASS`. `devenv` reruns the tests about a second after a save, from any terminal, and runs `vcvars64.bat` only when its saved compiler paths stop working. |
-| 01 | [Platform layer: pages, files, and processes](01-platform-layer-tutorial.md) | The bootstrap test passes after moving `memory/` and `memory_test/` to the root. A 32 GB reservation works with only one committed page; typed buffers and paths round-trip a file without truncation; `build.c` and `devenv.c` use the tested `run_process` instead of `system()`. |
+| 01 | [Platform layer: pages, files, and processes](01-platform-layer-tutorial.md) | A 32 GB reservation works with only one committed page; typed buffers and paths round-trip a file without truncation; `build.c` and `devenv.c` use the tested `run_process` instead of `system()`. |
+| 01a | [Enum kinds: let the compiler check them, check the edges yourself](01a-enum-validation-tutorial.md) *(optional)* | `platform_kind_name` names every kind and returns `invalid` for anything else; a `switch` that misses an enumerator and an assignment from another enum type stop the build (`/we4062 /we5286`, `-Werror=switch -Werror=enum-conversion`); a zeroed or closed `PlatformFile` is refused with `got kind none` before its handle reaches the OS. Needs Lesson 01 through §4.7. |
 | 02 | [Arena allocation](02-arena-tutorial.md) | utest checks alignment, non-overlap, and that a failed allocation leaves the cursor unchanged. |
 | 03 | [Lifetimes and the shared test arena](03-lifetimes-tutorial.md) | One reservation feeds a lifetime arena and a frame arena; a frame reset reuses the same bytes; every test starts from `test_arena_reset()`, which poisons the previous test's bytes. |
 | 04 | [Watch: give `devenv` tested change detection](04-test-watch-tutorial.md) | The builder's command assembly and change detection are public and tested; the builder only builds; `devenv` runs on those functions, calls the test program only after a green build, and names the directory that changed. |

@@ -9,7 +9,7 @@
 >
 > 🔍 **Zoom** with the mouse wheel and watch 9-pixel text stay sharp at 9× its size, from the same data.
 
-**Prerequisites.** Lesson [23](23-how-slug-works-tutorial.md): `slug.c` with 16 passing tests.
+**Prerequisites.** Lesson [23](23-how-slug-works-tutorial.md): `slug.c` with its 16 tests passing (Slug's own; Lesson 23 §2 explains the count).
 
 ## Where this fits
 
@@ -230,7 +230,7 @@ static size_t read_font(void)
 
 static SlugAtlas font_atlas(void)
 {
-    SlugAtlas atlas = { font_curves, 0, SLUG_TEXTURE_WIDTH * 4, font_bands, 0, SLUG_TEXTURE_WIDTH * 8 };
+    SlugAtlas atlas = { .curves = font_curves, .curve_count = 0, .curve_capacity = SLUG_TEXTURE_WIDTH * 4, .bands = font_bands, .band_count = 0, .band_capacity = SLUG_TEXTURE_WIDTH * 8 };
     return atlas;
 }
 
@@ -447,16 +447,16 @@ static int glyph_quads(const stbtt_fontinfo *info, int codepoint, float em, Slug
             count = -1;
             break;
         }
-        SlugPoint p1 = { x, y };
-        SlugPoint p3 = { nx, ny };
+        SlugPoint p1 = { .x = x, .y = y };
+        SlugPoint p3 = { .x = nx, .y = ny };
         SlugPoint p2 = p3;
         if (v[i].type == STBTT_vcurve) {
-            p2 = (SlugPoint){ (float)v[i].cx * em, (float)v[i].cy * em };
+            p2 = (SlugPoint){ .x = (float)v[i].cx * em, .y = (float)v[i].cy * em };
         }
         // A zero-length line adds nothing; stb_truetype emits one when a
         // contour already ends at its start.
         if ((p1.x != p3.x) || (p1.y != p3.y) || (p2.x != p3.x) || (p2.y != p3.y)) {
-            out[count] = (SlugQuad){ p1, p2, p3 };
+            out[count] = (SlugQuad){ .p1 = p1, .p2 = p2, .p3 = p3 };
             count += 1;
         }
         x = nx;
@@ -706,7 +706,7 @@ static void init(void)
         .logger.func = slog_func,
     });
 
-    SlugAtlas atlas = { curve_texels, 0, CURVE_TEXELS, band_texels, 0, BAND_TEXELS };
+    SlugAtlas atlas = { .curves = curve_texels, .curve_count = 0, .curve_capacity = CURVE_TEXELS, .bands = band_texels, .band_count = 0, .band_capacity = BAND_TEXELS };
     Error err = { 0 };
     if (!read_binary_file("third_party/fonts/Audiowide-Regular.ttf", font_file, sizeof(font_file))) {
         sapp_quit();

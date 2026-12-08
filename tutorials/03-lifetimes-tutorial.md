@@ -42,9 +42,9 @@ The carving needs one new operation: take a range out of a parent arena and trea
 
 `arena_split` carves `bytes` out of `parent` and turns them into `child`. To the parent, the child is one ordinary allocation; to the child, those bytes are its whole capacity. When the bytes don't fit, it returns `false` and changes neither arena.
 
-Open `memorymigration/memory/arena.h`. Add `#include <stdbool.h>` after `#include <stddef.h>`, then add both declarations after `arena_alloc`:
+Open `memory/arena.h`. Add `#include <stdbool.h>` after `#include <stddef.h>`, then add both declarations after `arena_alloc`:
 
-```c file:memorymigration/memory/arena.h
+```c file:memory/arena.h
 #ifndef ARENA_H
 #define ARENA_H
 
@@ -64,9 +64,9 @@ void arena_reset(Arena *arena);
 #endif
 ```
 
-Add compiling stubs at the end of `memorymigration/memory/arena.c`:
+Add compiling stubs at the end of `memory/arena.c`:
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 // ... existing arena_init and arena_alloc ...
 
 bool arena_split(Arena *parent, size_t bytes, size_t alignment, Arena *child)
@@ -88,9 +88,9 @@ These tests go in `arena_test.c` with the other `Arena.*` tests, so `--filter=Ar
 
 ### 2.1 Carve the child from the front
 
-Append to `memorymigration/memory_test/arena_test.c`:
+Append to `memory_test/arena_test.c`:
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing Arena tests from Lesson 02 ...
 
 UTEST(Arena, SplitCarvesTheChildFromTheParent)
@@ -123,7 +123,7 @@ On Windows, write `out\memory_test.exe --filter=Arena.Split*`. On POSIX, keep th
 
 Fake it: the only fixture so far starts from an empty parent, so carving from `parent->base` passes.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 bool arena_split(Arena *parent, size_t bytes, size_t alignment, Arena *child)
 {
     (void)alignment;
@@ -141,7 +141,7 @@ bool arena_split(Arena *parent, size_t bytes, size_t alignment, Arena *child)
 
 The fake ignores anything the parent already handed out. That breaks as soon as the lifetime arena isn't the first thing carved. This test allocates 3 bytes first, then asks for an 8-aligned child. The child must start after those 3 bytes, on an 8-byte boundary, and the parent's next allocation must land after the child.
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing Arena.SplitCarvesTheChildFromTheParent ...
 
 UTEST(Arena, SplitStartsAfterEarlierAllocations)
@@ -172,7 +172,7 @@ The checks don't depend on where `storage` happens to start: the test compares a
 
 The parent already knows how to find the next aligned free byte and how to check the fit: that's `arena_alloc`. Use it, still without handling failure:
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 bool arena_split(Arena *parent, size_t bytes, size_t alignment, Arena *child)
 {
     /* The child's bytes are an ordinary allocation from the parent. */
@@ -188,7 +188,7 @@ bool arena_split(Arena *parent, size_t bytes, size_t alignment, Arena *child)
 
 When the parent is too full, `arena_alloc` returns `NULL` and leaves `used` alone (Lesson 02). The current `arena_split` ignores that and builds a child with a `NULL` base and a nonzero capacity: an arena that will crash the first caller that trusts it.
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing Arena.SplitStartsAfterEarlierAllocations ...
 
 UTEST(Arena, SplitThatDoesNotFitLeavesBothArenasUnchanged)
@@ -215,7 +215,7 @@ The test never writes through `child.base`, so the red is safe even though the b
 
 Check the allocation before building the child:
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 bool arena_split(Arena *parent, size_t bytes, size_t alignment, Arena *child)
 {
     /* Alignment and the fit check come from arena_alloc, which leaves parent alone on failure. */
@@ -237,7 +237,7 @@ bool arena_split(Arena *parent, size_t bytes, size_t alignment, Arena *child)
 
 `arena_reset` is the frame arena's whole job: forget every allocation, keep the bytes. It doesn't zero anything. Clearing memory you're about to overwrite would cost time proportional to what was used, every frame.
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing Arena.SplitThatDoesNotFitLeavesBothArenasUnchanged ...
 
 UTEST(Arena, ResetReturnsTheBaseAgain)
@@ -259,7 +259,7 @@ UTEST(Arena, ResetReturnsTheBaseAgain)
 > [!failure] Red
 > With the stub, `used` is still `16 + 8 = 24` (clang: `Actual : 0 vs 24`), and the next 16-byte allocation returns `storage + 24`, not `first`.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 // ... existing arena_split ...
 
 void arena_reset(Arena *arena)
@@ -283,12 +283,12 @@ Open `build.c`. In **both** branches of `COMPILE_TESTS`, add `lifetimes_test.c` 
 
 ```c file:build.c
 #ifdef _WIN32
-// ... existing COMPILE_TESTS lines through memorymigration\\memory\\arena.c ...
-    " memorymigration\\memory_test\\lifetimes_test.c"                     \
+// ... existing COMPILE_TESTS lines through memory\\arena.c ...
+    " memory_test\\lifetimes_test.c"                                      \
 // ... existing msvc.c line ...
 #else
-// ... existing COMPILE_TESTS lines through memorymigration/memory/arena.c ...
-    " memorymigration/memory_test/lifetimes_test.c"                       \
+// ... existing COMPILE_TESTS lines through memory/arena.c ...
+    " memory_test/lifetimes_test.c"                                       \
 // ... existing posix.c line ...
 #endif
 ```
@@ -297,12 +297,12 @@ Each new line starts with a space and ends with `\`, like its neighbours (Lesson
 
 ### 3.2 The frame loop
 
-Create `memorymigration/memory_test/lifetimes_test.c`. This test plays engine: reserve once, commit once, carve two arenas, run three frames.
+Create `memory_test/lifetimes_test.c`. This test plays engine: reserve once, commit once, carve two arenas, run three frames.
 
-```c file:memorymigration/memory_test/lifetimes_test.c
+```c file:memory_test/lifetimes_test.c
 #include "utest.h"
 #include "arena.h"
-#include "platform.h"
+#include "../platform.h"
 #include <string.h>
 
 UTEST(Lifetimes, FrameArenaReusesTheSameBytesEveryFrame)
@@ -362,7 +362,7 @@ That `192` is the leak you'd get without a frame arena: memory that grows every 
 
 Before you run the next test, predict what `kept` reads.
 
-```c file:memorymigration/memory_test/lifetimes_test.c
+```c file:memory_test/lifetimes_test.c
 // ... existing Lifetimes.FrameArenaReusesTheSameBytesEveryFrame ...
 
 UTEST(Lifetimes, FramePointerSeesTheNextFramesData)
@@ -401,7 +401,7 @@ So the bug is logical, not a memory-safety violation. That makes it worse in one
 
 If a value must outlive the frame, copy it into an arena that does:
 
-```c file:memorymigration/memory_test/lifetimes_test.c
+```c file:memory_test/lifetimes_test.c
 // ... existing Lifetimes.FramePointerSeesTheNextFramesData ...
 
 UTEST(Lifetimes, CopyIntoTheLifetimeArenaSurvivesReset)
@@ -451,16 +451,16 @@ One addition makes it better than a plain frame arena: **poison**. `arena_reset`
 
 ### 4.1 Declare the API and add the files to the build
 
-The test arena is test infrastructure, not engine code, so it lives in `memorymigration/memory_test/`. Create the header:
+The test arena is test infrastructure, not engine code, so it lives in `memory_test/`. Create the header:
 
-```c file:memorymigration/memory_test/test_arena.h
+```c file:memory_test/test_arena.h
 #ifndef TEST_ARENA_H
 #define TEST_ARENA_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include "arena.h"
-#include "error.h"
+#include "../error.h"
 
 /* Call once, from main, before any test runs. */
 bool test_arena_init(size_t reserve_bytes, size_t commit_bytes, Error *err);
@@ -470,11 +470,11 @@ Arena *test_arena_reset(void);
 #endif
 ```
 
-Create `memorymigration/memory_test/test_arena.c` with stubs. The `init` stub fails on purpose, with a message, so you can see the failure path in `main` work before anything else:
+Create `memory_test/test_arena.c` with stubs. The `init` stub fails on purpose, with a message, so you can see the failure path in `main` work before anything else:
 
-```c file:memorymigration/memory_test/test_arena.c
+```c file:memory_test/test_arena.c
 #include "test_arena.h"
-#include "platform.h"
+#include "../platform.h"
 #include <stdio.h>
 
 bool test_arena_init(size_t reserve_bytes, size_t commit_bytes, Error *err)
@@ -493,9 +493,9 @@ Arena *test_arena_reset(void)
 
 `<stdio.h>` is there because `SET_ERROR` expands to `snprintf`.
 
-Create `memorymigration/memory_test/test_arena_test.c` with only the include for now. Its tests come in §4.4.
+Create `memory_test/test_arena_test.c` with only the include for now. Its tests come in §4.4.
 
-```c file:memorymigration/memory_test/test_arena_test.c
+```c file:memory_test/test_arena_test.c
 #include "utest.h"
 ```
 
@@ -504,13 +504,13 @@ Add both files to `build.c`, after `lifetimes_test.c` and before the platform so
 ```c file:build.c
 #ifdef _WIN32
 // ... existing COMPILE_TESTS lines through lifetimes_test.c ...
-    " memorymigration\\memory_test\\test_arena.c"                         \
-    " memorymigration\\memory_test\\test_arena_test.c"                    \
+    " memory_test\\test_arena.c"                                          \
+    " memory_test\\test_arena_test.c"                                     \
 // ... existing msvc.c line ...
 #else
 // ... existing COMPILE_TESTS lines through lifetimes_test.c ...
-    " memorymigration/memory_test/test_arena.c"                           \
-    " memorymigration/memory_test/test_arena_test.c"                      \
+    " memory_test/test_arena.c"                                           \
+    " memory_test/test_arena_test.c"                                      \
 // ... existing posix.c line ...
 #endif
 ```
@@ -519,7 +519,7 @@ Add both files to `build.c`, after `lifetimes_test.c` and before the platform so
 
 `UTEST_MAIN()` expands to two things: `UTEST_STATE();`, which defines utest's global test list, and a `main` that only calls `utest_main`. You need a step between them, so write them out. Replace the whole file:
 
-```c file:memorymigration/memory_test/test_main.c
+```c file:memory_test/test_main.c
 #include <stdio.h>
 #include "utest.h"
 #include "test_arena.h"
@@ -557,9 +557,9 @@ The semicolon after `UTEST_STATE()` is required: under MSVC the macro ends with 
 
 Replace the whole of `test_arena.c`:
 
-```c file:memorymigration/memory_test/test_arena.c
+```c file:memory_test/test_arena.c
 #include "test_arena.h"
-#include "platform.h"
+#include "../platform.h"
 
 /* Never released: the OS reclaims the reservation when the test program exits. */
 static Arena shared_arena;
@@ -600,10 +600,10 @@ These tests run inside the program that uses the shared arena, which is the poin
 
 **Return the shared arena.** Add the first test to `test_arena_test.c`:
 
-```c file:memorymigration/memory_test/test_arena_test.c
+```c file:memory_test/test_arena_test.c
 #include "utest.h"
 #include "test_arena.h"
-#include "platform.h"
+#include "../platform.h"
 #include <string.h>
 
 UTEST(TestArena, ReturnsTheSharedArena)
@@ -626,7 +626,7 @@ In `test_arena_reset`, replace `return NULL;` with `return &shared_arena;`.
 
 **Empty it.** Append:
 
-```c file:memorymigration/memory_test/test_arena_test.c
+```c file:memory_test/test_arena_test.c
 // ... existing TestArena.ReturnsTheSharedArena ...
 
 UTEST(TestArena, ResetEmptiesTheArena)
@@ -645,7 +645,7 @@ UTEST(TestArena, ResetEmptiesTheArena)
 
 Reuse §2.4:
 
-```c file:memorymigration/memory_test/test_arena.c
+```c file:memory_test/test_arena.c
 Arena *test_arena_reset(void)
 {
     arena_reset(&shared_arena);
@@ -658,7 +658,7 @@ Arena *test_arena_reset(void)
 
 **Poison what the last test used.** Append:
 
-```c file:memorymigration/memory_test/test_arena_test.c
+```c file:memory_test/test_arena_test.c
 // ... existing TestArena.ResetEmptiesTheArena ...
 
 UTEST(TestArena, ResetPoisonsTheBytesTheLastTestUsed)
@@ -681,11 +681,11 @@ This test reads through a pointer kept across a reset on purpose: §3.3's bug, u
 > [!failure] Red
 > Both checks fail with the old values: `Actual : 205 vs 17` (`0xCD` is `205`, `0x11` is `17`). Under MSVC you see only the file and line; the numbers appear under clang.
 
-Add `#include <string.h>` after `#include "platform.h"` in `test_arena.c`, a name for the value, and the `memset`:
+Add `#include <string.h>` after `#include "../platform.h"` in `test_arena.c`, a name for the value, and the `memset`:
 
-```c file:memorymigration/memory_test/test_arena.c
+```c file:memory_test/test_arena.c
 #include "test_arena.h"
-#include "platform.h"
+#include "../platform.h"
 #include <string.h>
 
 #define TEST_ARENA_POISON 0xCD
@@ -706,7 +706,7 @@ Arena *test_arena_reset(void)
 
 **Poison the bytes no test has touched yet.** Why only `[0, used)`? Because poisoning all 64 MB before every test would cost a 64 MB `memset` per test, hundreds of times. But that leaves a gap. Fresh pages from the OS read `0`. A test that reads uninitialized byte 150 sees `0` when it runs alone and `0xCD` when an earlier test happened to use 200 bytes: exactly the order dependence poison was meant to remove. Close the gap once, at init. Append:
 
-```c file:memorymigration/memory_test/test_arena_test.c
+```c file:memory_test/test_arena_test.c
 // ... existing TestArena.ResetPoisonsTheBytesTheLastTestUsed ...
 
 UTEST(TestArena, BytesNoTestTouchedArePoisonToo)
@@ -723,7 +723,7 @@ UTEST(TestArena, BytesNoTestTouchedArePoisonToo)
 
 In `test_arena_init`, poison the whole committed range before initializing the arena:
 
-```c file:memorymigration/memory_test/test_arena.c
+```c file:memory_test/test_arena.c
 bool test_arena_init(size_t reserve_bytes, size_t commit_bytes, Error *err)
 {
     // ... existing reserve_pages and commit_pages checks ...
@@ -741,7 +741,7 @@ Now one invariant holds between tests: **every committed byte reads `0xCD`**. In
 
 **A failed init keeps the arena you have.** The local `PlatformPages` in `test_arena_init` was a design choice; pin it with a test. Committing two pages of a one-page reservation must fail (Lesson 01's `commit_pages` refuses to commit past the reservation):
 
-```c file:memorymigration/memory_test/test_arena_test.c
+```c file:memory_test/test_arena_test.c
 // ... existing TestArena.BytesNoTestTouchedArePoisonToo ...
 
 UTEST(TestArena, FailedInitKeepsTheSharedArena)
@@ -803,7 +803,7 @@ This is a preview: `MemoryBlock` arrives in Lesson 05. Two rules come with it:
 
 Lesson 02 used the `AlignedBytes16` union to get an 8-aligned stack buffer without C11's `_Alignas`. The shared test arena gives you aligned bytes directly, so retire the union. In each `arena_test.c` test that declares `AlignedBytes16 storage;`, replace that line with:
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
     /* 16 real bytes on an 8-byte boundary, from the shared test arena. */
     unsigned char *bytes = arena_alloc(test_arena_reset(), 16, 8);
     ASSERT_TRUE(bytes != NULL);

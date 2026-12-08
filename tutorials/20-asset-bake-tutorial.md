@@ -13,9 +13,9 @@
 >
 > 🏗️ **Bake** on every full build, so saving a model or the manifest rebuilds the pack.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md). You need, from Lesson 01, `open_file`, `create_file`, `read_file`, `write_file`, `close_file`, and `create_directory`, with `ByteView`, `ByteBuffer`, `PathView`, `PATH_LIT`, and `BYTE_LIT`; from Lesson 02, `arena_init` and `arena_alloc`; from Lesson 03, `test_arena_reset()`; from Lesson 04, the builder's test file list and `devenv`'s watched directories. Nothing here needs Lessons 05–19, so you can do this lesson right after 04. §10 adds a step to the builder; if you've done Lesson 17, it goes next to `build_engine`.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md). You need, from Lesson 01, `open_file`, `create_file`, `read_file`, `write_file`, `close_file`, and `create_directory`, with `ByteView`, `ByteBuffer`, `PathView`, `PATH_VIEW`, and `BYTE_VIEW`; from Lesson 02, `arena_init` and `arena_alloc`; from Lesson 03, `test_arena_reset()`; from Lesson 04, the builder's test file list and `devenv`'s watched directories. Nothing here needs Lessons 05–19, so you can do this lesson right after 04. §10 adds a step to the builder; if you've done Lesson 17, it goes next to `build_engine`.
 
-The paths are the repository-root layout from [Lesson 01 §0](01-platform-layer-tutorial.md#0.%20Move%20the%20library%20and%20tests%20to%20the%20repository%20root): library code in `memory/`, tests in `memory_test/`.
+Paths are relative to the repository root: library code in `memory/`, tests in `memory_test/`.
 
 ## Where this fits
 
@@ -381,7 +381,7 @@ UTEST(AssetTables, RefusesLimitsTheArenaCannotHold)
 ```
 
 > [!failure] Red
-> `out\memory_test.exe --filter=AssetTables.*`: the first test stops at its `ASSERT` with `Message : asset_tables_init: not implemented`. The second passes already: the stub returns `false` and takes nothing. It's there to fail when the real version leaks. Its limits are chosen so that some tables fit and one doesn't, which is the case a leak needs.
+> `out\memory_test.exe --filter=AssetTables.*`: the first test stops at its `ASSERT` with `Message : asset_tables_init: not implemented`. The second fails only at its last check, the `strstr`: the stub returns `false` and takes nothing, so the first two pass, but its message doesn't say how many bytes were left. Its other job is to fail when the real version leaks. Its limits are chosen so that some tables fit and one doesn't, which is the case a leak needs.
 
 Take each table, check them all at once, and on any failure rewind the arena to where it was:
 
@@ -428,7 +428,7 @@ UTEST(ReadAssetFile, ReadsTheWholeFile)
     Arena *arena = test_arena_reset();
     Error err = {0};
     ByteView glb = {0};
-    ASSERT_TRUE_MSG(read_asset_file(PATH_LIT(KIT_DIR "/terrain.glb"), arena, 1u << 20, &glb, &err), err.message);
+    ASSERT_TRUE_MSG(read_asset_file(PATH_VIEW(KIT_DIR "/terrain.glb"), arena, 1u << 20, &glb, &err), err.message);
     EXPECT_EQ((size_t)1556, glb.length);
     EXPECT_EQ(0, memcmp(glb.data, "glTF", 4));
 }
@@ -438,7 +438,7 @@ UTEST(ReadAssetFile, RefusesAFileThatFillsTheBuffer)
     Arena *arena = test_arena_reset();
     Error err = {0};
     ByteView glb = {0};
-    EXPECT_FALSE(read_asset_file(PATH_LIT(KIT_DIR "/terrain.glb"), arena, 1556, &glb, &err));
+    EXPECT_FALSE(read_asset_file(PATH_VIEW(KIT_DIR "/terrain.glb"), arena, 1556, &glb, &err));
     EXPECT_EQ((size_t)0, arena->used);
 }
 ```
@@ -509,7 +509,7 @@ UTEST(AssetBake, TerrainIsOneModelWithOnePart)
     Arena *arena = test_arena_reset();
     Error err = {0};
     AssetTables t;
-    ASSERT_TRUE_MSG(BakeOne(arena, &t, PATH_LIT("terrain"), PATH_LIT(KIT_DIR "/terrain.glb"), &err), err.message);
+    ASSERT_TRUE_MSG(BakeOne(arena, &t, PATH_VIEW("terrain"), PATH_VIEW(KIT_DIR "/terrain.glb"), &err), err.message);
     ASSERT_EQ(1u, t.model_count);
     EXPECT_EQ(1u, t.part_count);
     EXPECT_EQ(1u, t.mesh_count);
@@ -910,7 +910,7 @@ UTEST(AssetBake, TheRootPartSitsAtTheOrigin)
     Arena *arena = test_arena_reset();
     Error err = {0};
     AssetTables t;
-    ASSERT_TRUE_MSG(BakeOne(arena, &t, PATH_LIT("terrain"), PATH_LIT(KIT_DIR "/terrain.glb"), &err), err.message);
+    ASSERT_TRUE_MSG(BakeOne(arena, &t, PATH_VIEW("terrain"), PATH_VIEW(KIT_DIR "/terrain.glb"), &err), err.message);
     ASSERT_EQ(1u, t.part_count);
     EXPECT_EQ(0.0f, t.parts[0].translation[0]);
     EXPECT_EQ(0.0f, t.parts[0].translation[2]);
@@ -923,7 +923,7 @@ UTEST(AssetBake, TheRootPartSitsAtTheOrigin)
 `EXPECT_EQ` on floats is exact. That's right here: the expected values are copies of exact numbers, not the results of arithmetic.
 
 > [!failure] Red
-> `Expected : (0.0f) == (t.parts[0].translation[0])`, `Actual : 0.000000 vs 2.000000`, and `0.000000 vs 1.500000` for z (clang's wording; MSVC prints the expression and the line).
+> `Expected : (0.0f) == (t.parts[0].translation[0])`, `Actual : 0.000000 vs 2.000000`, and `0.000000 vs 1.500000` for z (from a C11 build, Lesson 00 §2; MSVC prints only the file, the line, and `Failure (Expected == Actual)`, once for x and once for z).
 
 Every model in the file is placed at (2, 0, 1.5), as if Kenney's scene had a grid cell there. Where a unit stands is a fact about the scene, not the model. Keep the root's rotation and scale (three models scale their root), and drop only its translation:
 
@@ -957,7 +957,7 @@ UTEST(AssetBake, PrimitivesCopyOnlyTheVerticesTheyUse)
     Arena *arena = test_arena_reset();
     Error err = {0};
     AssetTables t;
-    ASSERT_TRUE_MSG(BakeOne(arena, &t, PATH_LIT("astronautA"), PATH_LIT(KIT_DIR "/astronautA.glb"), &err),
+    ASSERT_TRUE_MSG(BakeOne(arena, &t, PATH_VIEW("astronautA"), PATH_VIEW(KIT_DIR "/astronautA.glb"), &err),
                     err.message);
     /* 18 primitives point into 6 shared vertex lists of 1,302 vertices in all. */
     EXPECT_EQ(496u, t.vertex_count);
@@ -1040,7 +1040,7 @@ UTEST(AssetBake, TerrainKeepsItsTrianglesAndColor)
     Arena *arena = test_arena_reset();
     Error err = {0};
     AssetTables t;
-    ASSERT_TRUE_MSG(BakeOne(arena, &t, PATH_LIT("terrain"), PATH_LIT(KIT_DIR "/terrain.glb"), &err), err.message);
+    ASSERT_TRUE_MSG(BakeOne(arena, &t, PATH_VIEW("terrain"), PATH_VIEW(KIT_DIR "/terrain.glb"), &err), err.message);
     ASSERT_EQ(6u, t.index_count);
     /* The file's indices are 2 1 0 1 2 3; vertex 2 is copied first, so it becomes row 0. */
     const uint16_t expected[6] = { 0, 1, 2, 1, 0, 3 };
@@ -1073,7 +1073,7 @@ UTEST(AssetBake, ParentsComeBeforeTheirChildren)
     Arena *arena = test_arena_reset();
     Error err = {0};
     AssetTables t;
-    ASSERT_TRUE_MSG(BakeOne(arena, &t, PATH_LIT("turret_single"), PATH_LIT(KIT_DIR "/turret_single.glb"), &err),
+    ASSERT_TRUE_MSG(BakeOne(arena, &t, PATH_VIEW("turret_single"), PATH_VIEW(KIT_DIR "/turret_single.glb"), &err),
                     err.message);
     ASSERT_EQ(4u, t.part_count);
     const uint32_t expected[4] = { 0, 0, 1, 1 };
@@ -1107,12 +1107,12 @@ UTEST(AssetBake, AFailureLeavesTheTablesAsTheyWere)
     ByteView terrain = {0};
     ByteView astronaut = {0};
     ASSERT_TRUE_MSG(asset_tables_init(&t, arena, small, &err), err.message);
-    ASSERT_TRUE_MSG(read_asset_file(PATH_LIT(KIT_DIR "/terrain.glb"), arena, 1u << 20, &terrain, &err), err.message);
-    ASSERT_TRUE_MSG(read_asset_file(PATH_LIT(KIT_DIR "/astronautA.glb"), arena, 1u << 20, &astronaut, &err),
+    ASSERT_TRUE_MSG(read_asset_file(PATH_VIEW(KIT_DIR "/terrain.glb"), arena, 1u << 20, &terrain, &err), err.message);
+    ASSERT_TRUE_MSG(read_asset_file(PATH_VIEW(KIT_DIR "/astronautA.glb"), arena, 1u << 20, &astronaut, &err),
                     err.message);
-    ASSERT_TRUE_MSG(asset_bake_glb(&t, PATH_LIT("terrain"), terrain, arena, &err), err.message);
+    ASSERT_TRUE_MSG(asset_bake_glb(&t, PATH_VIEW("terrain"), terrain, arena, &err), err.message);
 
-    EXPECT_FALSE(asset_bake_glb(&t, PATH_LIT("astronautA"), astronaut, arena, &err));
+    EXPECT_FALSE(asset_bake_glb(&t, PATH_VIEW("astronautA"), astronaut, arena, &err));
     EXPECT_TRUE(strstr(err.message, "vertex table is full") != NULL);
     EXPECT_EQ(1u, t.model_count);
     EXPECT_EQ(1u, t.part_count);
@@ -1173,9 +1173,9 @@ UTEST(AssetBake, ScratchEndsWhereItStarted)
     AssetTables t;
     ByteView glb = {0};
     ASSERT_TRUE_MSG(asset_tables_init(&t, arena, kit_limits, &err), err.message);
-    ASSERT_TRUE_MSG(read_asset_file(PATH_LIT(KIT_DIR "/terrain.glb"), arena, 1u << 20, &glb, &err), err.message);
+    ASSERT_TRUE_MSG(read_asset_file(PATH_VIEW(KIT_DIR "/terrain.glb"), arena, 1u << 20, &glb, &err), err.message);
     const size_t before = arena->used;
-    ASSERT_TRUE_MSG(asset_bake_glb(&t, PATH_LIT("terrain"), glb, arena, &err), err.message);
+    ASSERT_TRUE_MSG(asset_bake_glb(&t, PATH_VIEW("terrain"), glb, arena, &err), err.message);
     EXPECT_EQ(before, arena->used);
 }
 
@@ -1186,7 +1186,7 @@ UTEST(AssetBake, RefusesANameThatDoesNotFit)
     AssetTables t;
     ASSERT_TRUE_MSG(asset_tables_init(&t, arena, kit_limits, &err), err.message);
     /* 32 characters: with its terminator, one byte too many for ModelName. */
-    EXPECT_FALSE(asset_bake_glb(&t, PATH_LIT("a_name_of_exactly_thirty_two_byt"), (ByteView){0}, arena, &err));
+    EXPECT_FALSE(asset_bake_glb(&t, PATH_VIEW("a_name_of_exactly_thirty_two_byt"), (ByteView){0}, arena, &err));
     EXPECT_TRUE(strstr(err.message, "longer than 31 bytes") != NULL);
     EXPECT_EQ(0u, t.model_count);
 }
@@ -1210,15 +1210,15 @@ UTEST(AssetBake, TheWholeKit)
     AssetTables t;
     ByteView manifest = {0};
     ASSERT_TRUE_MSG(asset_tables_init(&t, arena, kit_limits, &err), err.message);
-    ASSERT_TRUE_MSG(read_asset_file(PATH_LIT(KIT_DIR "/models.txt"), arena, 64u << 10, &manifest, &err), err.message);
-    ASSERT_TRUE_MSG(asset_bake_manifest(&t, PATH_LIT(KIT_DIR), manifest, arena, &err), err.message);
+    ASSERT_TRUE_MSG(read_asset_file(PATH_VIEW(KIT_DIR "/models.txt"), arena, 64u << 10, &manifest, &err), err.message);
+    ASSERT_TRUE_MSG(asset_bake_manifest(&t, PATH_VIEW(KIT_DIR), manifest, arena, &err), err.message);
     EXPECT_EQ(153u, t.model_count);
     EXPECT_EQ(195u, t.part_count);
     EXPECT_EQ(44247u, t.vertex_count);
     EXPECT_EQ(84045u, t.index_count);
     EXPECT_EQ(11u, t.color_count);
     uint32_t row = 0;
-    ASSERT_TRUE(asset_find_model(&t, PATH_LIT("weapon_rifle"), &row));
+    ASSERT_TRUE(asset_find_model(&t, PATH_VIEW("weapon_rifle"), &row));
     EXPECT_EQ(152u, row);
 }
 
@@ -1228,8 +1228,8 @@ UTEST(AssetBake, AManifestFailureNamesTheModel)
     Error err = {0};
     AssetTables t;
     ASSERT_TRUE_MSG(asset_tables_init(&t, arena, kit_limits, &err), err.message);
-    ByteView manifest = BYTE_LIT("terrain\r\nno_such_model\r\n");
-    EXPECT_FALSE(asset_bake_manifest(&t, PATH_LIT(KIT_DIR), manifest, arena, &err));
+    ByteView manifest = BYTE_VIEW("terrain\r\nno_such_model\r\n");
+    EXPECT_FALSE(asset_bake_manifest(&t, PATH_VIEW(KIT_DIR), manifest, arena, &err));
     EXPECT_TRUE(strstr(err.message, "no_such_model: ") == err.message);
     /* Models before the failure stay baked. */
     EXPECT_EQ(1u, t.model_count);
@@ -1273,7 +1273,7 @@ bool asset_bake_manifest(AssetTables *tables, PathView directory, ByteView manif
             if (!ok) {
                 /* Say which model: a copy, because err is also the output. */
                 Error inner = *err;
-                SET_ERROR(err, "%.*s: %s", (int)name.length, name.data, inner.message);
+                SET_ERROR(err, "%.*s: %.200s", (int)name.length, name.data, inner.message);
                 return false;
             }
         }
@@ -1321,7 +1321,7 @@ offset 96    Model rows          153 × 16 bytes
              Color rows           11 × 4         every table starts on a multiple of 16
 ```
 
-The whole kit is 1,425,404 bytes. Three details make the shortcut safe:
+The whole kit's pack is 1,425,404 bytes, against 2,014,920 bytes for its 153 `.glb` files: the pack drops the texture coordinates, the node names, and the JSON. Three details make the shortcut safe:
 
 - **`row_size` per table.** If you change `Vertex` and run an old pack, the reader sees 28 bytes in the file and a different `sizeof(Vertex)` in the program, and refuses the pack instead of misreading every vertex. This is the same idea as Lesson 14's layout snapshot, at a much smaller scale: the file describes its own rows.
 - **Offsets are multiples of 16, and the file is read into a 16-byte-aligned buffer.** So each table's pointer is correctly aligned for its row type.
@@ -1335,13 +1335,13 @@ UTEST(AssetPack, ReadsBackWhatWasWritten)
     Arena *arena = test_arena_reset();
     Error err = {0};
     AssetTables baked;
-    ASSERT_TRUE_MSG(BakeOne(arena, &baked, PATH_LIT("turret_single"), PATH_LIT(KIT_DIR "/turret_single.glb"), &err),
+    ASSERT_TRUE_MSG(BakeOne(arena, &baked, PATH_VIEW("turret_single"), PATH_VIEW(KIT_DIR "/turret_single.glb"), &err),
                     err.message);
-    ASSERT_TRUE_MSG(create_directory(PATH_LIT(ASSET_TEST_DIR), &err), err.message);
-    ASSERT_TRUE_MSG(asset_pack_write(&baked, PATH_LIT(ASSET_TEST_DIR "/turret.pak"), &err), err.message);
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(ASSET_TEST_DIR), &err), err.message);
+    ASSERT_TRUE_MSG(asset_pack_write(&baked, PATH_VIEW(ASSET_TEST_DIR "/turret.pak"), &err), err.message);
 
     AssetTables loaded;
-    ASSERT_TRUE_MSG(asset_pack_read(PATH_LIT(ASSET_TEST_DIR "/turret.pak"), arena, 1u << 20, &loaded, &err),
+    ASSERT_TRUE_MSG(asset_pack_read(PATH_VIEW(ASSET_TEST_DIR "/turret.pak"), arena, 1u << 20, &loaded, &err),
                     err.message);
     ASSERT_EQ(baked.vertex_count, loaded.vertex_count);
     ASSERT_EQ(baked.index_count, loaded.index_count);
@@ -1357,27 +1357,27 @@ UTEST(AssetPack, RefusesARowSizeItWasNotBuiltWith)
     Arena *arena = test_arena_reset();
     Error err = {0};
     AssetTables baked;
-    ASSERT_TRUE_MSG(BakeOne(arena, &baked, PATH_LIT("terrain"), PATH_LIT(KIT_DIR "/terrain.glb"), &err), err.message);
-    ASSERT_TRUE_MSG(create_directory(PATH_LIT(ASSET_TEST_DIR), &err), err.message);
-    ASSERT_TRUE_MSG(asset_pack_write(&baked, PATH_LIT(ASSET_TEST_DIR "/terrain.pak"), &err), err.message);
+    ASSERT_TRUE_MSG(BakeOne(arena, &baked, PATH_VIEW("terrain"), PATH_VIEW(KIT_DIR "/terrain.glb"), &err), err.message);
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(ASSET_TEST_DIR), &err), err.message);
+    ASSERT_TRUE_MSG(asset_pack_write(&baked, PATH_VIEW(ASSET_TEST_DIR "/terrain.pak"), &err), err.message);
 
     /* Pretend an older build wrote 24-byte vertices. */
     ByteView file = {0};
-    ASSERT_TRUE_MSG(read_asset_file(PATH_LIT(ASSET_TEST_DIR "/terrain.pak"), arena, 1u << 20, &file, &err),
+    ASSERT_TRUE_MSG(read_asset_file(PATH_VIEW(ASSET_TEST_DIR "/terrain.pak"), arena, 1u << 20, &file, &err),
                     err.message);
     AssetPackHeader header;
     memcpy(&header, file.data, sizeof(header));
     header.tables[PACK_VERTICES].row_size = 24;
     PlatformFile out = {0};
-    ASSERT_TRUE_MSG(create_file(PATH_LIT(ASSET_TEST_DIR "/terrain_old.pak"), &out, &err), err.message);
-    ASSERT_TRUE_MSG(write_file(&out, (ByteView){ (const unsigned char *)&header, sizeof(header) }, &err), err.message);
-    ASSERT_TRUE_MSG(write_file(&out, (ByteView){ file.data + sizeof(header), file.length - sizeof(header) }, &err),
+    ASSERT_TRUE_MSG(create_file(PATH_VIEW(ASSET_TEST_DIR "/terrain_old.pak"), &out, &err), err.message);
+    ASSERT_TRUE_MSG(write_file(&out, (ByteView){ .data = (const unsigned char *)&header, .length = sizeof(header) }, &err), err.message);
+    ASSERT_TRUE_MSG(write_file(&out, (ByteView){ .data = file.data + sizeof(header), .length = file.length - sizeof(header) }, &err),
                     err.message);
     ASSERT_TRUE_MSG(close_file(&out, &err), err.message);
 
     const size_t before = arena->used;
     AssetTables loaded = {0};
-    EXPECT_FALSE(asset_pack_read(PATH_LIT(ASSET_TEST_DIR "/terrain_old.pak"), arena, 1u << 20, &loaded, &err));
+    EXPECT_FALSE(asset_pack_read(PATH_VIEW(ASSET_TEST_DIR "/terrain_old.pak"), arena, 1u << 20, &loaded, &err));
     EXPECT_TRUE(strstr(err.message, "row size 24 (expected 28)") != NULL);
     EXPECT_EQ(before, arena->used);
 }
@@ -1547,9 +1547,9 @@ static int bake_assets(Arena *arena)
     AssetTables tables;
     ByteView manifest = {0};
     bool ok = asset_tables_init(&tables, arena, limits, &err)
-        && read_asset_file(PATH_LIT(SPACE_KIT_DIR "/models.txt"), arena, 64u << 10, &manifest, &err)
-        && asset_bake_manifest(&tables, PATH_LIT(SPACE_KIT_DIR), manifest, arena, &err)
-        && asset_pack_write(&tables, PATH_LIT(SPACE_KIT_PACK), &err);
+        && read_asset_file(PATH_VIEW(SPACE_KIT_DIR "/models.txt"), arena, 64u << 10, &manifest, &err)
+        && asset_bake_manifest(&tables, PATH_VIEW(SPACE_KIT_DIR), manifest, arena, &err)
+        && asset_pack_write(&tables, PATH_VIEW(SPACE_KIT_PACK), &err);
     arena->used = mark;
     if (!ok) {
         printf("build: baking the assets failed: %s\n", err.message);
@@ -1581,14 +1581,41 @@ Two things to adjust:
 - **The builder's arena.** Lesson 04 gave it 64 KB, for command lines. The bake needs 2.1 MB of tables, 1 MB per file read, and the parse. Change `bytes` in `main` to `8u << 20`, and leave everything else alone. The arena rewinds after the bake, so later steps get the space back.
 - **`build_dll` doesn't bake.** The hot-reload build compiles only the engine; the pack doesn't change when engine code does.
 
-Then make a change to the kit trigger a build. Add `"assets/space_kit"` to `directories` in `devenv.c`. If you've done Lesson 18, add it to the set that runs a full build, not the engine set. Stop `devenv`, run the bootstrap script, and start `.\devenv.exe` again.
+Then make a change to the kit trigger a build. That takes two edits.
+
+**1. Let `directory_time` see the kit's files.** It only adds up the times of files `is_source` accepts ([Lesson 04 §6.4](04-test-watch-tutorial.md#6.4%20A%20whole%20directory)): `.c`, `.h`, `.mem`, and `.inc`. The kit is `.glb` files and `models.txt`, so without this a save in `assets/space_kit` changes nothing `devenv` looks at, and no build runs. Add both extensions, in both adapters:
+
+```c file:msvc.c
+static bool is_source(const wchar_t *name)
+{
+    const wchar_t *dot = wcsrchr(name, L'.');
+    return dot != NULL && (wcscmp(dot, L".c") == 0 || wcscmp(dot, L".h") == 0 ||
+                           wcscmp(dot, L".mem") == 0 || wcscmp(dot, L".inc") == 0 ||
+                           wcscmp(dot, L".glb") == 0 || wcscmp(dot, L".txt") == 0);
+}
+```
+
+```c file:posix.c
+static bool is_source(const char *name)
+{
+    const char *dot = strrchr(name, '.');
+    return dot != NULL && (strcmp(dot, ".c") == 0 || strcmp(dot, ".h") == 0 ||
+                           strcmp(dot, ".mem") == 0 || strcmp(dot, ".inc") == 0 ||
+                           strcmp(dot, ".glb") == 0 || strcmp(dot, ".txt") == 0);
+}
+```
+
+The filter applies to every watched directory, so a `.txt` saved in `.`, `memory`, or `memory_test` now starts a build too. Today there are none. `Watch.DirectoryTimeIgnoresOtherFiles` still passes, because the file it expects to be ignored is `notes.md`. If you wrote that test from an older copy of Lesson 04, with `notes.txt`, it goes red now (`Expected == Actual`): rename the file in the test to `notes.md`.
+
+**2. Watch the directory.** Add `"assets/space_kit"` to `directories` in `devenv.c`. If you've done Lesson 19, add it to `everything`, the set that runs a full build, not to `engine`, and raise `.count` to 4. Lesson 19's `MAX_DIRECTORIES` is 4, so the kit takes the last slot; a fifth directory needs a bigger `MAX_DIRECTORIES` (MSVC says `error C2078: too many initializers`). Stop `devenv`, run the bootstrap script, and start `.\devenv.exe` again.
 
 > [!success] Green
-> Save any source. The build prints `build: baked 153 models (44247 vertices) into out/space_kit.pak`, and `(Get-Item out\space_kit.pak).Length` is `1425404`. Edit `models.txt` (delete a line and save): the build runs again by itself, and the count drops by one. Put the line back.
+> Save any source. The build prints `build: baked 153 models (44247 vertices) into out/space_kit.pak`, and `(Get-Item out\space_kit.pak).Length` is `1425404`. Edit `models.txt` (delete a line and save): the build runs again by itself, and the count drops by one. Then the tests go red: `AssetBake.TheWholeKit` checks the whole kit's counts, so a missing model is a failure, which is what that test is for. Put the line back, and the next build is green.
 
 **Common failures:**
 
 - **`build: baking the assets failed: asset_tables_init: the arena has 65536 bytes left`** (or less): the builder's arena is still Lesson 04's 64 KB.
+- **Saving `models.txt` starts no build**, though saving a `.c` file does: `is_source` doesn't accept `.txt` yet, so the kit directory's time never changes. Do step 1 in the adapter you're running on.
 - **`open_file` failed for `assets/space_kit/models.txt`**: `build.exe` runs from the repository root. If you started `devenv` elsewhere, the relative path points nowhere.
 - **`LNK2005`, already defined, for `cgltf_*`**: `cgltf_impl.c` is compiled twice in one program, or a second file defines `CGLTF_IMPLEMENTATION`. Only `cgltf_impl.c` may.
 - **`<name>: asset_bake_glb: cgltf result 4`** for a model you added: it's from a different exporter, without the `tmpParent` quirk but with some other problem. Open its JSON and check its scene roots and accessors against the glTF specification.
@@ -1610,7 +1637,7 @@ Then make a change to the kit trigger a build. Add `"assets/space_kit"` to `dire
 - The whole kit bakes to 153 models, 195 parts, 44,247 vertices, 84,045 indices, and 11 colors, and a failure names the model.
 - A pack reads back byte for byte, and a pack written with a different row size is refused.
 
-**What I verified, and what I didn't:** I compiled every listing in this lesson's final form with MSVC (`/std:c11 /W4`) and clang (`-std=c99 -Wall -Wextra`) in a scratch directory, against cgltf 1.15 and your 153 files, and all 17 tests passed. The intermediate red outputs quoted above are from that run, with the code changed back to the step shown. Your Lessons 01–03 functions were stand-ins there: `stdio` for the file functions and a static array for the test arena. The `build.c` step was compiled and run on its own as a unity build, not inside your builder. The `devenv` change wasn't run.
+**What I verified, and what I didn't:** I compiled every listing in this lesson's final form with MSVC (`/std:c11 /W4`) and clang (`-std=c99 -Wall -Wextra`) in a scratch directory, against cgltf 1.15 and your 153 files, and all 17 tests passed. The intermediate red outputs quoted above are from that run, with the code changed back to the step shown. Your Lessons 01–03 functions were stand-ins there: `stdio` for the file functions and a static array for the test arena. The `build.c` step was compiled and run on its own as a unity build, not inside your builder. The `devenv` change wasn't run. A later run removed both shortcuts: this lesson on top of Lessons 00–19 exactly as written, with §10's step inside the Lesson 19 builder. `build.exe` printed `build: baked 153 models (44247 vertices) into out/space_kit.pak`, the pack was 1,425,404 bytes, and the full suite passed with no warnings on MSVC and on Linux with gcc 13. The `devenv` change still wasn't run.
 
 **Not yet built:** nothing draws these tables. The next lessons put them on screen.
 

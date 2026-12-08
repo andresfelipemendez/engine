@@ -5,13 +5,13 @@
 >
 > 🚚 **Add** `rename_file` to the platform layer, because Windows lets you rename a running `.exe` or a file someone is reading, but not overwrite it.
 >
-> 🧬 **Build the engine DLL** under one fixed name: generate C from `engine/engine.mem` in-process, link it to `out/engine.tmp.dll`, and only then rename it over `out/engine.dll`.
+> 🧬 **Build the engine DLL** under one fixed name: generate C from `engine/engine.mem` in-process, link it to a name stamped with the current unix time, `out/engine_build_<unixtime>.dll` with its own `.pdb`, and only then rename the DLL over `out/engine.dll`. The PDB keeps its stamped name, so a debugger holding the last one open never blocks the next link.
 >
 > 🖥️ **Build the host**: compile `host.c` to `out/engine.exe`, the runtime program. It copies `out/engine.dll` to `out/engine_<pid>.dll`, a name only its process uses, opens the copy, ticks it three times, and prints its frame counter. It contains no build code.
 >
 > 🎚️ **Add** the builder's only flag, `build_dll`: build just the hot-reloaded engine DLL. You never type it; Lesson 18 makes `devenv` pass it.
 >
-> 🔴 **Test-drive** every decision on its own: `rename_file`, `copy_file`, `current_process_id`, the engine's compile command, and `engine_copy_path`.
+> 🔴 **Test-drive** every decision on its own: `rename_file`, `copy_file`, `current_process_id`, the engine's build name and compile command, and `engine_copy_path`.
 
 **Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md) (the builder, the platform layer, arenas, the shared test arena, `build_command`, `watch_snapshot`, and `devenv`), [13](13-c-codegen-tutorial.md) through §6 (`generate_memory_file`, `read_schema`, `Text`, `write_text_file`), and [14](14-dll-migration-tutorial.md) through §5.3 (`engine_instance_open`, `ENGINE_EXPORT`, the `ENGINE_LIVE_LAYOUT` hook, and the `GENERATED`, `SLASH`, and `WITH_SNAPSHOT` macros in `builder.c`). Keep `devenv` running in the repository root: every build in this lesson is a save.
 
@@ -22,7 +22,7 @@ The builder already does two jobs for `devenv`: it compiles the tests (Lesson 00
 Lesson 18's reload loop needs more than tests, and it needs them from three programs with separate jobs. When you save an engine source, `devenv` runs the builder. The builder generates the engine's code from its `.mem` schema, compiles a new engine DLL, and publishes it as `out/engine.dll`, the one file a host watches. A running host notices that the file changed and reloads. The host never runs the builder. This lesson builds the builder's part and the first, non-reloading host, in three parts:
 
 1. **Groundwork (§1–§4).** `rename_file`, the rule for what one run builds, and a helper that runs one command.
-2. **The engine DLL (§5–§6).** `engine/engine.mem` and `engine/engine.c`: a tiny game state, generated declarations, and the exports Lesson 14's host already knows how to call. The builder generates, links to a temporary name, then renames that over `out/engine.dll`. This is also the one part you can build alone, with `build_dll`.
+2. **The engine DLL (§5–§6).** `engine/engine.mem` and `engine/engine.c`: a tiny game state, generated declarations, and the exports Lesson 14's host already knows how to call. The builder generates, links to a name stamped with the unix time, then renames that over `out/engine.dll`. This is also the one part you can build alone, with `build_dll`.
 3. **The host (§7).** `host.c` compiles to `out/engine.exe`, a small runtime program. It copies `out/engine.dll` to `out/engine_<pid>.dll` and opens the copy, so the builder can replace `engine.dll` while it runs. Lesson 18 adds reloading to it.
 
 Here is every file this lesson touches:
@@ -30,10 +30,10 @@ Here is every file this lesson touches:
 | File | What changes | Compiled into |
 | --- | --- | --- |
 | `platform.h`, `msvc.c`, `posix.c` | `rename_file`, `copy_file`, `current_process_id` (new) | the test program, `build.exe`, `devenv.exe`, `engine.exe` |
-| `memorymigration/memory/builder.h`, `builder.c` | output names, `engine_compile_command`, `host_compile_command` | the test program, `build.exe`, `devenv.exe` |
-| `memorymigration/memory/engine_host.h`, `engine_host.c` | `engine_copy_path` (new) | the test program, `engine.exe` |
-| `memorymigration/memory_test/platform_test.c`, `builder_test.c`, `dll_test.c` | the tests | the test program |
-| `build.c` | `run_step`, `publish_engine`, `build_engine`, `build_host`, and the `build_dll` flag | `build.exe` |
+| `memory/builder.h`, `builder.c` | output names, `engine_build_path`, `engine_compile_command`, `host_compile_command` | the test program, `build.exe`, `devenv.exe` |
+| `memory/engine_host.h`, `engine_host.c` | `engine_copy_path` (new) | the test program, `engine.exe` |
+| `memory_test/platform_test.c`, `builder_test.c`, `dll_test.c` | the tests | the test program |
+| `build.c` | `run_step`, `engine_build_stamp`, `publish_engine`, `build_engine`, `build_host`, and the `build_dll` flag | `build.exe` |
 | `engine/engine.mem`, `engine/engine.c` (new directory) | the engine's schema and code | `out/engine.dll` (POSIX `out/engine.so`) |
 | `host.c` (written here), `devenvlib.c` (deleted) | the host | `out/engine.exe` (POSIX `out/engine`) |
 | `devenv.c` | watches `engine/` too (§5) | `devenv.exe` (POSIX `devenv`), by the bootstrap script |
@@ -42,7 +42,7 @@ Here is every file this lesson touches:
 
 The builder builds everything on every save, and that includes the host, `engine.exe`, which may be running. It also replaces `engine.dll`, which a host may be reading at that moment (§6). The operating systems disagree about what that allows:
 
-- **Windows** refuses to open a running executable for writing, so the linker can't overwrite `engine.exe` (LNK1168, or [LNK1104](https://learn.microsoft.com/en-us/cpp/error-messages/tool-errors/linker-tools-error-lnk1104), the error Lesson 04 met with the test program). It *does* let you rename it: the running image keeps working from its new name. [`MoveFileExA`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexa) does the rename, and replaces an existing destination only when you pass `MOVEFILE_REPLACE_EXISTING`.
+- **Windows** refuses to open a running executable for writing, so the linker can't overwrite `engine.exe` (LNK1168, or [LNK1104](https://learn.microsoft.com/en-us/cpp/error-messages/tool-errors/linker-tools-error-lnk1104), the error Lesson 04 met with the test program). It *does* let you rename it: the running image keeps working from its new name. [`MoveFileExW`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw) does the rename, and replaces an existing destination only when you pass `MOVEFILE_REPLACE_EXISTING`.
 - **POSIX** could overwrite the file, but writing into an executable while it runs is how you crash it. [`rename`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html) moves the name to a new file and always replaces an existing destination in one step. The running program keeps its open file.
 
 So both platforms use the same flow, built on one new platform function. Declare it after `delete_file`:
@@ -50,7 +50,7 @@ So both platforms use the same flow, built on one new platform function. Declare
 ```c file:platform.h
 // ... existing delete_file declaration ...
 /* Replaces to if it exists. Works on a running executable, which Windows won't let you overwrite. */
-bool rename_file(String from, String to, Error *err);
+bool rename_file(PathView from, PathView to, Error *err);
 ```
 
 Add a stub after `delete_file` in **both** `msvc.c` and `posix.c`:
@@ -58,7 +58,7 @@ Add a stub after `delete_file` in **both** `msvc.c` and `posix.c`:
 ```c file:msvc.c
 // ... existing delete_file ...
 
-bool rename_file(String from, String to, Error *err)
+bool rename_file(PathView from, PathView to, Error *err)
 {
     (void)from;
     (void)to;
@@ -71,37 +71,40 @@ bool rename_file(String from, String to, Error *err)
 
 The tests read the moved file back, so add two small fixture helpers to `platform_test.c`, after `Files.DeleteFileRemovesIt`. They return `bool` because utest's assertions only work inside a `UTEST` body:
 
-```c file:memorymigration/memory_test/platform_test.c
+```c file:memory_test/platform_test.c
 // ... existing Files.DeleteFileRemovesIt ...
 
 /* Test fixture: creates path holding text. */
-static bool write_test_file(String path, const char *text, Error *err)
+static bool write_test_file(PathView path, const char *text, Error *err)
 {
     PlatformFile file = {0};
-    return create_directory(S(TEST_DIR), err)
+    ByteView bytes = { .data = (const unsigned char *)text, .length = strlen(text) };
+    return create_directory(PATH_VIEW(TEST_DIR), err)
         && create_file(path, &file, err)
-        && write_file(&file, text, strlen(text), err)
+        && write_file(&file, bytes, err)
         && close_file(&file, err);
 }
 
 /* Test fixture: reads up to capacity - 1 bytes of path and terminates them. */
-static bool read_test_file(String path, char *buffer, size_t capacity, Error *err)
+static bool read_test_file(PathView path, char *buffer, size_t capacity, Error *err)
 {
     PlatformFile file = {0};
-    size_t bytes_read = 0;
+    ByteView bytes = {0};
     if (!open_file(path, &file, err)) {
         return false;
     }
-    bool ok = read_file(&file, buffer, capacity - 1, &bytes_read, err);
-    buffer[bytes_read] = '\0';
+    /* capacity - 1 keeps a byte for the terminator. */
+    ByteBuffer dest = { .data = (unsigned char *)buffer, .capacity = capacity - 1 };
+    bool ok = read_file(&file, dest, &bytes, err);
+    buffer[bytes.length] = '\0';
     return close_file(&file, err) && ok;
 }
 
 UTEST(Files, RenameFileMovesIt)
 {
     Error err = {0};
-    String from = S(TEST_DIR "/rename_from.txt");
-    String to = S(TEST_DIR "/rename_to.txt");
+    PathView from = PATH_VIEW(TEST_DIR "/rename_from.txt");
+    PathView to = PATH_VIEW(TEST_DIR "/rename_to.txt");
     /* An earlier run left to behind; this test is about a destination that doesn't exist. */
     Error ignored = {0};
     delete_file(to, &ignored);
@@ -124,7 +127,7 @@ Deleting `to` first matters: without it, the second run of the suite would find 
 >
 > ```text
 > [ RUN      ] Files.RenameFileMovesIt
-> memorymigration/memory_test/platform_test.c:355: Failure
+> memory_test/platform_test.c:355: Failure
 >   Expected : true
 >     Actual : false
 >    Message : rename_file: not implemented
@@ -134,17 +137,17 @@ Deleting `to` first matters: without it, the second run of the suite would find 
 Make the call. Leave the replace flag out for now; the next test asks for it.
 
 ```c file:msvc.c
-bool rename_file(String from, String to, Error *err)
+bool rename_file(PathView from, PathView to, Error *err)
 {
-    char native_from[MAX_PATH];
-    char native_to[MAX_PATH];
-    if (!platform_path(from, native_from, sizeof(native_from), err) ||
-        !platform_path(to, native_to, sizeof(native_to), err)) {
+    wchar_t native_from[MAX_PATH];
+    wchar_t native_to[MAX_PATH];
+    if (!native_path(from, WIDE_BUFFER(native_from), err) ||
+        !native_path(to, WIDE_BUFFER(native_to), err)) {
         return false;
     }
 
-    if (!MoveFileExA(native_from, native_to, 0)) {
-        SET_ERROR(err, "rename_file: MoveFileExA(\"%.*s\", \"%.*s\") failed, err=%lu",
+    if (!MoveFileExW(native_from, native_to, 0)) {
+        SET_ERROR(err, "rename_file: MoveFileExW(\"%.*s\", \"%.*s\") failed, err=%lu",
                   (int)from.length, from.data, (int)to.length, to.data, GetLastError());
         return false;
     }
@@ -153,12 +156,12 @@ bool rename_file(String from, String to, Error *err)
 ```
 
 ```c file:posix.c
-bool rename_file(String from, String to, Error *err)
+bool rename_file(PathView from, PathView to, Error *err)
 {
     char native_from[PATH_MAX];
     char native_to[PATH_MAX];
-    if (!platform_path(from, native_from, sizeof(native_from), err) ||
-        !platform_path(to, native_to, sizeof(native_to), err)) {
+    if (!platform_path(from, CHAR_BUFFER(native_from), err) ||
+        !platform_path(to, CHAR_BUFFER(native_to), err)) {
         return false;
     }
 
@@ -172,23 +175,23 @@ bool rename_file(String from, String to, Error *err)
 }
 ```
 
-Two buffers, because both paths go to the OS and each needs its own NUL ([Lesson 01 §3.1](01-platform-layer-tutorial.md#3.1%20Terminate%20a%20path%20without%20truncating%20it)). `rename` is in `<stdio.h>`, which `posix.c` already includes.
+Two buffers, because both paths go to the OS and each needs its own NUL ([Lesson 01 §3.1](01-platform-layer-tutorial.md#3.1%20Terminate%20a%20path%20without%20truncating%20it)). On Windows they hold UTF-16, like every path in `msvc.c` since Lesson 01: `native_path` fills them and the `W` function reads them. `rename` is in `<stdio.h>`, which `posix.c` already includes.
 
 > [!success] Green
 > Save: `Files.RenameFileMovesIt` passes on both platforms.
 
 ### 1.2 Replace an existing destination
 
-The builder renames each new engine over `out/engine.dll` (§6.2), and the host to `out/engine.old.exe` (§7.3), every time it builds, so from the second build on, the destination already exists:
+The builder renames each new engine over `out/engine.dll` (§6.3), and the host to `out/engine.old.exe` (§7.3), every time it builds, so from the second build on, the destination already exists:
 
-```c file:memorymigration/memory_test/platform_test.c
+```c file:memory_test/platform_test.c
 // ... existing Files.RenameFileMovesIt ...
 
 UTEST(Files, RenameFileReplacesTheDestination)
 {
     Error err = {0};
-    String from = S(TEST_DIR "/replace_from.txt");
-    String to = S(TEST_DIR "/replace_to.txt");
+    PathView from = PATH_VIEW(TEST_DIR "/replace_from.txt");
+    PathView to = PATH_VIEW(TEST_DIR "/replace_to.txt");
     ASSERT_TRUE_MSG(write_test_file(to, "V1", &err), err.message);
     ASSERT_TRUE_MSG(write_test_file(from, "V2", &err), err.message);
 
@@ -202,10 +205,10 @@ UTEST(Files, RenameFileReplacesTheDestination)
 
 > [!failure] Red (Windows)
 > ```text
-> memorymigration\memory_test\platform_test.c:375: Failure
+> memory_test\platform_test.c:375: Failure
 >   Expected : true
 >     Actual : false
->    Message : rename_file: MoveFileExA("out/platform_test/replace_from.txt", "out/platform_test/replace_to.txt") failed, err=183
+>    Message : rename_file: MoveFileExW("out/platform_test/replace_from.txt", "out/platform_test/replace_to.txt") failed, err=183
 > ```
 >
 > 183 is `ERROR_ALREADY_EXISTS` ([system error codes](https://learn.microsoft.com/en-us/windows/win32/debug/system-error-codes--0-499-)).
@@ -214,7 +217,7 @@ Pass the flag, with a comment that says why it's there:
 
 ```c file:msvc.c
     /* Without MOVEFILE_REPLACE_EXISTING, an existing to fails with ERROR_ALREADY_EXISTS. */
-    if (!MoveFileExA(native_from, native_to, MOVEFILE_REPLACE_EXISTING)) {
+    if (!MoveFileExW(native_from, native_to, MOVEFILE_REPLACE_EXISTING)) {
 ```
 
 > [!success] Green
@@ -224,14 +227,14 @@ On POSIX the test passes on its first run, because `rename` replaces by definiti
 
 ### 1.3 Name the file that's missing
 
-```c file:memorymigration/memory_test/platform_test.c
+```c file:memory_test/platform_test.c
 // ... existing Files.RenameFileReplacesTheDestination ...
 
 UTEST(Files, RenameFileNamesAMissingSource)
 {
     Error err = {0};
 
-    EXPECT_FALSE(rename_file(S(TEST_DIR "/never_created.txt"), S(TEST_DIR "/anywhere.txt"), &err));
+    EXPECT_FALSE(rename_file(PATH_VIEW(TEST_DIR "/never_created.txt"), PATH_VIEW(TEST_DIR "/anywhere.txt"), &err));
     EXPECT_TRUE(strstr(err.message, "never_created.txt") != NULL);
 }
 ```
@@ -300,7 +303,7 @@ Write each later part as its own statement, `failed |= build_engine(&arena);`. C
 
 ## 5. The engine
 
-Until now every DLL was a test fixture under `memorymigration/memory_test/`. The engine gets its own top-level directory, `engine/`, because it's the product, not a test: the host loads it and Lesson 18 reloads it while you edit it.
+Until now every DLL was a test fixture under `memory_test/`. The engine gets its own top-level directory, `engine/`, because it's the product, not a test: the host loads it and Lesson 18 reloads it while you edit it.
 
 Create the schema. It's Lesson 13's language: one struct, scalar fields.
 
@@ -393,122 +396,276 @@ Stop `devenv`, run the bootstrap script, and start `.\devenv.exe` again. For now
 
 ## 6. The engine build
 
-The engine build does three things, in this order, and stops at the first failure:
+The engine build does four things, in this order, and stops at the first failure:
 
 1. **Generate** `engine/engine.mem` into `out/generated/engine/` by calling Lesson 13's `generate_memory_file` directly. `build.exe` already links the generator (Lesson 14 §3.6), so there's no generator program to run.
-2. **Compile** `engine/engine.c` to a temporary name, `out/engine.tmp.dll` (POSIX `out/engine.tmp.so`).
-3. **Publish**: only if the compile succeeded, rename it over `out/engine.dll` (POSIX `out/engine.so`).
+2. **Stamp** the build with the current unix time, the number of seconds since 1970-01-01 UTC, for example `1733300000`.
+3. **Compile** `engine/engine.c` to a name made from that stamp, `out/engine_build_1733300000.dll`, with its debug information in `out/engine_build_1733300000.pdb` (POSIX: `out/engine_build_1733300000.so`, no PDB).
+4. **Publish**: only if the compile succeeded, rename the DLL over `out/engine.dll` (POSIX `out/engine.so`). The PDB stays where it is, under its stamped name.
 
-**One name, always.** Every build publishes the same file, `out/engine.dll`. That's the whole interface between the builder and a running host: the host watches that one file's time and reloads when it changes (Lesson 18). There's no build number to read and no index file to write.
+**One name for the host, always.** Every build publishes the same file, `out/engine.dll`. That's the whole interface between the builder and a running host: the host watches that one file's time and reloads when it changes (Lesson 18). The host never sees the stamp. There's no build number to read and no index file to write.
 
-**Why link to a temporary name first.** Linking straight to `engine.dll` would break three things:
+**Why link to a stamped name first.** Linking straight to `engine.dll` would break three things:
 
 - **A failed link deletes the old file.** MSVC's linker removes its output when it fails: after `LNK1120: 1 unresolved externals`, a DLL that was there before is gone. The last good engine has to survive a broken build.
 - **A host could copy a half-written file.** The linker writes the DLL in pieces, and a host may look at it at any moment. `rename_file` replaces `engine.dll` in one step: a reader sees either the old complete file or the new complete one.
-- **A reader would block the link.** Anyone who has `engine.dll` open makes the linker fail with `LNK1104`, and the host opens it four times a second to read its time. A rename can be retried; a link can't (§6.2).
+- **A reader would block the link.** Anyone who has `engine.dll` open makes the linker fail with `LNK1104`, and the host opens it four times a second to read its time. A rename can be retried; a link can't (§6.3).
 
-**Why the host doesn't load `engine.dll` itself.** Windows keeps a loaded DLL's file open, so while a host had `engine.dll` loaded, nothing could replace it: `CopyFileA` over a loaded DLL fails with `err=32` (`ERROR_SHARING_VIOLATION`), and so does the linker. So the host never loads `engine.dll`. At startup it copies it to `out/engine_<pid>.dll`, a name only that process uses, and loads the copy (§7). On a reload it unloads its copy, copies the new `engine.dll` over it, and loads it again (Lesson 18). `engine.dll` stays free for the builder.
+A fixed temporary name such as `engine.tmp.dll` would solve those three problems. It doesn't solve the fourth one, the PDB.
 
-### 6.1 The names and the compile command
+**Why the stamp: a debugger holds the PDB.** The linker writes the PDB's full path into the DLL. When the host loads its copy of the engine, raddbg follows that path, reads the PDB, and keeps it open. With one fixed PDB name, `out\engine_dll.pdb`, the next build's link has to overwrite a file raddbg is holding, and it fails:
+
+```text
+LINK : fatal error LNK1201: error writing to program database 'C:\...\out\engine_dll.pdb'; check for insufficient disk space, invalid path, or insufficient privilege
+```
+
+The failed link also deletes the DLL it was writing. `engine.dll` survives, because it's only replaced after a good link, but no new engine ever gets published while the debugger is attached. Renaming won't help: Windows won't rename a file someone holds open without `FILE_SHARE_DELETE`. So the builder never reuses a PDB name. Each build links to `engine_build_<unixtime>.dll` and `engine_build_<unixtime>.pdb`. The DLL is renamed to `engine.dll`, and the PDB keeps its stamped name. Since the path recorded in the DLL doesn't change when the file is renamed or copied, raddbg finds the right PDB for the host's `engine_<pid>.dll`, and the next link writes a PDB nobody has opened yet. Old PDBs stay on disk until you delete them (§6.3).
+
+The unix time works as a stamp because it only grows, needs no counter file, and still means something when you see it in `dir`: larger numbers are newer builds. A counter would have to be stored somewhere between runs of `build.exe`, because `build.exe` is a new process every build.
+
+**Why the host doesn't load `engine.dll` itself.** Windows keeps a loaded DLL's file open, so while a host had `engine.dll` loaded, nothing could replace it: `CopyFileW` over a loaded DLL fails with `err=32` (`ERROR_SHARING_VIOLATION`), and so does the linker. So the host never loads `engine.dll`. At startup it copies it to `out/engine_<pid>.dll`, a name only that process uses, and loads the copy (§7). On a reload it unloads its copy, copies the new `engine.dll` over it, and loads it again (Lesson 18). `engine.dll` stays free for the builder.
+
+### 6.1 The names
 
 Add the output names to `builder.h`, next to `BUILDER_EXE` in each branch:
 
-```c file:memorymigration/memory/builder.h
+```c file:memory/builder.h
 #ifdef _WIN32
 // ... existing TEST_EXE, BUILDER_EXE ...
 #define HOST_EXE "out\\engine.exe"
 #define HOST_OLD "out\\engine.old.exe"
 /* What the builder publishes, and the only engine file a host reads. */
 #define ENGINE_DLL "out\\engine.dll"
-/* What the linker writes; renamed over ENGINE_DLL only after it succeeded. */
-#define ENGINE_TEMP "out\\engine.tmp.dll"
+/* What the linker writes: ENGINE_BUILD_PREFIX <unix time> DLL_EXTENSION, and the same name
+   with .pdb. Only the DLL is renamed over ENGINE_DLL; a debugger may hold the PDB open. */
+#define ENGINE_BUILD_PREFIX "out\\engine_build_"
 /* Each host loads its own copy, ENGINE_COPY_PREFIX <process id> DLL_EXTENSION. */
 #define ENGINE_COPY_PREFIX "out\\engine_"
 #define ENGINE_OBJ "out\\engine_obj\\"
-/* Not out\engine.pdb: that is the name the linker gives engine.exe's own PDB. */
-#define ENGINE_PDB "out\\engine_dll.pdb"
 #define DLL_EXTENSION ".dll"
 #else
 // ... existing TEST_EXE, BUILDER_EXE ...
 #define HOST_EXE "out/engine"
 #define HOST_OLD "out/engine.old"
 #define ENGINE_DLL "out/engine.so"
-#define ENGINE_TEMP "out/engine.tmp.so"
+#define ENGINE_BUILD_PREFIX "out/engine_build_"
 #define ENGINE_COPY_PREFIX "out/engine_"
 #define ENGINE_OBJ "out/engine_obj/"
 #define DLL_EXTENSION ".so"
 #endif
 ```
 
-The host program is called `engine.exe`. Its role is still "the host": the program that owns the pages and loads the engine DLL. The two PDB names have to differ, because the linker names an executable's PDB after it: `engine.exe` gets `out\engine.pdb`, so the DLL takes `out\engine_dll.pdb`. The DLL's PDB name is fixed too. With raddbg attached to a host that reloaded twice, nothing held `engine_dll.pdb` open between builds. ENGINE_OBJ only holds the engine's object files on Windows, apart from the test program's in `out\`; on POSIX, `cc` writes no object files, and the directory stays empty.
+The host program is called `engine.exe`. Its role is still "the host": the program that owns the pages and loads the engine DLL. The linker names an executable's PDB after it, so `engine.exe` gets `out\engine.pdb`. The engine's PDBs are `out\engine_build_<unixtime>.pdb`, so they can never collide with it. The `build_` in the prefix keeps the builder's files apart from the hosts' copies: `engine_build_1733300000.dll` is a build, `engine_4321.dll` is the copy loaded by process 4321. `ENGINE_OBJ` holds only the engine's object files on Windows; the test program's go in `out\`. On POSIX, `cc` writes no object files, and the directory stays empty.
 
-The compile line follows Lesson 14's `FIXTURE_DLL`, with two differences: it links to `ENGINE_TEMP`, and `/Zi` (`-g`) is on, because this is the DLL you'll debug. Add the macros to `builder.c` after `fixture_dll_command_count` (they use `GENERATED`, `SLASH`, and `WITH_SNAPSHOT` from Lesson 14, which are defined above):
+`engine_build_path` formats one of a build's names from its stamp and an extension. The same function produces the DLL name that `build_engine` renames and the PDB name it checks before linking (§6.3). Declare it at the end of `builder.h`:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.h
+// ... existing should_rebuild declaration ...
+/* Formats ENGINE_BUILD_PREFIX <stamp> <extension>, terminated, for example
+   out\engine_build_1733300000.pdb. */
+bool engine_build_path(uint64_t stamp, const char *extension, char *out, size_t capacity, Error *err);
+```
+
+If `builder.h` doesn't already include them, add `<stdint.h>`, `<stddef.h>`, `<stdbool.h>`, and `error.h` at the top.
+
+Stub it in `builder.c` with `SET_ERROR(err, "engine_build_path: not implemented"); return false;`, and add the tests at the end of `builder_test.c`:
+
+```c file:memory_test/builder_test.c
+// ... existing Watch tests ...
+
+UTEST(EngineBuild, NamesTheBuildAfterItsStamp)
+{
+    Error err = {0};
+    char path[64];
+    memset(path, 0xCD, sizeof(path));
+
+    ASSERT_TRUE_MSG(engine_build_path(1733300000, ".pdb", path, sizeof(path), &err), err.message);
+#ifdef _WIN32
+    EXPECT_STREQ("out\\engine_build_1733300000.pdb", path);
+#else
+    EXPECT_STREQ("out/engine_build_1733300000.pdb", path);
+#endif
+}
+
+UTEST(EngineBuild, RejectsABuildNameThatDoesNotFit)
+{
+    Error err = {0};
+    /* Real storage is 64 bytes; advertise 8, far fewer than the name needs. */
+    char path[64];
+
+    EXPECT_FALSE(engine_build_path(1733300000, ".pdb", path, 8, &err));
+    EXPECT_TRUE(strstr(err.message, "does not fit") != NULL);
+}
+```
+
+The first test fills the buffer with `0xCD` first, so a missing terminator shows up as garbage after the name instead of passing by luck. The expected name is spelled out instead of built from the macros, so the test also catches a wrong macro. The second test uses Lesson 04's real-storage trick: the array is big enough, so a function that ignores `capacity` overwrites nothing and simply returns `true`.
+
+> [!failure] Red
+> `Message : engine_build_path: not implemented` for the first test; `Expected : false` / `Actual : true` and the message check for the second.
+
+[`snprintf`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) does the formatting. It never writes past `capacity`, but it would cut the name short without saying so. It returns the length it *would* have written (C99 §7.19.6.5), so a result of `capacity` or more means the terminator didn't fit:
+
+```c file:memory/builder.c
+// ... existing includes; add <stdio.h> if it isn't there ...
+
+bool engine_build_path(uint64_t stamp, const char *extension, char *out, size_t capacity, Error *err)
+{
+    int length = snprintf(out, capacity, ENGINE_BUILD_PREFIX "%llu%s",
+                          (unsigned long long)stamp, extension);
+    if ((length < 0) || ((size_t)length >= capacity)) {
+        SET_ERROR(err, "engine_build_path: the name does not fit in %zu bytes", capacity);
+        return false;
+    }
+    return true;
+}
+```
+
+`%llu` with an `unsigned long long` argument is the C99 way to print a 64-bit number; MSVC has supported it since Visual Studio 2015. The cast matters: `uint64_t` is `unsigned long` on 64-bit Linux, and passing it to `%llu` without the cast is undefined behavior even though both types are 64 bits.
+
+> [!success] Green
+> Save: both `EngineBuild` tests pass.
+
+### 6.2 The compile command
+
+The compile line follows Lesson 14's `FIXTURE_DLL`, with three differences: its output names come from the stamp, `/Zi` (`-g`) is on because this is the DLL you'll debug, and the link has three more flags. Because the stamp changes every build, the command is no longer one constant string. It's a format with `%llu` where the stamp goes, filled in by `engine_compile_command`. Add the macros to `builder.c` after `fixture_dll_command_count` (they use `GENERATED`, `SLASH`, and `WITH_SNAPSHOT` from Lesson 14, which are defined above):
+
+```c file:memory/builder.c
 // ... existing fixture_dll_commands and fixture_dll_command_count ...
 
 #define ENGINE_GENERATED GENERATED "engine"
 #define ENGINE_SOURCES "engine" SLASH "engine.c " WITH_SNAPSHOT
 
-/* C11 like the fixture DLLs: engine.c includes the generated layout. */
+/* C11 like the fixture DLLs: engine.c includes the generated layout.
+   Each %llu is the build's stamp: on Windows once for the DLL and once for its PDB. */
 #ifdef _WIN32
-#define ENGINE_COMPILE                                                         \
-    "cl /nologo /std:c11 /W4 /Zi /LD -I memorymigration\\memory -I " ENGINE_GENERATED \
-    " /Fo:" ENGINE_OBJ " /Fd:" ENGINE_OBJ " /Fe:" ENGINE_TEMP " " ENGINE_SOURCES    \
-    " /link /PDB:" ENGINE_PDB
+#define ENGINE_COMPILE_FORMAT                                                  \
+    "cl /nologo /std:c11 /W4 /Zi /LD -I memory -I " ENGINE_GENERATED                  \
+    " /Fo:" ENGINE_OBJ " /Fd:" ENGINE_OBJ                                      \
+    " /Fe:" ENGINE_BUILD_PREFIX "%llu.dll " ENGINE_SOURCES                     \
+    " /link /PDB:" ENGINE_BUILD_PREFIX "%llu.pdb /INCREMENTAL:NO /NOIMPLIB /NOEXP"
 #else
-#define ENGINE_COMPILE                                                         \
-    "cc -std=c11 -Wall -Wextra -pedantic -g -shared -fPIC -I memorymigration/memory -I " ENGINE_GENERATED \
-    " -o " ENGINE_TEMP " " ENGINE_SOURCES
+#define ENGINE_COMPILE_FORMAT                                                  \
+    "cc -std=c11 -Wall -Wextra -pedantic -g -shared -fPIC -I memory -I " ENGINE_GENERATED                 \
+    " -o " ENGINE_BUILD_PREFIX "%llu.so " ENGINE_SOURCES
 #endif
 ```
 
-Everything after `/link` goes to the linker. The command never changes from one build to the next, so it's one string. Give it a name the tests can see. Declare it at the end of `builder.h`:
+Everything after `/link` goes to the linker:
 
-```c file:memorymigration/memory/builder.h
-// ... existing should_rebuild declaration ...
-/* Compiles the engine to ENGINE_TEMP. build_engine renames that over ENGINE_DLL. */
-extern const char *const engine_compile_command;
+- **`/PDB:`** names the PDB. Without it, the linker would name it after the DLL anyway, but spelling it out keeps the PDB's name visible in the one place you'd look for it.
+- **`/INCREMENTAL:NO`** stops the linker from writing an `.ilk` file. That file speeds up the next link to the *same* name, and a stamped build never links to the same name twice, so it would only pile up.
+- **`/NOIMPLIB /NOEXP`** stop the linker from writing the `.lib` and `.exp` it makes for every DLL with exports. Those are for programs that link against the DLL at build time. The host loads it at run time, so nothing reads them.
+
+The format is a `printf` format, so a `%` anywhere else in it would be read as a conversion. None of the paths have one; keep it that way.
+
+Declare the function at the end of `builder.h`:
+
+```c file:memory/builder.h
+// ... existing engine_build_path declaration ...
+/* Formats the command that compiles the engine to engine_build_path(stamp, DLL_EXTENSION)
+   and, on Windows, its PDB to engine_build_path(stamp, ".pdb"). build_engine renames the
+   DLL over ENGINE_DLL. */
+bool engine_compile_command(uint64_t stamp, char *out, size_t capacity, Error *err);
 ```
 
-Define it in `builder.c` after the macros as an empty string for now, `const char *const engine_compile_command = "";`, and write the test that says what matters about it:
+Stub it in `builder.c` after the macros (`SET_ERROR(err, "engine_compile_command: not implemented"); return false;`), and write the test that says what matters about it:
 
-```c file:memorymigration/memory_test/builder_test.c
-// ... existing Watch tests ...
+```c file:memory_test/builder_test.c
+// ... existing EngineBuild.RejectsABuildNameThatDoesNotFit ...
 
-UTEST(EngineBuild, LinksToTheTemporaryName)
+UTEST(EngineBuild, LinksToTheStampedName)
 {
-    EXPECT_TRUE(strstr(engine_compile_command, ENGINE_TEMP) != NULL);
+    Error err = {0};
+    char command[1024];
+
+    ASSERT_TRUE_MSG(engine_compile_command(1733300000, command, sizeof(command), &err), err.message);
+#ifdef _WIN32
+    EXPECT_TRUE(strstr(command, " /Fe:out\\engine_build_1733300000.dll ") != NULL);
+    /* The PDB is the file a debugger holds open, so it must change with every build too. */
+    EXPECT_TRUE(strstr(command, " /PDB:out\\engine_build_1733300000.pdb ") != NULL);
+#else
+    EXPECT_TRUE(strstr(command, " -o out/engine_build_1733300000.so ") != NULL);
+#endif
     /* Never the published name: a failed link deletes its output, and a host may be reading it. */
-    EXPECT_TRUE(strstr(engine_compile_command, ENGINE_DLL) == NULL);
+    EXPECT_TRUE(strstr(command, ENGINE_DLL) == NULL);
 }
 ```
 
-> [!failure] Red
-> The first check fails: `Expected : true` / `Actual : false`.
+The spaces around each expected name make sure the stamp is the whole number: a command that printed `17333000001` would not match.
 
-```c file:memorymigration/memory/builder.c
-const char *const engine_compile_command = ENGINE_COMPILE;
+> [!failure] Red
+> `Message : engine_compile_command: not implemented`.
+
+The two formats need a different number of arguments, so the call does too. Passing the stamp twice on POSIX would still work, because C99 ignores extra arguments, but GCC's `-Wall` warns about it (`-Wformat-extra-args`):
+
+```c file:memory/builder.c
+bool engine_compile_command(uint64_t stamp, char *out, size_t capacity, Error *err)
+{
+    unsigned long long n = (unsigned long long)stamp;
+#ifdef _WIN32
+    int length = snprintf(out, capacity, ENGINE_COMPILE_FORMAT, n, n);
+#else
+    int length = snprintf(out, capacity, ENGINE_COMPILE_FORMAT, n);
+#endif
+    if ((length < 0) || ((size_t)length >= capacity)) {
+        SET_ERROR(err, "engine_compile_command: the command does not fit in %zu bytes", capacity);
+        return false;
+    }
+    return true;
+}
 ```
 
 > [!success] Green
 > Save: passes.
 
-The second check passed on the empty string, so prove it can fail: change `" /Fe:" ENGINE_TEMP` to `" /Fe:" ENGINE_DLL` (POSIX: `" -o " ENGINE_DLL`). The second check goes red. Restore it. The names can't match by accident: `out\engine.dll` isn't part of `out\engine.tmp.dll` or `out\engine_dll.pdb`.
+Prove that each check can fail:
 
-### 6.2 Wire the engine build
+1. In `ENGINE_COMPILE_FORMAT`, change `" /link /PDB:" ENGINE_BUILD_PREFIX "%llu.pdb` to the old fixed name, `" /link /PDB:out\\engine_dll.pdb`, and change the Windows call to pass `n` once. The PDB check goes red. Restore both.
+2. Change `" /Fe:" ENGINE_BUILD_PREFIX "%llu.dll "` to `" /Fe:" ENGINE_DLL " "` (POSIX: `" -o " ENGINE_DLL " "`), and pass one fewer `n`. The first check and the last check both go red. Restore it.
 
-Add `publish_engine` and `build_engine` to `build.c` after `run_step`. Every decision in them is either a tested call or a rule from above; what's left is the order:
+The names can't match by accident: `out\engine.dll` isn't part of `out\engine_build_1733300000.dll`.
+
+### 6.3 Wire the engine build
+
+Add `engine_build_stamp`, `publish_engine`, and `build_engine` to `build.c` after `run_step`. Every decision in them is either a tested call or a rule from above; what's left is the order.
+
+First the stamp. C99's [`time`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (§7.23.2.4) returns the current time as a `time_t`. C99 doesn't say what a `time_t` counts, but both platforms here do: POSIX and the Microsoft C runtime both define it as seconds since 1970-01-01 UTC, the unix time. If you ever port to a platform where that isn't true, move this one call behind `platform.h` as `unix_time`, the way §7.1 adds `current_process_id`.
+
+Two builds can start in the same second, for example two saves in a row. They'd get the same stamp, and the second link would hit the PDB the first build wrote, which raddbg may already hold. So before using a stamp, check whether its PDB exists, and move to the next second if it does. The stamp is only a name; it doesn't have to be the exact time.
 
 ```c file:build.c
+// ... existing includes ...
+#include <time.h>
+
 // ... existing run_step ...
 
-/* Renames ENGINE_TEMP over ENGINE_DLL. Windows refuses while another process has ENGINE_DLL
+/* The current unix time, or the first later second whose PDB doesn't exist yet. Two builds in
+   the same second would otherwise share a PDB that a debugger may already hold open. */
+bool engine_build_stamp(uint64_t *out, Error *err)
+{
+    uint64_t stamp = (uint64_t)time(NULL);
+    for (;;) {
+        char pdb[256];
+        if (!engine_build_path(stamp, ".pdb", pdb, sizeof(pdb), err)) {
+            return false;
+        }
+        /* file_time fails when the file is missing, which is what we want here. */
+        FileTimeStamp unused;
+        Error missing = {0};
+        if (!file_time(path_cstr(pdb), &unused, &missing)) {
+            *out = stamp;
+            return true;
+        }
+        stamp += 1;
+    }
+}
+
+/* Renames this build's DLL over ENGINE_DLL. Windows refuses while another process has ENGINE_DLL
    open, for example a host reading its time, so keep trying for about a second. */
-bool publish_engine(Error *err)
+bool publish_engine(PathView built, Error *err)
 {
     for (int attempt = 1;; attempt += 1) {
-        if (rename_file(S(ENGINE_TEMP), S(ENGINE_DLL), err)) {
+        if (rename_file(built, PATH_VIEW(ENGINE_DLL), err)) {
             return true;
         }
         if (attempt == 20) {
@@ -518,31 +675,41 @@ bool publish_engine(Error *err)
     }
 }
 
-/* Generate, compile to the temporary name, then publish. Not unit-tested: glue over tested calls. */
+/* Generate, compile to the stamped name, then publish. Not unit-tested: glue over tested calls. */
 int build_engine(Arena *arena)
 {
     Error err = {0};
     /* create_directory isn't recursive; out/ already exists. */
-    if (!create_directory(S(GENERATED), &err) || !create_directory(S(ENGINE_OBJ), &err)) {
+    if (!create_directory(PATH_VIEW(GENERATED), &err) || !create_directory(PATH_VIEW(ENGINE_OBJ), &err)) {
         printf("build: %s\n", err.message);
         return 1;
     }
     /* Scratch: nothing from generation is needed once the files are written. */
     Arena scratch = *arena;
-    if (!generate_memory_file(&scratch, S("engine" SLASH "engine.mem"), S(ENGINE_GENERATED), &err)) {
+    if (!generate_memory_file(&scratch, PATH_VIEW("engine" SLASH "engine.mem"), PATH_VIEW(ENGINE_GENERATED), &err)) {
         printf("build: engine.mem: %s\n", err.message);
         return 1;
     }
-    if (run_step(String_cstr(engine_compile_command), "compiling the engine") != 0) {
+
+    uint64_t stamp = 0;
+    char built[256];
+    char command[1024];
+    if (!engine_build_stamp(&stamp, &err) ||
+        !engine_build_path(stamp, DLL_EXTENSION, built, sizeof(built), &err) ||
+        !engine_compile_command(stamp, command, sizeof(command), &err)) {
+        printf("build: %s\n", err.message);
+        return 1;
+    }
+    if (run_step(String_cstr(command), "compiling the engine") != 0) {
         /* engine.dll wasn't touched: it is still the last good engine. */
         return 1;
     }
     /* Only now, after the compile succeeded, does engine.dll change, and in one step. */
-    if (!publish_engine(&err)) {
+    if (!publish_engine(path_cstr(built), &err)) {
         printf("build: %s\n", err.message);
         return 1;
     }
-    printf("build: engine %s\n", ENGINE_DLL);
+    printf("build: engine %s (from %s)\n", ENGINE_DLL, built);
     return 0;
 }
 ```
@@ -550,9 +717,11 @@ int build_engine(Arena *arena)
 Notes on the glue:
 
 - **Generation is in-process.** `generate_memory_file` is the function Lesson 13's acceptance tests call; it creates `out/generated/engine/` itself, as long as `out/generated/` exists. `Arena scratch = *arena;` is Lesson 14's trick: generation's working memory is reused by whatever comes next.
-- **`String_cstr`** (from `engine_string.h`, used by Lesson 14's fixture loop) turns the C string into a `String` for `run_process`.
+- **`path_cstr` and `String_cstr`** turn a terminated C string into a `PathView` (for `file_time` and `rename_file`) or a `String` (for `run_process`). `PATH_VIEW()` and `S()` only take literals, and `pdb`, `built`, and `command` are arrays filled at run time. `path_cstr` is Lesson 14's helper in `platform.h`; `String_cstr` comes from `engine_string.h`.
+- **The stamp is checked against the PDB, not the DLL.** After a good build, the stamped DLL is gone: it *became* `engine.dll`. The PDB is the file that stays, and the one a debugger holds. On POSIX there's never a `.pdb`, so the first stamp is always used; two builds in one second simply overwrite the same `.so` name, which nothing holds.
 - **The retry is for readers, not for the linker.** On Windows, a rename over a file that someone has open fails with `err=5`, even when the reader opened it with `FILE_SHARE_DELETE`, as `open_file` does. A second try after the reader closed it succeeds. Lesson 18's host opens `engine.dll` for a moment four times a second to read its time, and an antivirus scanner may open every new DLL. Twenty tries 50 ms apart outlast both. On POSIX the first rename always works.
-- **A failed build leaves `engine.tmp.dll` behind**, or nothing, if the link failed. The next build overwrites it. Nothing reads it.
+- **A failed compile leaves no DLL behind** if the link failed, because the linker deletes its output, or a stamped DLL if only the publish failed. Nothing reads it.
+- **PDBs pile up, one per build.** Each build leaves `engine_build_<unixtime>.pdb` behind, and raddbg writes its own `engine_build_<unixtime>.pdb.rdi` next to each one it loads. Delete `out\engine_build_*` whenever no host and no raddbg is running. A delete that fails with "being used by another process" means a debugger still holds that build; that's expected for the build the host is running.
 
 Then call it from `main`, which also learns its only flag:
 
@@ -580,7 +749,7 @@ int main(int argc, char **argv)
 }
 ```
 
-**Checkpoint.** Save `build.c`, let it finish, then save `engine/engine.c`. Each save builds everything, so each ends with the engine:
+**Checkpoint.** Save `build.c`, let it finish, then save `engine/engine.c`. Each save builds everything, so each ends with the engine. Your stamps differ:
 
 ```text
 ==== . changed ====
@@ -590,25 +759,24 @@ engine.c
 layout_snapshot.c
 arena.c
 Generating Code...
-   Creating library out\engine.tmp.lib and object out\engine.tmp.exp
-build: engine out\engine.dll
+build: engine out\engine.dll (from out\engine_build_1733300000.dll)
 ... the test run ...
 ==== PASS ====
 ```
 
-Then look at what's on disk:
+There's no `Creating library ... .lib and object ... .exp` line any more: `/NOIMPLIB /NOEXP` turned it off. Then look at what's on disk:
 
 ```text
 > dir /b out\engine*
 engine.dll
-engine.tmp.exp
-engine.tmp.ilk
-engine.tmp.lib
-engine_dll.pdb
+engine_build_1733300000.pdb
+engine_build_1733300004.pdb
 engine_obj
 ```
 
-There's one engine, however often you save. `engine.tmp.dll` itself is gone: it *became* `engine.dll`. The `.lib`, `.exp`, and `.ilk` keep the temporary name because the linker named them after its output; nothing reads them. On POSIX, `ls out/engine*` shows `engine.so` and the empty `engine_obj`, and macOS adds an `engine.tmp.so.dSYM` folder.
+There's one engine, however often you save, and one PDB per build. `engine_build_1733300004.dll` is gone: it *became* `engine.dll`. On POSIX, `ls out/engine*` shows `engine.so` and the empty `engine_obj`, and macOS adds one `engine_build_<unixtime>.so.dSYM` folder per build.
+
+To see that the debug information follows the rename, run `dumpbin /headers out\engine.dll | findstr /i pdb` from a developer prompt. The `cv` line ends with the full path of the newest `engine_build_<unixtime>.pdb`. That path is where raddbg looks.
 
 > [!failure] Checkpoint: a broken engine doesn't publish
 > Run `dir out\engine.dll` and note its time. Delete the `;` after `memory->region_Game.frame += 1` in `engine.c` and save. The compiler's error, then `build: compiling the engine failed (exit code 2)` (clang: `exit code 1`), then `==== FAIL ====`. `dir out\engine.dll` shows the same time as before: the last good engine is untouched. Put the `;` back and save: the time changes.
@@ -619,8 +787,13 @@ There's one engine, however often you save. `engine.tmp.dll` itself is gone: it 
 
 - **`build: engine.mem: could not read schema: ...`**: `engine/engine.mem` is missing or you're not in the repository root.
 - **`build: engine.mem: invalid .mem schema`**: Lesson 13's parser rejected it. Compare it with the schema above; only `i32` and `u32` are types.
-- **`build: rename_file: MoveFileExA("out\engine.tmp.dll", "out\engine.dll") failed, err=5`**: something held `engine.dll` open for more than a second: a program you opened it with, or a scanner. A host never does, because it loads a copy. Close the other program and save again.
-- **`cannot open include file: 'memory_layout.inc'`**: the `-I` in `ENGINE_COMPILE` doesn't match where generation wrote. Both use `ENGINE_GENERATED`; check you didn't type the path twice.
+- **`build: rename_file: MoveFileExW("out\engine_build_1733300000.dll", "out\engine.dll") failed, err=5`**: something held `engine.dll` open for more than a second: a program you opened it with, or a scanner. A host never does, because it loads a copy. Close the other program and save again.
+- **`LNK1201: error writing to program database '...\out\engine_build_<unixtime>.pdb'`**: the link reused a PDB name that something holds open. `engine_build_stamp` should have skipped it. Check that it formats the `.pdb` name, not `DLL_EXTENSION`, and that your `file_time` returns `true` for a file that exists even while another process has it open (open it with `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`, or use `GetFileAttributesExA`, which opens nothing). If the PDB in the message is `engine_dll.pdb`, the `/PDB:` flag still has the old fixed name.
+- **`build: engine_compile_command: the command does not fit in 1024 bytes`**: `WITH_SNAPSHOT` grew. Make `command` in `build_engine` bigger; the test's buffer too.
+- **`cannot open include file: 'memory_layout.inc'`**: the `-I` in `ENGINE_COMPILE_FORMAT` doesn't match where generation wrote. Both use `ENGINE_GENERATED`; check you didn't type the path twice.
+
+> [!note] What was run for this change
+> On Windows with MSVC (Visual Studio 18), on a one-function stand-in DLL in a scratch directory: linking with `/Fe:out\engine_build_1733300000.dll /link /PDB:out\engine_build_1733300000.pdb /INCREMENTAL:NO /NOIMPLIB /NOEXP` wrote only the DLL and that PDB (no `.lib`, `.exp`, or `.ilk`), and `dumpbin /headers` showed the PDB's full path in the DLL. With another process holding that PDB open for reading, linking the same stamp again failed with `LNK1201` and deleted the DLL it was writing. Linking stamp `1733300001` succeeded, and the DLL renamed over `engine.dll`. Not run: `engine_build_path`, `engine_compile_command`, `engine_build_stamp`, and the tests above in your test program, the same-second skip, raddbg itself, and POSIX.
 
 ## 7. The host build
 
@@ -635,19 +808,19 @@ Declare it after `rename_file`:
 ```c file:platform.h
 // ... existing rename_file declaration ...
 /* Replaces to if it exists. On Windows it fails while to is a loaded DLL. */
-bool copy_file(String from, String to, Error *err);
+bool copy_file(PathView from, PathView to, Error *err);
 ```
 
 Stub it in both platform files, as for `rename_file`, with `SET_ERROR(err, "copy_file: not implemented");`. The test reuses §1's fixture helpers:
 
-```c file:memorymigration/memory_test/platform_test.c
+```c file:memory_test/platform_test.c
 // ... existing Files.RenameFileNamesAMissingSource ...
 
 UTEST(Files, CopyFileCopiesIt)
 {
     Error err = {0};
-    String from = S(TEST_DIR "/copy_from.txt");
-    String to = S(TEST_DIR "/copy_to.txt");
+    PathView from = PATH_VIEW(TEST_DIR "/copy_from.txt");
+    PathView to = PATH_VIEW(TEST_DIR "/copy_to.txt");
     /* An earlier run left to behind; this test is about a destination that doesn't exist. */
     Error ignored = {0};
     delete_file(to, &ignored);
@@ -666,20 +839,20 @@ UTEST(Files, CopyFileCopiesIt)
 > [!failure] Red
 > `Message : copy_file: not implemented`.
 
-On Windows, [`CopyFileA`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfilea) does it. Its third argument is "fail if it exists"; pass `TRUE` for now, as §1.1 left out the replace flag:
+On Windows, [`CopyFileW`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfilew) does it. Its third argument is "fail if it exists"; pass `TRUE` for now, as §1.1 left out the replace flag:
 
 ```c file:msvc.c
-bool copy_file(String from, String to, Error *err)
+bool copy_file(PathView from, PathView to, Error *err)
 {
-    char native_from[MAX_PATH];
-    char native_to[MAX_PATH];
-    if (!platform_path(from, native_from, sizeof(native_from), err) ||
-        !platform_path(to, native_to, sizeof(native_to), err)) {
+    wchar_t native_from[MAX_PATH];
+    wchar_t native_to[MAX_PATH];
+    if (!native_path(from, WIDE_BUFFER(native_from), err) ||
+        !native_path(to, WIDE_BUFFER(native_to), err)) {
         return false;
     }
 
-    if (!CopyFileA(native_from, native_to, TRUE)) {
-        SET_ERROR(err, "copy_file: CopyFileA(\"%.*s\", \"%.*s\") failed, err=%lu",
+    if (!CopyFileW(native_from, native_to, TRUE)) {
+        SET_ERROR(err, "copy_file: CopyFileW(\"%.*s\", \"%.*s\") failed, err=%lu",
                   (int)from.length, from.data, (int)to.length, to.data, GetLastError());
         return false;
     }
@@ -690,13 +863,13 @@ bool copy_file(String from, String to, Error *err)
 POSIX has no copy call, so `posix.c` reads and writes. It doesn't write into `to` directly: overwriting a file in place changes the pages of every process that has it mapped, and a process that still maps an old engine there would crash (`SIGBUS`) when it touched a page that shrank away. So it writes a new file beside `to` and renames it over `to`, which gives the name a new file and leaves anyone still mapping the old one with the old one:
 
 ```c file:posix.c
-bool copy_file(String from, String to, Error *err)
+bool copy_file(PathView from, PathView to, Error *err)
 {
     char native_from[PATH_MAX];
     char native_to[PATH_MAX];
     char native_temp[PATH_MAX];
-    if (!platform_path(from, native_from, sizeof(native_from), err) ||
-        !platform_path(to, native_to, sizeof(native_to), err)) {
+    if (!platform_path(from, CHAR_BUFFER(native_from), err) ||
+        !platform_path(to, CHAR_BUFFER(native_to), err)) {
         return false;
     }
     int length = snprintf(native_temp, sizeof(native_temp), "%s.tmp", native_to);
@@ -774,14 +947,14 @@ bool copy_file(String from, String to, Error *err)
 
 Now the case the host lives in: every reload copies over the copy it made last time.
 
-```c file:memorymigration/memory_test/platform_test.c
+```c file:memory_test/platform_test.c
 // ... existing Files.CopyFileCopiesIt ...
 
 UTEST(Files, CopyFileReplacesTheDestination)
 {
     Error err = {0};
-    String from = S(TEST_DIR "/copy_new.txt");
-    String to = S(TEST_DIR "/copy_old.txt");
+    PathView from = PATH_VIEW(TEST_DIR "/copy_new.txt");
+    PathView to = PATH_VIEW(TEST_DIR "/copy_old.txt");
     ASSERT_TRUE_MSG(write_test_file(to, "V1", &err), err.message);
     ASSERT_TRUE_MSG(write_test_file(from, "V2", &err), err.message);
 
@@ -795,7 +968,7 @@ UTEST(Files, CopyFileReplacesTheDestination)
 
 > [!failure] Red (Windows)
 > ```text
->    Message : copy_file: CopyFileA("out/platform_test/copy_new.txt", "out/platform_test/copy_old.txt") failed, err=80
+>    Message : copy_file: CopyFileW("out/platform_test/copy_new.txt", "out/platform_test/copy_old.txt") failed, err=80
 > ```
 >
 > 80 is `ERROR_FILE_EXISTS`.
@@ -804,7 +977,7 @@ Pass `FALSE`, with the comment:
 
 ```c file:msvc.c
     /* FALSE: replace an existing to. TRUE fails with ERROR_FILE_EXISTS. */
-    if (!CopyFileA(native_from, native_to, FALSE)) {
+    if (!CopyFileW(native_from, native_to, FALSE)) {
 ```
 
 > [!success] Green
@@ -814,19 +987,19 @@ On POSIX the test passes on its first run, because `rename` replaces by definiti
 
 One more, for the message the host prints when there's no engine yet:
 
-```c file:memorymigration/memory_test/platform_test.c
+```c file:memory_test/platform_test.c
 // ... existing Files.CopyFileReplacesTheDestination ...
 
 UTEST(Files, CopyFileNamesAMissingSource)
 {
     Error err = {0};
 
-    EXPECT_FALSE(copy_file(S(TEST_DIR "/never_created.txt"), S(TEST_DIR "/anywhere.txt"), &err));
+    EXPECT_FALSE(copy_file(PATH_VIEW(TEST_DIR "/never_created.txt"), PATH_VIEW(TEST_DIR "/anywhere.txt"), &err));
     EXPECT_TRUE(strstr(err.message, "never_created.txt") != NULL);
 }
 ```
 
-It passes at once. Mutation check: delete the `SET_ERROR` in your platform's failure branch (Windows: after `CopyFileA`; POSIX: after the first `open`). The `strstr` check goes red. Restore it.
+It passes at once. Mutation check: delete the `SET_ERROR` in your platform's failure branch (Windows: after `CopyFileW`; POSIX: after the first `open`). The `strstr` check goes red. Restore it.
 
 #### Know your own process id: `current_process_id`
 
@@ -838,7 +1011,7 @@ uint64_t current_process_id(void);
 
 Stub it to `return 0;` in both files. Process ids are never 0 for a program you start: 0 is the idle process on Windows and the scheduler on Linux. So that's what the test can say without knowing the answer:
 
-```c file:memorymigration/memory_test/platform_test.c
+```c file:memory_test/platform_test.c
 // ... existing Files.CopyFileNamesAMissingSource ...
 
 UTEST(Process, KnowsItsOwnId)
@@ -876,7 +1049,7 @@ uint64_t current_process_id(void)
 
 The host's copy belongs to the host, so the function goes in the host library, `engine_host.c`, which the tests also compile. Declare it at the end of `engine_host.h`:
 
-```c file:memorymigration/memory/engine_host.h
+```c file:memory/engine_host.h
 // ... existing engine_instance_close declaration ...
 /* Formats this process's copy of the engine, ENGINE_COPY_PREFIX <process_id> DLL_EXTENSION,
    terminated for load_library. */
@@ -885,7 +1058,7 @@ bool engine_copy_path(uint64_t process_id, char *out, size_t capacity, Error *er
 
 Stub it with `SET_ERROR(err, "engine_copy_path: not implemented"); return false;`. Add the tests at the end of `dll_test.c`:
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing DllMigration tests ...
 
 UTEST(EngineCopy, NamesTheCopyAfterTheProcess)
@@ -910,7 +1083,7 @@ UTEST(EngineCopy, NamesTheCopyAfterTheProcess)
 
 `snprintf` does the work. `engine_host.c` takes the names from `builder.h`, the same header `host.c` includes for them; it uses only the macros, and links no builder code:
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
 // ... existing includes ...
 /* Only for ENGINE_COPY_PREFIX and DLL_EXTENSION. */
 #include "builder.h"
@@ -926,14 +1099,14 @@ bool engine_copy_path(uint64_t process_id, char *out, size_t capacity, Error *er
 }
 ```
 
-`%llu` with an `unsigned long long` argument is the C99 way to print a 64-bit number; MSVC has supported it since Visual Studio 2015.
+`%llu` and the cast are the same as in `engine_build_path` (§6.1).
 
 > [!success] Green
 > Passes.
 
 `snprintf` never writes past `capacity`, but it cuts the name short without saying so, and a cut-off name would load some other file or none. Use Lesson 04's real-storage trick:
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineCopy.NamesTheCopyAfterTheProcess ...
 
 UTEST(EngineCopy, RejectsANameThatDoesNotFit)
@@ -952,7 +1125,7 @@ UTEST(EngineCopy, RejectsANameThatDoesNotFit)
 
 [`snprintf`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) returns the length it *would* have written (C99 §7.19.6.5). If that's `capacity` or more, the terminator didn't fit either:
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
 bool engine_copy_path(uint64_t process_id, char *out, size_t capacity, Error *err)
 {
     int length = snprintf(out, capacity, ENGINE_COPY_PREFIX "%llu" DLL_EXTENSION,
@@ -983,9 +1156,9 @@ git rm devenvlib.c
 Then write the host. If the root already has an empty `host.c`, this is what goes in it:
 
 ```c file:host.c
-#include "memorymigration/memory/engine_host.h"
+#include "memory/engine_host.h"
 /* Only for ENGINE_DLL. The host links no builder code. */
-#include "memorymigration/memory/builder.h"
+#include "memory/builder.h"
 
 #include <stdio.h>
 
@@ -1000,7 +1173,7 @@ int main(void)
         printf("host: %s\n", err.message);
         return 1;
     }
-    if (!copy_file(S(ENGINE_DLL), String_cstr(copy_path), &err)) {
+    if (!copy_file(PATH_VIEW(ENGINE_DLL), path_cstr(copy_path), &err)) {
         printf("host: %s (no engine built yet; is devenv running?)\n", err.message);
         return 1;
     }
@@ -1039,7 +1212,7 @@ int main(void)
     }
     /* Nothing has the copy loaded now. */
     Error ignored = {0};
-    delete_file(String_cstr(copy_path), &ignored);
+    delete_file(path_cstr(copy_path), &ignored);
     release_pages(&pages);
     return 0;
 }
@@ -1058,7 +1231,7 @@ It ticks three times and exits. Lesson 18 turns the loop into "tick, sleep, look
 
 The host is C99 like the tests: it never includes a generated layout. Its sources are `host.c`, the host library from Lesson 14, and the platform layer. `builder.c` isn't among them. Add the list to `builder.c` after `engine_compile_command`:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 // ... existing engine_compile_command ...
 
 /* The host is plain C99 like the tests: it never includes a generated layout. */
@@ -1072,11 +1245,11 @@ The host is C99 like the tests: it never includes a generated layout. Its source
 const char *const host_compile_command[] = {
 #ifdef _WIN32
     "cl", "/nologo", "/std:c11", "/W4", "/Zi", "/Od",
-    "/I", "memorymigration\\memory",
+    "/I", "memory",
     "/Fo:out\\", "/Fd:out\\", "/Fe:" HOST_EXE,
 #else
     "cc", "-std=c99", "-Wall", "-Wextra", "-pedantic", "-g",
-    "-I", "memorymigration/memory",
+    "-I", "memory",
     "-o", HOST_EXE,
 #endif
     HOST_SOURCES
@@ -1086,7 +1259,7 @@ const size_t host_compile_command_count = sizeof(host_compile_command) / sizeof(
 
 The flags are the test program's. Declare the list in `builder.h` next to the fixture declarations:
 
-```c file:memorymigration/memory/builder.h
+```c file:memory/builder.h
 // ... existing fixture declarations ...
 extern const char *const host_compile_command[];
 extern const size_t host_compile_command_count;
@@ -1106,11 +1279,11 @@ int build_host(Arena *arena)
         return 1;
     }
     /* Windows won't overwrite a running .exe but will rename it. Failing is fine: see the list below. */
-    bool moved = rename_file(S(HOST_EXE), S(HOST_OLD), &ignored);
+    bool moved = rename_file(PATH_VIEW(HOST_EXE), PATH_VIEW(HOST_OLD), &ignored);
     if (run_step(command, "compiling the host") != 0) {
         /* Put the last good host back. */
         if (moved) {
-            rename_file(S(HOST_OLD), S(HOST_EXE), &ignored);
+            rename_file(PATH_VIEW(HOST_OLD), PATH_VIEW(HOST_EXE), &ignored);
         }
         return 1;
     }
@@ -1138,7 +1311,7 @@ Why ignoring the rename's result is right:
 A running host keeps running the build it started from. Close it and start it again to run a changed `host.c`. That's the difference between the two programs the builder makes: the host is replaced by restarting it, the engine by reloading it.
 
 > [!note] What was run for this section
-> On Windows with MSVC, on a small stand-in program: linking over it while it ran failed with LNK1168; renaming it first and linking again succeeded; a third link, with the renamed program still running and the rename failing with `err=5`, succeeded. In a separate scratch program called `engine.exe`: it copied `engine.dll` to `engine_<pid>.dll` and loaded the copy, and two rebuilds that linked to `engine.tmp.dll` and renamed it over `engine.dll` succeeded while it ran, with and without raddbg attached. `CopyFileA` behaved as described (`err=32` over a loaded DLL, `err=80` with "fail if it exists", `err=2` for a missing source). The POSIX `copy_file` body was compiled with `-Wall -Wextra -pedantic` and run in WSL (Ubuntu, gcc 13) as a standalone function. Not run: this `build_host`, `build_engine`, `engine_copy_path`, the tests above inside your test program, and macOS.
+> On Windows with MSVC, on a small stand-in program: linking over it while it ran failed with LNK1168; renaming it first and linking again succeeded; a third link, with the renamed program still running and the rename failing with `err=5`, succeeded. In a separate scratch program called `engine.exe`: it copied `engine.dll` to `engine_<pid>.dll` and loaded the copy, and two rebuilds that linked to `engine.tmp.dll` and renamed it over `engine.dll` succeeded while it ran, with and without raddbg attached. That run used the earlier fixed names, `engine.tmp.dll` and `engine_dll.pdb`; in your own setup raddbg held `engine_dll.pdb` open and the next link failed, which is why §6 now stamps every build. `CopyFileA` behaved as described (`err=32` over a loaded DLL, `err=80` with "fail if it exists", `err=2` for a missing source). The POSIX `copy_file` body was compiled with `-Wall -Wextra -pedantic` and run in WSL (Ubuntu, gcc 13) as a standalone function. Not run: this `build_host`, `build_engine`, `engine_copy_path`, the tests above inside your test program, and macOS.
 
 > [!success] Checkpoint
 > Save. The build now ends with `build: host out\engine.exe`. Start the host by hand in another terminal:
@@ -1153,7 +1326,7 @@ A running host keeps running the build it started from. Close it and start it ag
 >
 > POSIX: `out/engine`. It exits 0, and `out\engine_84500.dll` is gone again. Your process id differs on every run.
 
-- **`host: copy_file: CopyFileA("out\engine.dll", ...) failed, err=2 (no engine built yet; is devenv running?)`**: no engine has been built since `out/` was cleaned. Start `devenv`, or save any source.
+- **`host: copy_file: CopyFileW("out\engine.dll", ...) failed, err=2 (no engine built yet; is devenv running?)`**: no engine has been built since `out/` was cleaned. Start `devenv`, or save any source.
 - **`host: out\engine_84500.dll: missing or incompatible engine ABI`**: the engine and host were compiled against different `engine_api.h` versions. Close the host and save: every build compiles both.
 - **`host: ...: this fixture only describes a fixed layout`**: `#define ENGINE_LIVE_LAYOUT` is missing from the top of `engine.c`, or comes after the include.
 - **Undefined `migrate_block` or another library function when linking the host**: your `engine_host.c` calls something outside `HOST_SOURCES`. Add that library file to the list.
@@ -1191,15 +1364,15 @@ Mixing the two is safe because the language mode changes what the compiler *acce
 
 ## 10. Predict, then check
 
-1. Save `memorymigration/memory/arena.h` without changing it. Which parts are rebuilt, and does `out\engine.dll` change? (All of them, and yes: it gets a new time. The builder never asks whether a file changed.)
-2. Make the *link* fail, not the compile: add `int missing(void);` above `engine_update` in `engine.c` and `missing();` as the first line of its body, and save. Every file compiles; the linker reports `LNK2019` and `LNK1120`. Does `out\engine.dll` keep its time? (Yes: `build_engine` stops at `run_step` and never publishes. This is the case the temporary name is for. MSVC's linker deletes its output when it fails, so a command that linked straight to `engine.dll` would have deleted the last good engine. Remove the two lines.)
+1. Save `memory/arena.h` without changing it. Which parts are rebuilt, and does `out\engine.dll` change? (All of them, and yes: it gets a new time. The builder never asks whether a file changed.)
+2. Make the *link* fail, not the compile: add `int missing(void);` above `engine_update` in `engine.c` and `missing();` as the first line of its body, and save. Every file compiles; the linker reports `LNK2019` and `LNK1120`. Does `out\engine.dll` keep its time? (Yes: `build_engine` stops at `run_step` and never publishes. This is the case the stamped name is for. MSVC's linker deletes its output when it fails, so a command that linked straight to `engine.dll` would have deleted the last good engine. Remove the two lines.)
 3. Run `out\engine.exe` twice at once, from two terminals, and save while both run. Could the builder publish? (Yes. Each host loaded its own `engine_<pid>.dll`; nobody has `engine.dll` loaded.)
 
 ## What you proved
 
 - `rename_file` moves and replaces files on both platforms, and the builder uses it twice: to relink `engine.exe` while a host runs, and to publish `engine.dll` in one step.
 - `copy_file` and `current_process_id` give each host a private copy of the engine, named by `engine_copy_path`.
-- The engine build generates `out/generated/engine/` from `engine/engine.mem` in-process, links `out/engine.tmp.dll`, and only then renames it over `out/engine.dll`. A failed build leaves `engine.dll` alone.
+- The engine build generates `out/generated/engine/` from `engine/engine.mem` in-process, links `out/engine_build_<unixtime>.dll` and its own `.pdb`, and only then renames the DLL over `out/engine.dll`. A failed build leaves `engine.dll` alone, and a debugger holding an old PDB never blocks a link.
 - The host build produces `out/engine.exe`, which copies `engine.dll` to `engine_<pid>.dll`, opens the copy, and ticks it. It links no builder code.
 - `build.exe` builds everything, every time. Its only flag, `build_dll`, builds just the engine DLL.
 
@@ -1216,8 +1389,8 @@ What you haven't proved: the glue in `build_engine` and `build_host` has no unit
 ## Sources and further reading
 
 - Tsoding, [nob.h](https://github.com/tsoding/nob.h): read `NOB_GO_REBUILD_URSELF` and `nob_needs_rebuild`, the two ideas this builder leaves out, and compare them with §2.
-- Microsoft, [`MoveFileExA`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexa): `MOVEFILE_REPLACE_EXISTING`, and the note that the flag can't replace a directory.
-- Microsoft, [`CopyFileA`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfilea): the `bFailIfExists` argument.
+- Microsoft, [`MoveFileExW`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-movefileexw): `MOVEFILE_REPLACE_EXISTING`, and the note that the flag can't replace a directory.
+- Microsoft, [`CopyFileW`](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-copyfilew): the `bFailIfExists` argument.
 - The Open Group, [`rename`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html): "If the link named by the new argument exists, it shall be removed and old renamed to new", atomically.
 - Microsoft, [`LoadLibraryA`](https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibrarya): the remarks on a module that's already loaded, one of the reasons the host loads a copy under its own name.
 - Microsoft, [`GetCurrentProcessId`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getcurrentprocessid) and The Open Group, [`getpid`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/getpid.html).

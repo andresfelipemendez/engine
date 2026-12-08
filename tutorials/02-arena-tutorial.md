@@ -24,15 +24,15 @@ The builder compiles an explicit file list (Lesson 00 §4), so a new source file
 ```c file:build.c
 #ifdef _WIN32
 // ... existing TEST_EXE and COMPILE_TESTS lines through platform_test.c ...
-    " memorymigration\\memory_test\\platform_test.c"                      \
-    " memorymigration\\memory_test\\arena_test.c"                         \
-    " memorymigration\\memory\\arena.c"                                   \
+    " memory_test\\platform_test.c"                                       \
+    " memory_test\\arena_test.c"                                          \
+    " memory\\arena.c"                                                    \
 // ... existing msvc.c line ...
 #else
 // ... existing TEST_EXE and COMPILE_TESTS lines through platform_test.c ...
-    " memorymigration/memory_test/platform_test.c"                        \
-    " memorymigration/memory_test/arena_test.c"                           \
-    " memorymigration/memory/arena.c"                                     \
+    " memory_test/platform_test.c"                                        \
+    " memory_test/arena_test.c"                                           \
+    " memory/arena.c"                                                     \
 // ... existing posix.c line ...
 #endif
 ```
@@ -42,7 +42,7 @@ The `// ...` lines mark code you keep; don't type them into the macro. Two detai
 - **Each string starts with a space.** Adjacent string literals are joined into one string with nothing in between ([C99 §6.4.5 ¶4](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). Without the leading space, the compiler receives one path glued to the next.
 - **Every line of the macro except the last ends with `\`.** If `platform_test.c` was the last line, add a `\` to it, and leave none on your new last line.
 
-`arena.c` lives in `memorymigration/memory/`, so the test program compiles it as a library file. The `-I memorymigration/memory` flag (`/I` on MSVC) lets `arena_test.c` write `#include "arena.h"`. Lesson 04 moves this list into `builder.c`; for now, edit the macro.
+`arena.c` lives in `memory/`, so the test program compiles it as a library file. The `-I memory` flag (`/I` on MSVC) lets `arena_test.c` write `#include "arena.h"`. Lesson 04 moves this list into `builder.c`; for now, edit the macro.
 
 Save. `devenv` recompiles `build.c` before every build, so the new entries take effect by themselves.
 
@@ -60,9 +60,9 @@ Quote the filter in zsh or bash: unquoted, zsh tries to expand `Arena.*` as a fi
 
 ## Porting your Google Test arena tests
 
-Skip this section if you have no `arena_test.cpp`. If you worked through the old Visual Studio version of this lesson, you have `memorymigration/memory_test/arena_test.cpp` with three tests and a finished `memorymigration/memory/arena.c`. Port them before §1:
+Skip this section if you have no `arena_test.cpp`. If you worked through the old Visual Studio version of this lesson, you have `memory_test/arena_test.cpp` with three tests and a finished `memory/arena.c`. Port them before §1:
 
-1. **Rename the test file.** `git mv memorymigration/memory_test/arena_test.cpp memorymigration/memory_test/arena_test.c`.
+1. **Rename the test file.** `git mv memory_test/arena_test.cpp memory_test/arena_test.c`.
 2. **Swap the includes.** Replace `#include "pch.h"` with `#include "utest.h"`. Keep `#include "arena.h"` and `#include <stdint.h>`.
 3. **Rename the test macro.** `TEST(Arena, Name)` becomes `UTEST(Arena, Name)`. `ASSERT_EQ`, `EXPECT_EQ`, `ASSERT_TRUE`, and `EXPECT_TRUE` keep their names and argument order. Your file has no `<<` messages; if you add one later, use a `_MSG` variant instead.
 4. **Replace `alignas(8)`.** `alignas` is C++ (and C11's `_Alignas`), not C99. In `PadsTheNextSlice`, replace `alignas(8) unsigned char bytes[16];` with the `AlignedBytes16` union from §4 and change `bytes` to `storage.bytes`.
@@ -79,9 +79,9 @@ Your `arena.c` combines two guards in `if (size == 0 || alignment == 0)`. Split 
 
 ## 1. Return one byte and advance the cursor
 
-Open `memorymigration/memory/arena.h`, or create it if you're starting fresh. It declares the descriptor and the two functions this lesson tests. Replace the whole file:
+Open `memory/arena.h`, or create it if you're starting fresh. It declares the descriptor and the two functions this lesson tests. Replace the whole file:
 
-```c file:memorymigration/memory/arena.h
+```c file:memory/arena.h
 #ifndef ARENA_H
 #define ARENA_H
 
@@ -101,9 +101,9 @@ void *arena_alloc(Arena *arena, size_t size, size_t alignment);
 
 The caller owns the bytes. `arena_init` only records where they start (`base`), how many the arena may use (`capacity`), and where the next allocation goes (`used`). There's no `extern "C"` block: every file that includes this header is C.
 
-In `memorymigration/memory/arena.c`, use this stub only if you're starting before `arena_alloc` exists. If you ported a finished `arena.c`, keep it.
+In `memory/arena.c`, use this stub only if you're starting before `arena_alloc` exists. If you ported a finished `arena.c`, keep it.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 #include "arena.h"
 #include <stdint.h>
 
@@ -123,7 +123,7 @@ void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 
 The stub compiles and links, so the first red comes from an assertion, not from the linker. Create the test file:
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 #include "utest.h"
 #include "arena.h"
 #include <stdint.h>
@@ -146,18 +146,18 @@ UTEST(Arena, LendsOneByte)
 >
 > ```text
 > [ RUN      ] Arena.LendsOneByte
-> memorymigration/memory_test/arena_test.c:11: Failure
+> memory_test/arena_test.c:11: Failure
 >   Expected : ((void *)bytes) == (arena_alloc(&arena, 1, 1))
 >     Actual : 0x… vs 0x0
 > [  FAILED  ] Arena.LendsOneByte (…ns)
 > ```
 >
-> MSVC prints only `memorymigration\memory_test\arena_test.c:11: Failure (Expected == Actual)`, without the values (Lesson 00 §2). Line numbers depend on your file. If the filtered run prints `Running 0 test cases`, the builder didn't compile `arena_test.c`: check both branches of `build.c`, then save.
+> On Linux the null pointer prints as `(nil)`: utest prints pointers with `%p`, and that's how glibc's `printf` writes a null one. MSVC prints only `memory_test\arena_test.c:11: Failure (Expected == Actual)`, without the values (Lesson 00 §2). Line numbers depend on your file. If the filtered run prints `Running 0 test cases`, the builder didn't compile `arena_test.c`: check both branches of `build.c`, then save.
 
 > [!success] Green
 > Replace the body of `arena_alloc` with these lines. The fixture guarantees that the request fits; the next case will challenge that assumption. Pass `Arena *` because advancing `used` must update the caller's cursor.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 {
     (void)alignment;
@@ -173,7 +173,7 @@ Save; the filtered run prints `[  PASSED  ] 1 tests.`
 
 Append to `arena_test.c`:
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing Arena.LendsOneByte test ...
 
 UTEST(Arena, OversizedRequestDoesNotConsumeSpace)
@@ -194,7 +194,7 @@ UTEST(Arena, OversizedRequestDoesNotConsumeSpace)
 > [!success] Green
 > Insert the following guard before calculating `result`. Using subtraction avoids forming an overflowing end offset. Rerun; expect `[  PASSED  ] 2 tests.` If `used` is still `9`, the guard is below the cursor update: it has to run before `used` changes.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 {
     // ... keep (void)alignment here for now ...
@@ -214,7 +214,7 @@ The next section computes padding with `address % alignment`. Dividing by zero i
 
 Append to `arena_test.c`:
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing Arena.OversizedRequestDoesNotConsumeSpace test ...
 
 UTEST(Arena, RejectsZeroAlignment)
@@ -233,7 +233,7 @@ UTEST(Arena, RejectsZeroAlignment)
 > [!success] Green
 > Replace `(void)alignment;` with the guard below, keep the rest of the body, and rerun: expect `[  PASSED  ] 3 tests.`
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 {
     /* Section 4 divides by alignment; reject zero before that line exists. */
@@ -263,7 +263,7 @@ C99 has no keyword that says "start this array on an 8-byte boundary". C11 added
 
 Add the union near the top of `arena_test.c`, after the includes. It's a test fixture, not library code, so it stays in this file:
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 #include "utest.h"
 #include "arena.h"
 #include <stdint.h>
@@ -282,7 +282,7 @@ The tests never read or write `align8`; it exists only for its alignment. Lesson
 
 Append the tests to `arena_test.c`. The two `8`s serve different purposes: `uint64_t` controls where the **test buffer** starts, while the last argument to `arena_alloc(&arena, 8, 8)` controls where the **returned slice** starts. The allocator computes padding from the actual address and does not assume the caller aligned the buffer.
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing Arena.RejectsZeroAlignment test ...
 
 UTEST(Arena, PadsTheNextSlice)
@@ -315,9 +315,9 @@ UTEST(Arena, RejectsWhenOnlyPaddingMakesItTooLarge)
 ![Absolute address byte grids. With three bytes used, a base at 0x20 needs five padding bytes; a base at 0x21 needs four. Both reach the next aligned address, 0x28.](diagrams/arena-alignment-address.svg)
 
 > [!success] Green
-> In `memorymigration/memory/arena.c`, check that `#include <stdint.h>` follows `#include "arena.h"`, then replace `arena_alloc` with the version below and rerun: expect `[  PASSED  ] 5 tests.` Both fixtures leave at least five bytes after the cursor, so this version assumes the padding fits; §5.1 breaks that assumption.
+> In `memory/arena.c`, check that `#include <stdint.h>` follows `#include "arena.h"`, then replace `arena_alloc` with the version below and rerun: expect `[  PASSED  ] 5 tests.` Both fixtures leave at least five bytes after the cursor, so this version assumes the padding fits; §5.1 breaks that assumption.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 // ... keep the includes and arena_init; replace arena_alloc below ...
 
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)
@@ -361,7 +361,7 @@ Each rule below gets its own failing test before its guard. Every fixture keeps 
 
 Append to `arena_test.c`. The union has 16 real bytes, but the arena advertises only five:
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing Arena.RejectsWhenOnlyPaddingMakesItTooLarge test ...
 
 UTEST(Arena, RejectsWhenPaddingAloneCrossesTheEnd)
@@ -382,7 +382,7 @@ UTEST(Arena, RejectsWhenPaddingAloneCrossesTheEnd)
 > [!success] Green
 > Replace the temporary comment and subtraction with a check that runs first. Rerun: expect `[  PASSED  ] 6 tests.` If it still fails, check the order: the comparison has to come before the subtraction, or the wrapped value has already been computed.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 {
     // ... keep the zero-alignment guard and the padding calculation ...
@@ -401,7 +401,7 @@ void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 
 A zero-byte slice would return the same address as the next allocation, so two callers could believe they own different objects at one address. Append:
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing Arena.RejectsWhenPaddingAloneCrossesTheEnd test ...
 
 UTEST(Arena, RejectsZeroSize)
@@ -420,7 +420,7 @@ UTEST(Arena, RejectsZeroSize)
 > [!success] Green
 > Add this guard at the top of `arena_alloc`, above the zero-alignment guard. Rerun: expect `[  PASSED  ] 7 tests.`
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 {
     if (size == 0) {
@@ -434,7 +434,7 @@ void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 
 This arena serves C objects, and [C11 §6.2.8 ¶4](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1570.pdf) requires valid object alignment values to be powers of two. Our API accepts positive powers of two as byte-boundary requests; that doesn't mean the compiler supports every one as a type's alignment. The padding formula itself works for any positive divisor: `6` is rejected by the API contract, not by the math. Append:
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing Arena.RejectsZeroSize test ...
 
 UTEST(Arena, RejectsAlignmentThatIsNotAPowerOfTwo)
@@ -457,7 +457,7 @@ A nonzero power of two has exactly one set bit. Subtracting one clears that bit 
 > [!success] Green
 > Add `#include <stdbool.h>` after `#include <stdint.h>`, then insert the bit test after the zero-alignment guard. `bool` and `<stdbool.h>` are available in C99; only the cited object-alignment rule is from C11. Rerun: expect `[  PASSED  ] 8 tests.`
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 void *arena_alloc(Arena *arena, size_t size, size_t alignment)
 {
     // ... keep the zero-size and zero-alignment guards ...
@@ -491,7 +491,7 @@ A save, which runs every test, also runs the `Platform.*` tests from Lesson 01, 
 
 Make a temporary copy of `Arena.PadsTheNextSlice`. Start the arena one byte into the same union, with one byte less capacity:
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing Arena tests ...
 
 UTEST(Arena, PredictOffsetBase)

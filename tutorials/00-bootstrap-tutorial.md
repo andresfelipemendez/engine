@@ -34,12 +34,11 @@ The approach follows Tsoding's [nob.h](https://github.com/tsoding/nob.h) ("no bu
 The `.c` and `.h` files stay. Only the project files and the Google Test package go. Run from the repository root:
 
 ```bat
-git rm memorymigration/memorymigration.slnx memorymigration/memorymigration.vcxproj memorymigration/memorymigration.vcxproj.filters
-git rm memorymigration/memory/memory.vcxproj memorymigration/memory/memory.vcxproj.filters
-git rm memorymigration/memory_test/memory_test.vcxproj memorymigration/memory_test/packages.config memorymigration/memory_test/pch.h memorymigration/memory_test/pch.cpp
+git rm memory/memory.vcxproj memory/memory.vcxproj.filters
+git rm memory_test/memory_test.vcxproj memory_test/packages.config memory_test/pch.h memory_test/pch.cpp
 ```
 
-Delete the untracked NuGet folder too (`memorymigration\packages\` on Windows) and any `.vs\`, `x64\`, or `Debug\` folders Visual Studio left behind.
+Skip any file `git rm` says doesn't match: it's already gone. Delete the untracked NuGet `packages\` folder too, any `*.vcxproj.user` files, and any `.vs\`, `x64\`, or `Debug\` folders Visual Studio left behind. The library lives in `memory/` and its tests and fixtures in `memory_test/`, both beside `build.c` at the repository root; every lesson uses those paths.
 
 Your Google Test files, `test.cpp`, `arena_test.cpp`, and `lexer_test.cpp`, stay on disk for now. The builder compiles an explicit list of files, so it simply won't see them. Lesson 02 ports the arena tests, Lesson 05 onward ports `test.cpp`, and Lesson 12 ports the lexer tests, each one as you revisit it.
 
@@ -48,7 +47,7 @@ Your Google Test files, `test.cpp`, `arena_test.cpp`, and `lexer_test.cpp`, stay
 [`utest.h`](https://github.com/sheredom/utest.h) is a single public-domain header by Neil Henning. It registers each test before `main` runs and prints output in the same shape as Google Test, so the `[ RUN ]` and `[  FAILED  ]` lines will look familiar. Download the exact version these lessons were checked against:
 
 ```bat
-curl -L -o memorymigration/memory_test/utest.h https://raw.githubusercontent.com/sheredom/utest.h/fc4715da3b3e3bfa936cf69850f2cfe969ed85b7/utest.h
+curl -L -o memory_test/utest.h https://raw.githubusercontent.com/sheredom/utest.h/fc4715da3b3e3bfa936cf69850f2cfe969ed85b7/utest.h
 ```
 
 `curl` ships with Windows 10 and later. Commit `utest.h` with the rest of the source: a vendored header pinned to a known version means everyone builds the same test runner.
@@ -56,7 +55,7 @@ curl -L -o memorymigration/memory_test/utest.h https://raw.githubusercontent.com
 Two things to know before you write a test:
 
 - **Assertions.** `ASSERT_EQ(expected, actual)` stops the test on failure; `EXPECT_EQ` records the failure and keeps going. The same pairs exist for `TRUE`, `FALSE`, `NE`, `LT`, `LE`, `GT`, `GE`, and `STREQ`. There's no `<<` message streaming as in Google Test; use the `_MSG` variants instead, for example `EXPECT_TRUE_MSG(ok, "parser rejected a valid field")`.
-- **Failure output differs by compiler.** Under clang or GCC, a failed `EXPECT_EQ(4, 5)` prints both values (`Actual : 4 vs 5`). Under MSVC's C compiler it prints only the file, the line, and `Failure (Expected == Actual)`, because `utest.h` relies on a type-inference extension that MSVC's C mode lacks. When a value matters for diagnosis, add a `_MSG` or print it.
+- **Failure output differs by compiler and standard.** A failed `EXPECT_EQ(4, 5)` prints both values (`Expected : (4) == (5)`, `Actual : 4 vs 5`) only under clang or GCC compiling C11 or later, because `utest.h` picks a printer for each value with C11's `_Generic`. This project compiles its tests as C99 (`-std=c99`), so clang and GCC print `Actual : undef vs undef`. MSVC prints only the file, the line, and `Failure (Expected == Actual)`, because `utest.h` has a value-printing version of its comparison macros only for clang and GCC. So in your builds the line number tells you which check failed, and the values don't appear. Later lessons often quote them anyway, marked "clang:", from a C11 build, because they say what the variables held. When a value matters for diagnosis, add a `_MSG` or print it. To see the values for one run on POSIX, change `-std=c99` to `-std=c11` in `COMPILE_TESTS`, save, and change it back.
 
 ## 3. Write a test that must fail
 
@@ -64,7 +63,7 @@ A test runner that never reports failure is worse than none. So the first test i
 
 Create `test_main.c`. It's the only file allowed to define `main` and utest's global state. Lesson 03 adds the shared test arena here.
 
-```c file:memorymigration/memory_test/test_main.c
+```c file:memory_test/test_main.c
 #include "utest.h"
 
 /* Defines utest's global state and a main() that runs every registered test. */
@@ -73,7 +72,7 @@ UTEST_MAIN()
 
 Create the first test file:
 
-```c file:memorymigration/memory_test/bootstrap_test.c
+```c file:memory_test/bootstrap_test.c
 #include "utest.h"
 
 UTEST(Bootstrap, ReportsAFailure)
@@ -97,17 +96,17 @@ The builder needs to do two things: compile the test program, then run it and re
 #ifdef _WIN32
 #define TEST_EXE "out\\memory_test.exe"
 #define COMPILE_TESTS                                                     \
-    "cl /nologo /std:c11 /W4 /Zi /Od /I memorymigration\\memory"          \
+    "cl /nologo /std:c11 /W4 /Zi /Od /I memory"                           \
     " /Fo:out\\ /Fd:out\\ /Fe:" TEST_EXE                                  \
-    " memorymigration\\memory_test\\test_main.c"                          \
-    " memorymigration\\memory_test\\bootstrap_test.c"
+    " memory_test\\test_main.c"                                           \
+    " memory_test\\bootstrap_test.c"
 #else
 #define TEST_EXE "out/memory_test"
 #define COMPILE_TESTS                                                     \
-    "cc -std=c99 -Wall -Wextra -pedantic -g -I memorymigration/memory"   \
+    "cc -std=c99 -Wall -Wextra -pedantic -g -I memory"                   \
     " -o " TEST_EXE                                                       \
-    " memorymigration/memory_test/test_main.c"                            \
-    " memorymigration/memory_test/bootstrap_test.c"
+    " memory_test/test_main.c"                                            \
+    " memory_test/bootstrap_test.c"
 #endif
 
 int main(void)
@@ -276,7 +275,7 @@ static uint64_t directory_stamp(const char *directory)
         snprintf(path, sizeof(path), "%s/%s", directory, entry->d_name);
         if (is_source(entry->d_name) && stat(path, &info) == 0) {
             /* st_mtime counts whole seconds; the size tells most quick second saves apart. */
-            sum += (uint64_t)info.st_mtime * 1000003u + (uint64_t)info.st_size;
+            sum += ((uint64_t)info.st_mtime * 1000003u) + (uint64_t)info.st_size;
         }
     }
     closedir(search);
@@ -337,9 +336,9 @@ What to notice:
 - **`build.c` is compiled on every save.** It costs a fraction of a second. In return, a test file you add to `COMPILE_TESTS` is compiled and run on that same save, with nothing to restart.
 - **There is no list of files**, only directories. A new test file is watched the moment it exists.
 - **`out/` isn't watched.** The build writes there, and a watched output would trigger builds forever.
-- **`.\\build.exe`, not `build.exe`.** Windows doesn't always search the current directory for a bare name.
+- **`".\\build.exe"`, not `"build.exe"`.** That C string is the command `.\build.exe`. Windows doesn't always search the current directory for a bare name.
 
-`directories` uses the layout after [Lesson 01 §0](01-platform-layer-tutorial.md#0.%20Move%20the%20library%20and%20tests%20to%20the%20repository%20root), which moves both folders to the root. Until you do that move, write `"memorymigration/memory"` and `"memorymigration/memory_test"`. A directory that doesn't exist adds nothing to the sum.
+`directories` lists the repository root and the two source folders beside it: `memory/` for the library and `memory_test/` for the tests and fixtures. A directory that doesn't exist adds nothing to the sum.
 
 Now run §5's bootstrap script (`build.bat` or `./build.sh`), in the Native Tools prompt on Windows. Expect one line, `devenv.c`, and no warnings.
 
@@ -365,13 +364,13 @@ Always type the `.\` on Windows: in that prompt, plain `devenv` can mean Visual 
 > bootstrap_test.c
 > ...
 > [ RUN      ] Bootstrap.ReportsAFailure
-> memorymigration\memory_test\bootstrap_test.c:6: Failure (Expected == Actual)
+> memory_test\bootstrap_test.c:6: Failure (Expected == Actual)
 > [  FAILED  ] Bootstrap.ReportsAFailure (…ns)
 > ...
 > ==== FAIL ====
 > ```
 >
-> Under clang the failure line also shows `Expected : (3) == (1 + 1)` and `Actual : 3 vs 2`.
+> Under clang or GCC with `-std=c99`, the failure line also shows `Expected : (3) == (1 + 1)` and `Actual : undef vs undef`; with `-std=c11` it shows `Actual : 3 vs 2`.
 
 This red proves the important part: the assertion failed, the test program exited 1, the builder passed that status on, and `devenv` reported it.
 
@@ -385,7 +384,7 @@ Delete the semicolon after the assertion and save. Predict: does a test run? (No
 - **Nothing prints at all.** `devenv` found no sources, so its sum is 0, which equals `built`. Either it wasn't started from the repository root, or `directory_stamp` searches for the directory itself: the pattern must be `"%s\\*"`, with the `\\*`, so that `FindFirstFileA` lists what's inside.
 - `'cl' is not recognized`: you're in a plain terminal. Open the x64 Native Tools Command Prompt and `cd` to the repository root. §8 removes this step.
 - `warning C4013: 'system' undefined`: `devenv.c` is missing `#include <stdlib.h>`.
-- `Cannot open include file: 'utest.h'`: the download in §2 failed or saved somewhere else. Check `memorymigration\memory_test\utest.h` exists and starts with a comment, not an HTML error page.
+- `Cannot open include file: 'utest.h'`: the download in §2 failed or saved somewhere else. Check `memory_test\utest.h` exists and starts with a comment, not an HTML error page.
 - `LNK1104: cannot open file 'out\memory_test.exe'`: a previous run is still open, often in a debugger. Close it and save again.
 - `multiple definition of 'utest_state'` or of `main`: `UTEST_MAIN()` appears in more than one file. Keep it only in `test_main.c`.
 
@@ -556,7 +555,7 @@ It's the same program from here to the end of the roadmap. Each step changes a f
 
 Add a second test, then predict the output before you run it:
 
-```c file:memorymigration/memory_test/bootstrap_test.c
+```c file:memory_test/bootstrap_test.c
 // ... existing Bootstrap.RunsATest ...
 
 UTEST(Bootstrap, KeepsGoingAfterAnExpect)

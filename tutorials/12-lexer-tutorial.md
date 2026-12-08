@@ -7,7 +7,7 @@
 >
 > 🛡️ **Guarantee** progress: end of input is reported, never read past, and an invalid byte can't stall the scanner.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `devenv` compiles and runs the C99 utest program, and `memorymigration/memory/builder.c` holds the `TEST_SOURCES` list. If you haven't seen why migration needs two descriptions, revisit [the copy-plan exercise](07-copy-plan-tutorial.md) first. Run every command from the repository root: in the **x64 Native Tools Command Prompt for VS** on Windows, or any terminal with `cc` on macOS or Linux. Start `devenv` (`.\devenv.exe` or `./devenv`) in a second terminal; every red and green below appears as you save.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `devenv` compiles and runs the C99 utest program, and `memory/builder.c` holds the `TEST_SOURCES` list. If you haven't seen why migration needs two descriptions, revisit [the copy-plan exercise](07-copy-plan-tutorial.md) first. Run every command from the repository root: in the **x64 Native Tools Command Prompt for VS** on Windows, or any terminal with `cc` on macOS or Linux. Start `devenv` (`.\devenv.exe` or `./devenv`) in a second terminal; every red and green below appears as you save.
 
 This lesson needs neither the shared test arena nor the DLL loader. The lexer allocates nothing, and every fixture is a string literal, so no test calls `test_arena_reset()`.
 
@@ -16,7 +16,7 @@ This lesson needs neither the shared test arena nor the DLL loader. The lexer al
 >
 > 1. **`lexer.h`:** delete the `#ifdef __cplusplus` / `extern "C" {` lines at the top and the matching `}` block at the bottom. Tests are C now. Keep your `bool` return types (see the tip in §1) and Lesson 13's `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE`.
 > 2. **`lexer.c`, line 128:** `default: token(lex, TOK_ERROR, start);` has no `return`. Change it to `default: return token(lex, TOK_ERROR, start);`. §9 explains why that's undefined behavior. Observed on your code: MSVC warns C4715 and the tests still pass by luck; clang warns `-Wreturn-type` and `Lexer.AdvancesPastUnknownByte` fails with garbage in all three fields.
-> 3. **Rename the test file:** `git mv memorymigration/memory_test/lexer_test.cpp memorymigration/memory_test/lexer_test.c`. Then replace `#include "pch.h"` with `#include "utest.h"`, every `TEST(` with `UTEST(`, and the seven `Token error = {};` with `Token error = {0};` (`{}` is C++, and C only from C23). The `EXPECT_*` names are the same in utest. Add `#include <stdio.h>` above it if you take the `_MSG` change in §7.
+> 3. **Rename the test file:** `git mv memory_test/lexer_test.cpp memory_test/lexer_test.c`. Then replace `#include "pch.h"` with `#include "utest.h"`, every `TEST(` with `UTEST(`, and the seven `Token error = {};` with `Token error = {0};` (`{}` is C++, and C only from C23). The `EXPECT_*` names are the same in utest. Add `#include <stdio.h>` above it if you take the `_MSG` change in §7.
 > 4. **Fix two suite names.** `IsNameStart.RejectsItsAsciiNeighborsAndEndOfInput` calls `is_digit`, so make it `UTEST(IsDigit, ...)`. `IsNameStart.RejectsVisibleBytesAndEndOfInput` calls `is_space`, so make it `UTEST(IsSpace, ...)`. Until you do, `--filter=IsNameStart.*` runs 4 tests and `IsDigit.*` and `IsSpace.*` run 1 each.
 > 5. **Add the three tests you don't have:** `Peek.ReturnsMinusOneForALookPastTheEnd` (§3), `TokenSpan.IsEmptyWhenTheCursorHasNotMoved` (§4), and `Lexer.KeepsReturningEofAtTheEnd` (§4). Your finished code passes them on the first run, so do each one's mutation check to see it fail.
 > 6. **`Peek.LooksAheadWithoutMoving`:** write `EXPECT_EQ(0u, lex.pos)`, not `0`. Google Test warned about comparing a signed `0` with the `size_t` field. utest doesn't: it silences `-Wsign-compare` under clang, and MSVC `/W4` prints nothing for this line either (both checked). Write `0u` now because no compiler will remind you.
@@ -57,9 +57,9 @@ Start with C-like input rather than a whole `.mem` struct, so you can test word 
 
 `[12, 17)` means "start at byte 12 and stop **before** byte 17": `start = 12`, `length = 5`. The token doesn't copy `count`; the bytes are still in the source buffer. The **lexer** only finds these pieces. Deciding that they declare a pointer named `count` is a **parser**'s job.
 
-Open `memorymigration/memory/lexer.h` and make it hold just the types for now. Tests are C now, so the header needs no `#ifdef __cplusplus` / `extern "C"` block: the test file and `lexer.c` are compiled by the same C compiler and link by plain C names.
+Open `memory/lexer.h` and make it hold just the types for now. Tests are C now, so the header needs no `#ifdef __cplusplus` / `extern "C"` block: the test file and `lexer.c` are compiled by the same C compiler and link by plain C names.
 
-```c file:memorymigration/memory/lexer.h
+```c file:memory/lexer.h
 #ifndef LEXER_H
 #define LEXER_H
 
@@ -108,14 +108,14 @@ typedef struct {
 
 Start `lexer.c` with just its includes:
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 #include "lexer.h"
 #include <string.h>
 ```
 
 Create the test file. `LEXER_OVER` builds a lexer over a string literal, and `sizeof(text) - 1` drops the terminator. If you have a Google Test `lexer_test.cpp`, follow the porting callout at the top instead.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 /* snprintf, for the failure messages in §7. */
 #include <stdio.h>
 
@@ -128,7 +128,7 @@ Create the test file. `LEXER_OVER` builds a lexer over a string literal, and `si
 
 Now add both `.c` files to the list in `builder.c`, which you moved there in [Lesson 04](04-test-watch-tutorial.md). Put them before `PLATFORM_SOURCE`, which stays last:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 #define TEST_SOURCES                \
     /* ... existing entries, from test_main.c on ... */ \
     LIBRARY "builder.c",            \
@@ -150,13 +150,13 @@ A save runs every test in the program. To run one test, or one suite, call the t
 
 Declare the function Lesson 13 will call:
 
-```c file:memorymigration/memory/lexer.h
+```c file:memory/lexer.h
 Token lexer_next(Lexer *lex);
 ```
 
 Add a stub to `lexer.c` that returns a zero-filled token (`Token t = {0}; return t;`, with `(void)lex;`). Then the first test:
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (LEXER_OVER)
 
 UTEST(Lexer, ScansAStar)
@@ -174,21 +174,21 @@ UTEST(Lexer, ScansAStar)
 >
 > ```text
 > [ RUN      ] Lexer.ScansAStar
-> memorymigration/memory_test/lexer_test.c:16: Failure
+> memory_test/lexer_test.c:16: Failure
 >   Expected : (TOK_STAR) == (star.kind)
 >     Actual : 6 vs 0
-> memorymigration/memory_test/lexer_test.c:18: Failure
+> memory_test/lexer_test.c:18: Failure
 >   Expected : (1u) == (star.length)
 >     Actual : 1 vs 0
 > [  FAILED  ] Lexer.ScansAStar (…ns)
 > ```
 >
-> Your line numbers depend on your file. `6` is `TOK_STAR`'s position in the enum. MSVC prints only `memorymigration\memory_test\lexer_test.c:16: Failure (Expected == Actual)` for each line, without the values ([Lesson 00](00-bootstrap-tutorial.md) §2 explains why). The red and green results below describe the values; on MSVC, read the line number and look at the assertion.
+> Your line numbers depend on your file. `6` is `TOK_STAR`'s position in the enum. MSVC prints only `memory_test\lexer_test.c:16: Failure (Expected == Actual)` for each line, without the values ([Lesson 00](00-bootstrap-tutorial.md) §2 explains why). The red and green results below describe the values; on MSVC, read the line number and look at the assertion.
 
 > [!success] Green
 > Fake it.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 Token lexer_next(Lexer *lex)
 {
     (void)lex;
@@ -197,7 +197,7 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, ReturnsEofAfterTheLastToken)
@@ -222,14 +222,14 @@ To pass this honestly, `lexer_next` needs two things it doesn't have: a safe way
 
 **Predict:** `peek` returns `int`, not `char`. What would go wrong if it returned `char`? (The bottom box answers it.)
 
-```c file:memorymigration/memory/lexer.h
+```c file:memory/lexer.h
 /* The byte `ahead` places past pos, as 0..255, or -1 past the end of the input. */
 int peek(const Lexer *lex, size_t ahead);
 ```
 
 Stub: return `-1`.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Peek, ReadsTheByteAtTheCursor)
@@ -245,7 +245,7 @@ UTEST(Peek, ReadsTheByteAtTheCursor)
 > [!success] Green
 > Fake it: `return 'a';` (cast both parameters to `void`).
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Peek tests)
 
 UTEST(Peek, LooksAheadWithoutMoving)
@@ -262,14 +262,14 @@ UTEST(Peek, LooksAheadWithoutMoving)
 > [!success] Green
 > Read the byte at `pos + ahead`. No bounds check yet; the next test asks for one.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 int peek(const Lexer *lex, size_t ahead)
 {
     return lex->source[lex->pos + ahead];
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Peek tests)
 
 UTEST(Peek, ReturnsMinusOneAtTheEnd)
@@ -286,7 +286,7 @@ UTEST(Peek, ReturnsMinusOneAtTheEnd)
 > [!success] Green
 > Check the bound before touching the buffer.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 int peek(const Lexer *lex, size_t ahead)
 {
     const size_t bytes_remaining = lex->length - lex->pos;
@@ -300,7 +300,7 @@ int peek(const Lexer *lex, size_t ahead)
 
 `lex->length - lex->pos` can't wrap below zero because `pos <= length` always holds; the comment on `Lexer.pos` in the header records that rule.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Peek tests)
 
 UTEST(Peek, ReturnsMinusOneForALookPastTheEnd)
@@ -312,7 +312,7 @@ UTEST(Peek, ReturnsMinusOneForALookPastTheEnd)
 
 It passes. Mutation check: change `>=` to `>` and watch it fail with `0` (the terminator again). Restore it. This is the off-by-one the diagram's third row is about.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Peek tests)
 
 UTEST(Peek, ReturnsHighBytesAsPositiveValues)
@@ -328,7 +328,7 @@ UTEST(Peek, ReturnsHighBytesAsPositiveValues)
 > [!success] Green
 > Convert through `unsigned char` before widening to `int`. Rerun `Peek.*`.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
     // ... (keep the bounds check)
     const size_t byte_offset = lex->pos + ahead;
     /* char may be signed: byte 0xFF would come back as -1 and look like end of input. */
@@ -340,14 +340,14 @@ Whether plain `char` is signed is up to the implementation ([C99 §6.2.5p15](htt
 
 ## 4. `token`: a span from `start` to the cursor
 
-```c file:memorymigration/memory/lexer.h
+```c file:memory/lexer.h
 /* A token of this kind covering [start, lex->pos). */
 Token token(const Lexer *lex, TokenKind kind, size_t start);
 ```
 
 Stub: return a zero-filled token. These tests set `pos` by hand, so `token` is checked without any scanning.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Peek tests)
 
 UTEST(TokenSpan, CoversStartUpToTheCursor)
@@ -367,7 +367,7 @@ UTEST(TokenSpan, CoversStartUpToTheCursor)
 > [!success] Green
 > Fake it: return `{ .kind = TOK_IDENTIFIER, .start = 1, .length = 3 }`.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing TokenSpan test)
 
 UTEST(TokenSpan, IsEmptyWhenTheCursorHasNotMoved)
@@ -387,7 +387,7 @@ UTEST(TokenSpan, IsEmptyWhenTheCursorHasNotMoved)
 > [!success] Green
 > Rerun `TokenSpan.*`.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 Token token(const Lexer *lex, TokenKind kind, size_t start)
 {
     Token t = {
@@ -406,7 +406,7 @@ Token token(const Lexer *lex, TokenKind kind, size_t start)
 > [!success] Green (`Lexer.ReturnsEofAfterTheLastToken`)
 > Replace the fake with a real look at the cursor.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 Token lexer_next(Lexer *lex)
 {
     const size_t start = lex->pos;
@@ -420,7 +420,7 @@ Token lexer_next(Lexer *lex)
 
 Rerun `Lexer.*`. Now pin the behavior a parser depends on: asking again at the end gives EOF again, and the cursor doesn't move.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, KeepsReturningEofAtTheEnd)
@@ -443,7 +443,7 @@ It passes: the EOF branch never touches `pos`. Mutation check: add `lex->pos++;`
 
 **Predict:** after the word, why is `pos` 7 and not 8? (The loop *looks* at `*` with `peek`, decides it can't continue the word, and stops before consuming it.)
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, ScansAWholeWord)
@@ -462,13 +462,13 @@ UTEST(Lexer, ScansAWholeWord)
 
 `lexer_next` needs to know which bytes can start a name. That's its own small function:
 
-```c file:memorymigration/memory/lexer.h
+```c file:memory/lexer.h
 int is_name_start(int c);
 ```
 
 Stub: return `0`.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(IsNameStart, AcceptsLettersAndUnderscore)
@@ -487,7 +487,7 @@ UTEST(IsNameStart, AcceptsLettersAndUnderscore)
 > [!success] Green
 > Fake it: `return 1;`.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing IsNameStart test)
 
 UTEST(IsNameStart, RejectsDigitsPunctuationAndEndOfInput)
@@ -506,7 +506,7 @@ UTEST(IsNameStart, RejectsDigitsPunctuationAndEndOfInput)
 > [!success] Green
 > Rerun `IsNameStart.*`.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 int is_name_start(int c)
 {
     return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
@@ -518,7 +518,7 @@ int is_name_start(int c)
 > [!success] Green (`Lexer.ScansAWholeWord`)
 > Insert a word branch after `const size_t start = lex->pos;`. Read `c` once, then keep the star branch as `if (c == '*')`.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 Token lexer_next(Lexer *lex)
 {
     const size_t start = lex->pos;
@@ -535,7 +535,7 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, StopsAWordBeforePunctuation)
@@ -552,7 +552,7 @@ UTEST(Lexer, StopsAWordBeforePunctuation)
 
 It passes: `peek` saw `*`, `is_name_start` said no, and the loop stopped with `pos` on the star. That's the diagram, as a test.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, KeepsDigitsInsideAWord)
@@ -570,13 +570,13 @@ UTEST(Lexer, KeepsDigitsInsideAWord)
 
 A digit can't *start* a name, but it can continue one. Another small function:
 
-```c file:memorymigration/memory/lexer.h
+```c file:memory/lexer.h
 int is_digit(int c);
 ```
 
 Stub: return `0`.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(IsDigit, AcceptsZeroThroughNine)
@@ -593,7 +593,7 @@ UTEST(IsDigit, AcceptsZeroThroughNine)
 > [!success] Green
 > Fake it: `return 1;`.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing IsDigit test)
 
 UTEST(IsDigit, RejectsItsAsciiNeighborsAndEndOfInput)
@@ -617,7 +617,7 @@ UTEST(IsDigit, RejectsItsAsciiNeighborsAndEndOfInput)
 
 ## 6. Tell keywords from names
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, RecognizesTheIntKeyword)
@@ -632,14 +632,14 @@ UTEST(Lexer, RecognizesTheIntKeyword)
 
 A keyword is a word with a reserved spelling, so the scanner reads it like any word and then asks what it is:
 
-```c file:memorymigration/memory/lexer.h
+```c file:memory/lexer.h
 /* The keyword kind for a whole word, or TOK_IDENTIFIER. */
 TokenKind name_kind(const char *text, size_t length);
 ```
 
 Stub: return `TOK_IDENTIFIER`.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(NameKind, RecognizesInt)
@@ -654,7 +654,7 @@ UTEST(NameKind, RecognizesInt)
 > [!success] Green
 > Fake it: `return TOK_KW_INT;`.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing NameKind tests)
 
 UTEST(NameKind, TreatsOtherWordsAsIdentifiers)
@@ -669,7 +669,7 @@ UTEST(NameKind, TreatsOtherWordsAsIdentifiers)
 > [!success] Green
 > Compare the spelling. The word isn't NUL-terminated (it's a span inside the source), so use [`memcmp`](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/memcmp-wmemcmp), which compares a fixed number of bytes, not `strcmp`.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 TokenKind name_kind(const char *text, size_t length)
 {
     (void)length;
@@ -680,7 +680,7 @@ TokenKind name_kind(const char *text, size_t length)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing NameKind tests)
 
 UTEST(NameKind, MatchesOnlyTheWholeWord)
@@ -695,7 +695,7 @@ UTEST(NameKind, MatchesOnlyTheWholeWord)
 > [!success] Green
 > Require the length too, and check it first: `if (length == 3 && memcmp(text, "int", 3) == 0)`. Remove `(void)length;`. Checking the length first also guarantees `memcmp` never reads past a word shorter than 3 bytes.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing NameKind tests)
 
 UTEST(NameKind, RecognizesExtern)
@@ -710,7 +710,7 @@ UTEST(NameKind, RecognizesExtern)
 > [!success] Green
 > Add the second keyword the same way, before the final `return`. Rerun `NameKind.*`.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
     if (length == 6 && memcmp(text, "extern", 6) == 0) {
         return TOK_KW_EXTERN;
     }
@@ -719,13 +719,13 @@ UTEST(NameKind, RecognizesExtern)
 > [!success] Green (`Lexer.RecognizesTheIntKeyword`)
 > In `lexer_next`, classify the word instead of always returning `TOK_IDENTIFIER`:
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
         // ... (keep the do-while)
         /* Classify only after the whole word is consumed: "integer" is not "int" + "eger". */
         return token(lex, name_kind(lex->source + start, lex->pos - start), start);
 ```
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, ScansAWordThatStartsWithAKeyword)
@@ -745,7 +745,7 @@ It passes, because classification happens after the loop. Mutation check: imagin
 
 The diagram is where `lexer_next` ends up. The next tests build it one branch at a time.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, ScansADecimalNumber)
@@ -763,7 +763,7 @@ UTEST(Lexer, ScansADecimalNumber)
 > [!success] Green
 > Add a digit branch after the word branch. `is_digit` is already tested.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
     // ... (keep the word branch)
     if (is_digit(c)) {
         do {
@@ -773,7 +773,7 @@ UTEST(Lexer, ScansADecimalNumber)
     }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, SkipsSpacesBetweenTokens)
@@ -794,13 +794,13 @@ UTEST(Lexer, SkipsSpacesBetweenTokens)
 
 Spaces need a predicate too:
 
-```c file:memorymigration/memory/lexer.h
+```c file:memory/lexer.h
 int is_space(int c);
 ```
 
 Stub: return `0`.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(IsSpace, AcceptsSpaceTabAndLineBreaks)
@@ -818,7 +818,7 @@ UTEST(IsSpace, AcceptsSpaceTabAndLineBreaks)
 > [!success] Green
 > Fake it: `return 1;`.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing IsSpace test)
 
 UTEST(IsSpace, RejectsVisibleBytesAndEndOfInput)
@@ -838,7 +838,7 @@ UTEST(IsSpace, RejectsVisibleBytesAndEndOfInput)
 > [!success] Green (`Lexer.SkipsSpacesBetweenTokens`)
 > Skip spaces at the very top of `lexer_next`, **before** `start` is recorded, so a token's span never includes the spaces in front of it.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 Token lexer_next(Lexer *lex)
 {
     while (is_space(peek(lex, 0))) {
@@ -849,7 +849,7 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, AdvancesPastAnUnknownByte)
@@ -871,7 +871,7 @@ UTEST(Lexer, AdvancesPastAnUnknownByte)
 
 Insert the EOF check directly below the `int c = peek(lex, 0);` line you already have from §5. Don't declare `c` a second time.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
     // ... (keep the space loop, start, and the existing int c = peek(lex, 0);)
     /* At the end, report EOF without moving, so every later call reports it too. */
     if (c == -1) {
@@ -889,7 +889,7 @@ Insert the EOF check directly below the `int c = peek(lex, 0);` line you already
 
 An error token is still a token: it has a span, so a later error message can point at the exact byte.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, ScansEveryOneBytePunctuation)
@@ -914,7 +914,7 @@ utest has no `<<` streaming. `EXPECT_EQ_MSG` takes a ready-made string instead, 
 > Every byte after the star is `TOK_ERROR` (kind `1`). Under clang, six failures, one per token, each ending in its message:
 >
 > ```text
-> memorymigration/memory_test/lexer_test.c:304: Failure
+> memory_test/lexer_test.c:304: Failure
 >   Expected : (expected[i]) == (lexer_next(&lex).kind)
 >     Actual : 7 vs 1
 >    Message : token 1
@@ -925,7 +925,7 @@ utest has no `<<` streaming. `EXPECT_EQ_MSG` takes a ready-made string instead, 
 > [!success] Green
 > Add one `case` per byte. This is one rule (one byte, one kind) applied six times, so one green step covers it. Rerun `Lexer.*`.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
     switch (c) {
     case '*': return token(lex, TOK_STAR, start);
     case ';': return token(lex, TOK_SEMICOLON, start);
@@ -940,7 +940,7 @@ utest has no `<<` streaming. `EXPECT_EQ_MSG` takes a ready-made string instead, 
 
 ## 8. Comments: `skip_trivia`
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, SkipsALineComment)
@@ -962,14 +962,14 @@ Spaces and comments are both **trivia**: bytes that separate tokens but aren't t
 
 **Predict:** after skipping `// a`, the cursor is on a newline. Why doesn't the comment branch consume that newline itself? (The next pass of the loop skips it as an ordinary space, so a comment that ends at end of input needs no special case.)
 
-```c file:memorymigration/memory/lexer.h
+```c file:memory/lexer.h
 /* Skips spaces and comments. Returns 0 and sets *error for an unterminated block comment. */
 int skip_trivia(Lexer *lex, Token *error);
 ```
 
 Stub: cast both parameters to `void` and return `1`. These tests start from `Token error = {0};`: the `0` initializes `kind`, which C accepts for an enum, and every other member is zero-filled ([C99 §6.7.8p21](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). The zero-filled token reads as `TOK_EOF` with length `0`, which is what the unterminated-comment red below shows.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(SkipTrivia, SkipsSpaces)
@@ -987,7 +987,7 @@ UTEST(SkipTrivia, SkipsSpaces)
 > [!success] Green
 > Move the space loop here. (`lexer_next` keeps its own copy until the wiring step.)
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 int skip_trivia(Lexer *lex, Token *error)
 {
     (void)error;
@@ -998,7 +998,7 @@ int skip_trivia(Lexer *lex, Token *error)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing SkipTrivia tests)
 
 UTEST(SkipTrivia, SkipsALineCommentAndItsNewline)
@@ -1016,7 +1016,7 @@ UTEST(SkipTrivia, SkipsALineCommentAndItsNewline)
 > [!success] Green
 > After the spaces, skip `//` up to (not including) the line break, then skip spaces again to eat it.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 int skip_trivia(Lexer *lex, Token *error)
 {
     (void)error;
@@ -1037,7 +1037,7 @@ int skip_trivia(Lexer *lex, Token *error)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing SkipTrivia tests)
 
 UTEST(SkipTrivia, SkipsCommentAfterComment)
@@ -1055,7 +1055,7 @@ UTEST(SkipTrivia, SkipsCommentAfterComment)
 > [!success] Green
 > Turn the sequence into a loop: spaces, then a comment, then around again, until neither applies.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 int skip_trivia(Lexer *lex, Token *error)
 {
     (void)error;
@@ -1084,7 +1084,7 @@ int skip_trivia(Lexer *lex, Token *error)
 
 The `else` arrives with the loop on purpose. Without it, a lone `/` would neither return nor move, and `for (;;)` would spin forever: a hang, not a failed assertion. Pin it:
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing SkipTrivia tests)
 
 UTEST(SkipTrivia, LeavesALoneSlash)
@@ -1106,7 +1106,7 @@ UTEST(SkipTrivia, StopsALineCommentAtTheEndOfInput)
 
 Both pass. The second shows why the inner loop tests `c != -1`: a comment on the last line has no newline to stop at.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing SkipTrivia tests)
 
 UTEST(SkipTrivia, SkipsABlockComment)
@@ -1124,7 +1124,7 @@ UTEST(SkipTrivia, SkipsABlockComment)
 > [!success] Green
 > Add a block-comment branch before the `else`. It scans for `*/`, then steps past those two bytes. The end-of-input check comes before that step, and returns `0`.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
         } else if (peek(lex, 1) == '*') {
             const size_t start = lex->pos;
             lex->pos += 2;
@@ -1148,7 +1148,7 @@ UTEST(SkipTrivia, SkipsABlockComment)
 
 The end check comes before its own test because the failing run would be worse than a failed assertion. Without it, `pos += 2` at the end of input pushes `pos` past `length`, and `length - pos` in `peek` wraps around to a huge number, so `peek` would read far outside the buffer. The next test pins the check.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing SkipTrivia tests)
 
 UTEST(SkipTrivia, ReportsAnUnterminatedBlockComment)
@@ -1173,7 +1173,7 @@ UTEST(SkipTrivia, ReportsAnUnterminatedBlockComment)
 > [!success] Green (`Lexer.SkipsALineComment`)
 > In `lexer_next`, replace the space loop with a call to `skip_trivia`. For now, ignore its result.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 Token lexer_next(Lexer *lex)
 {
     Token error;
@@ -1183,7 +1183,7 @@ Token lexer_next(Lexer *lex)
 }
 ```
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, KeepsWordsSeparateAcrossABlockComment)
@@ -1214,7 +1214,7 @@ UTEST(Lexer, ReportsAnUnterminatedComment)
 > [!success] Green
 > Return the error when `skip_trivia` reports one. Rerun **every** suite in this lesson.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 Token lexer_next(Lexer *lex)
 {
     Token error;
@@ -1231,7 +1231,7 @@ After the error, `pos` is at the end of input, so the third call returns EOF. A 
 
 Compare your `lexer.c` with this listing. It is this lesson's baseline; if your file still handles `struct` and braces, keep those cases. Save. If a helper test doesn't link (MSVC `LNK2019 unresolved external symbol`, or clang `Undefined symbols`), check that the definition in `lexer.c` is no longer `static` and that `lexer.c` is in `TEST_SOURCES`.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 #include "lexer.h"
 #include <string.h>
 

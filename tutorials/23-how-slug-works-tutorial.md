@@ -136,6 +136,7 @@ Three choices to notice:
 - **The caller owns the textures.** `SlugAtlas` holds pointers to arrays and their capacities. `slug.c` never allocates; it fills the arrays and moves the counts forward. The demo uses `static` arrays, the tests use `static` arrays, and later the engine can put them in its own memory block. That's the same rule as the rest of the engine: the host owns pages, the code owns their meaning.
 - **A glyph is a row of plain data.** `SlugGlyph` is what you keep per glyph: its em-space bounds, where its band data starts, and its band counts. It has no pointers. A font in Lesson 24 is an array of these.
 - **`SlugVertex` is the vertex shader's input, in order.** Five `float4`s, 80 bytes, the layout the pipeline already describes.
+- **`../error.h` is the repository's `Error`.** It's the file at the repository root, already in your checkout: `typedef struct Error { char message[256]; } Error;` and `SET_ERROR(err, ...)`, which `snprintf`s into it. It's the same `Error` the platform layer and the memory library use, so a Slug failure reads like any other. If you're doing this track right after Lesson 00, you don't need Lesson 01 for it; just check that `error.h` includes `<stdio.h>` (Lesson 01 §1.2 adds it if yours doesn't).
 
 ## 2. Stubs, the first tests, and the build
 
@@ -287,6 +288,8 @@ then add `" memory_test\\slug_test.c"` and `SLUG_SOURCES` to the end of `COMPILE
 
 `slug_demo.c` doesn't call `slug.c` yet, but linking it in now means §8 needs no build change.
 
+**The counts in Lessons 23 to 25 are Slug's tests only.** Your test program also runs every test you already have: at least Lesson 00's `Bootstrap.RunsATest`, so right after Lesson 00 each `PASSED` line shows one more than these lessons quote (`2 tests` in the red below, `17` at the end of this lesson), and after Lesson 20 about 400 more. To see exactly the quoted numbers, run only the Slug suites: `out\memory_test.exe --filter=Slug*`.
+
 > [!failure] Red
 > Save. Three root tests fail and one passes:
 > ```
@@ -387,13 +390,13 @@ static SlugAtlas empty_atlas(void)
 {
     memset(test_curves, 0, sizeof(test_curves));
     memset(test_bands, 0, sizeof(test_bands));
-    SlugAtlas atlas = { test_curves, 0, TEST_CURVE_TEXELS, test_bands, 0, TEST_BAND_TEXELS };
+    SlugAtlas atlas = { .curves = test_curves, .curve_count = 0, .curve_capacity = TEST_CURVE_TEXELS, .bands = test_bands, .band_count = 0, .band_capacity = TEST_BAND_TEXELS };
     return atlas;
 }
 
 static SlugQuad line(float x1, float y1, float x2, float y2)
 {
-    SlugQuad q = { { x1, y1 }, { x2, y2 }, { x2, y2 } };
+    SlugQuad q = { .p1 = { .x = x1, .y = y1 }, .p2 = { .x = x2, .y = y2 }, .p3 = { .x = x2, .y = y2 } };
     return q;
 }
 
@@ -774,7 +777,7 @@ void slug_glyph_vertices(const SlugGlyph *glyph, float x, float y, float scale,
 
 A quadratic Bézier with points p1, p2, p3 is
 
-```
+```text
 B(t) = (1 − t)² p1 + 2t(1 − t) p2 + t² p3
      = (p1 − 2p2 + p3) t² − 2(p1 − p2) t + p1
      = a t² − 2b t + c,   with a = p1 − 2p2 + p3, b = p1 − p2, c = p1
@@ -796,7 +799,7 @@ A plain winding count says inside or outside: 1 or 0, aliased. Slug turns each c
 
 One ray isn't enough. A horizontal edge never crosses a horizontal ray, so along the top and bottom edges the x ray gives a hard 0 or 1. So the shader also casts a +y ray, with its own `ycov`, and blends them. The blend favors the ray whose crossing is closest to the pixel's center: each crossing contributes a **weight**, `saturate(1 − 2|r|)`, 1 at the center and 0 half a pixel away, and each ray keeps its largest weight. `CalcCoverage` then takes
 
-```
+```text
 max(|xcov · xwgt + ycov · ywgt| / max(xwgt + ywgt, 1/65536), min(|xcov|, |ycov|))
 ```
 
@@ -826,9 +829,9 @@ static uint32_t circle(SlugQuad out[8], float cx, float cy, float r, float direc
         float a0 = step * (float)i;
         float a1 = step * (float)(i + 1);
         float am = (a0 + a1) * 0.5f;
-        out[i].p1 = (SlugPoint){ cx + (r * cosf(a0)), cy + (r * sinf(a0)) };
-        out[i].p2 = (SlugPoint){ cx + (reach * cosf(am)), cy + (reach * sinf(am)) };
-        out[i].p3 = (SlugPoint){ cx + (r * cosf(a1)), cy + (r * sinf(a1)) };
+        out[i].p1 = (SlugPoint){ .x = cx + (r * cosf(a0)), .y = cy + (r * sinf(a0)) };
+        out[i].p2 = (SlugPoint){ .x = cx + (reach * cosf(am)), .y = cy + (reach * sinf(am)) };
+        out[i].p3 = (SlugPoint){ .x = cx + (r * cosf(a1)), .y = cy + (r * sinf(a1)) };
     }
     // Close the contour exactly: the last arc ends where the first starts.
     out[7].p3 = out[0].p1;
@@ -998,9 +1001,9 @@ static uint32_t random_star(SlugQuad out[12])
         float am = (a0 + a1) * 0.5f;
         float rm = 0.1f + (random_unit() * 0.45f);
         float r1 = r[(i + 1) % n];
-        out[i].p1 = (SlugPoint){ 0.5f + (r[i] * cosf(a0)), 0.5f + (r[i] * sinf(a0)) };
-        out[i].p2 = (SlugPoint){ 0.5f + (rm * cosf(am)), 0.5f + (rm * sinf(am)) };
-        out[i].p3 = (SlugPoint){ 0.5f + (r1 * cosf(a1)), 0.5f + (r1 * sinf(a1)) };
+        out[i].p1 = (SlugPoint){ .x = 0.5f + (r[i] * cosf(a0)), .y = 0.5f + (r[i] * sinf(a0)) };
+        out[i].p2 = (SlugPoint){ .x = 0.5f + (rm * cosf(am)), .y = 0.5f + (rm * sinf(am)) };
+        out[i].p3 = (SlugPoint){ .x = 0.5f + (r1 * cosf(a1)), .y = 0.5f + (r1 * sinf(a1)) };
     }
     out[n - 1].p3 = out[0].p1;
     return n;
@@ -1115,8 +1118,8 @@ typedef struct Float4 {
 // coordinates there. p12 holds p1 (xy) and p2 (zw), relative to the sample.
 static Float2 solve_horiz_poly(Float4 p12, Float2 p3)
 {
-    Float2 a = { (p12.x - (p12.z * 2.0f)) + p3.x, (p12.y - (p12.w * 2.0f)) + p3.y };
-    Float2 b = { p12.x - p12.z, p12.y - p12.w };
+    Float2 a = { .x = (p12.x - (p12.z * 2.0f)) + p3.x, .y = (p12.y - (p12.w * 2.0f)) + p3.y };
+    Float2 b = { .x = p12.x - p12.z, .y = p12.y - p12.w };
     float ra = 1.0f / a.y;
     float rb = 0.5f / b.y;
 
@@ -1130,15 +1133,15 @@ static Float2 solve_horiz_poly(Float4 p12, Float2 p3)
         t2 = t1;
     }
 
-    Float2 r = { (((a.x * t1) - (b.x * 2.0f)) * t1) + p12.x, (((a.x * t2) - (b.x * 2.0f)) * t2) + p12.x };
+    Float2 r = { .x = (((a.x * t1) - (b.x * 2.0f)) * t1) + p12.x, .y = (((a.x * t2) - (b.x * 2.0f)) * t2) + p12.x };
     return r;
 }
 
 // The same with x and y swapped: where the curve crosses x = 0.
 static Float2 solve_vert_poly(Float4 p12, Float2 p3)
 {
-    Float2 a = { (p12.x - (p12.z * 2.0f)) + p3.x, (p12.y - (p12.w * 2.0f)) + p3.y };
-    Float2 b = { p12.x - p12.z, p12.y - p12.w };
+    Float2 a = { .x = (p12.x - (p12.z * 2.0f)) + p3.x, .y = (p12.y - (p12.w * 2.0f)) + p3.y };
+    Float2 b = { .x = p12.x - p12.z, .y = p12.y - p12.w };
     float ra = 1.0f / a.x;
     float rb = 0.5f / b.x;
 
@@ -1151,7 +1154,7 @@ static Float2 solve_vert_poly(Float4 p12, Float2 p3)
         t2 = t1;
     }
 
-    Float2 r = { (((a.y * t1) - (b.y * 2.0f)) * t1) + p12.y, (((a.y * t2) - (b.y * 2.0f)) * t2) + p12.y };
+    Float2 r = { .x = (((a.y * t1) - (b.y * 2.0f)) * t1) + p12.y, .y = (((a.y * t2) - (b.y * 2.0f)) * t2) + p12.y };
     return r;
 }
 
@@ -1166,8 +1169,8 @@ static void load_curve(const SlugAtlas *atlas, const uint16_t *entry, Float2 sam
 {
     const float *t0 = atlas->curves[((uint32_t)entry[1] * W) + entry[0]];
     const float *t1 = atlas->curves[((uint32_t)entry[1] * W) + entry[0] + 1u];
-    *p12 = (Float4){ t0[0] - sample.x, t0[1] - sample.y, t0[2] - sample.x, t0[3] - sample.y };
-    *p3 = (Float2){ t1[0] - sample.x, t1[1] - sample.y };
+    *p12 = (Float4){ .x = t0[0] - sample.x, .y = t0[1] - sample.y, .z = t0[2] - sample.x, .w = t0[3] - sample.y };
+    *p3 = (Float2){ .x = t1[0] - sample.x, .y = t1[1] - sample.y };
 }
 
 static void calc_band_loc(int glyph_x, int glyph_y, uint32_t offset, int *x, int *y)
@@ -1202,7 +1205,7 @@ float slug_coverage(const SlugAtlas *atlas, const SlugVertex *vertex, float x, f
     int band_max_y = (int)(gy >> 16) & 0x00FF;
     const float *band_transform = vertex->bnd;
 
-    Float2 sample = { x, y };
+    Float2 sample = { .x = x, .y = y };
 
     int band_index_x = clamp_int((int)((x * band_transform[0]) + band_transform[2]), 0, band_max_x);
     int band_index_y = clamp_int((int)((y * band_transform[1]) + band_transform[3]), 0, band_max_y);
@@ -1296,7 +1299,7 @@ The GPU runs the pixel shader only for pixels whose **centers** are inside the q
 
 How far is "half a pixel" depends on the matrix and the viewport, and under perspective it differs per corner. `SlugDilate` computes it each frame from the matrix's rows 0, 1, and 3 and the viewport size. For this track's pixel-space matrix, row 3 is (0, 0, 0, 1), so s = 1 and t = 0. Then u = 2 n.x and v = 2 n.y, with n the normalized normal, so u² + v² = 4, and
 
-```
+```text
 factor = s² (s t + √(u² + v²)) / ((u² + v²) − (s t)²) = (0 + 2) / 4 = 0.5
 ```
 
@@ -1428,7 +1431,7 @@ static uint16_t band_texels[BAND_TEXELS][2];
 ```c file:slug/slug_demo.c
 static SlugQuad line(float x1, float y1, float x2, float y2)
 {
-    SlugQuad q = { { x1, y1 }, { x2, y2 }, { x2, y2 } };
+    SlugQuad q = { .p1 = { .x = x1, .y = y1 }, .p2 = { .x = x2, .y = y2 }, .p3 = { .x = x2, .y = y2 } };
     return q;
 }
 
@@ -1442,9 +1445,9 @@ static void circle(SlugQuad out[8], float cx, float cy, float r, float direction
         float a0 = step * (float)i;
         float a1 = step * (float)(i + 1);
         float am = (a0 + a1) * 0.5f;
-        out[i].p1 = (SlugPoint){ cx + (r * cosf(a0)), cy + (r * sinf(a0)) };
-        out[i].p2 = (SlugPoint){ cx + (reach * cosf(am)), cy + (reach * sinf(am)) };
-        out[i].p3 = (SlugPoint){ cx + (r * cosf(a1)), cy + (r * sinf(a1)) };
+        out[i].p1 = (SlugPoint){ .x = cx + (r * cosf(a0)), .y = cy + (r * sinf(a0)) };
+        out[i].p2 = (SlugPoint){ .x = cx + (reach * cosf(am)), .y = cy + (reach * sinf(am)) };
+        out[i].p3 = (SlugPoint){ .x = cx + (r * cosf(a1)), .y = cy + (r * sinf(a1)) };
     }
     out[7].p3 = out[0].p1;
 }
@@ -1456,7 +1459,7 @@ Each arc's control point is where the tangents at its two ends meet: at the midd
 5. In `init`, replace the three `triangle_quad` calls, and the `SlugVertex vertices[...]` line above them, with:
 
 ```c file:slug/slug_demo.c
-    SlugAtlas atlas = { curve_texels, 0, CURVE_TEXELS, band_texels, 0, BAND_TEXELS };
+    SlugAtlas atlas = { .curves = curve_texels, .curve_count = 0, .curve_capacity = CURVE_TEXELS, .bands = band_texels, .band_count = 0, .band_capacity = BAND_TEXELS };
     Error err = { 0 };
     SlugQuad triangle[3] = {
         line(0.0f, 0.0f, 1.0f, 0.0f),

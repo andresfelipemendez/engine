@@ -28,7 +28,7 @@ Lesson 18's reload pipeline is built from these pieces: it snapshots V1's layout
 
 **How every checkpoint works.** Every function with logic in it is public and gets its own tests. You write a test, add a stub so it compiles, watch an assertion fail, pass it with the simplest code (often a hard-coded value), then write the next test that breaks the shortcut. When a test passes on its first run, you break the code on purpose to prove the test can fail. If a check has to come before its test because the failing run would crash, the lesson says so and pins the check right after.
 
-Red outputs below show clang's form, which prints both values (`Actual : 0 vs 16`). MSVC's C compiler prints only `Failure (Expected == Actual)` with the file and line ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60) explains why); `*_MSG` assertions print their message on both.
+Red outputs below show clang's form from a C11 build, which prints both values (`Actual : 0 vs 16`); your `-std=c99` build prints `Actual : undef vs undef` there. MSVC's C compiler prints only `Failure (Expected == Actual)` with the file and line ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60) explains why); `*_MSG` assertions print their message on both.
 
 > [!tip] Porting from the Google Test version
 > Your checkout has none of this lesson's files yet (no `arena_push`, `layout_snapshot.c`, or `engine_host.c`), so if you never started the Visual Studio version, skip this callout. If you did:
@@ -42,19 +42,19 @@ Here is every file the lesson touches:
 
 | File | What it holds | Compiled into |
 | --- | --- | --- |
-| `memorymigration/memory/arena.h/.c` | `arena_push` (new), `arena_alloc` | the test program; `build.exe`; every fixture DLL that copies a layout |
-| `memorymigration/memory/layout_snapshot.h/.c` (new) | copy a layout into an arena; `capture_layout` | the test program; the same fixture DLLs |
-| `memorymigration/memory/memory.h/.c` | `migrate_block` (new) | the test program |
-| `memorymigration/memory/engine_host.h/.c` (new) | open and close modules and instances | the test program (and `engine.exe` from Lesson 17) |
-| `memorymigration/memory/engine_api.h` | `ENGINE_EXPORT` (new, if Lesson 13 didn't add it) | everything above, and every generated output |
-| `memorymigration/memory/templates/memory_layout_suffix.inc` | the exported functions every generated layout gets | each generated `memory_layout.inc` |
+| `memory/arena.h/.c` | `arena_push` (new), `arena_alloc` | the test program; `build.exe`; every fixture DLL that copies a layout |
+| `memory/layout_snapshot.h/.c` (new) | copy a layout into an arena; `capture_layout` | the test program; the same fixture DLLs |
+| `memory/memory.h/.c` | `migrate_block` (new) | the test program |
+| `memory/engine_host.h/.c` (new) | open and close modules and instances | the test program (and `engine.exe` from Lesson 17) |
+| `memory/engine_api.h` | `ENGINE_EXPORT` (new, if Lesson 13 didn't add it) | everything above, and every generated output |
+| `memory/templates/memory_layout_suffix.inc` | the exported functions every generated layout gets | each generated `memory_layout.inc` |
 | `platform.h`, `msvc.c`, `posix.c` (repository root) | `library_symbol`, `unload_library` (new); POSIX `load_library` (new) | the test program; `build.exe` |
-| `memorymigration/memory/builder.h/.c` | new test sources, `fixture_schemas`, `fixture_dll_commands` | the test program; `build.exe` |
+| `memory/builder.h/.c` | new test sources, `fixture_schemas`, `fixture_dll_commands` | the test program; `build.exe` |
 | `build.c` (repository root) | `build_fixtures`: generate, then compile the DLLs | `build.exe` |
-| `memorymigration/memory_test/*_fixture.c`, `fixture_probe.c` (new) | DLL sources | `out/fixtures/*.dll` or `*.so`, by `build` |
-| `memorymigration/memory_test/generated_v1.c`, `generated_v2.c` (new) | include each build's generated `memory_layout.inc` under renamed exports (§3.6) | `out/fixtures/` objects, compiled as C11 by `build` and linked into the test program |
-| `memorymigration/memory_test/schemas/player-bad.mem` (new) | the incompatible candidate: V2 with `u32 hp` (§5.1) | generated into `out/generated/bad` |
-| `memorymigration/memory_test/snapshot_test.c`, `dll_test.c` (new); `arena_test.c`, `memory_test.c` | the tests | the test program |
+| `memory_test/*_fixture.c`, `fixture_probe.c` (new) | DLL sources | `out/fixtures/*.dll` or `*.so`, by `build` |
+| `memory_test/generated_v1.c`, `generated_v2.c` (new) | include each build's generated `memory_layout.inc` under renamed exports (§3.6) | `out/fixtures/` objects, compiled as C11 by `build` and linked into the test program |
+| `memory_test/schemas/player-bad.mem` (new) | the incompatible candidate: V2 with `u32 hp` (§5.1) | generated into `out/generated/bad` |
+| `memory_test/snapshot_test.c`, `dll_test.c` (new); `arena_test.c`, `memory_test.c` | the tests | the test program |
 
 ## 1. Give the host and DLL a small, stable API
 
@@ -83,9 +83,9 @@ A **measuring arena** is just `arena_init(&counter, NULL, SIZE_MAX)`: no memory,
 
 **Predict:** rows A and B get identical offsets. What has to be true about the filling arena's base for that to hold? (Row C answers it.)
 
-Declare the new function in `memorymigration/memory/arena.h`, between `arena_init` and `arena_alloc`. Lesson 03 already added `<stdbool.h>`.
+Declare the new function in `memory/arena.h`, between `arena_init` and `arena_alloc`. Lesson 03 already added `<stdbool.h>`.
 
-```c file:memorymigration/memory/arena.h
+```c file:memory/arena.h
 // ... existing Arena typedef ...
 
 void arena_init(Arena *arena, void *memory, size_t capacity);
@@ -97,13 +97,13 @@ void *arena_alloc(Arena *arena, size_t size, size_t alignment);
 // ... existing arena_split and arena_reset ...
 ```
 
-Add a stub to `arena.c`, after `arena_init`, that casts its four parameters to `void` and returns `false`. The tests go at the end of `memorymigration/memory_test/arena_test.c`, after your `Arena` tests, in a new set `ArenaPush`. `out/memory_test '--filter=ArenaPush.*'` runs just them (`out\memory_test.exe --filter=ArenaPush.*` on Windows).
+Add a stub to `arena.c`, after `arena_init`, that casts its four parameters to `void` and returns `false`. The tests go at the end of `memory_test/arena_test.c`, after your `Arena` tests, in a new set `ArenaPush`. `out/memory_test '--filter=ArenaPush.*'` runs just them (`out\memory_test.exe --filter=ArenaPush.*` on Windows).
 
 Most of these tests use a measuring arena, so they need no memory at all. The one that needs real bytes takes them from the shared test arena, as Lesson 03 §5 does.
 
 ### 2.1 The first slice starts at offset 0
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing Arena tests ...
 
 UTEST(ArenaPush, ReturnsTheFirstOffset)
@@ -123,7 +123,7 @@ UTEST(ArenaPush, ReturnsTheFirstOffset)
 > [!success] Green
 > Fake it.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 bool arena_push(Arena *arena, size_t size, size_t alignment, size_t *offset)
 {
     (void)size;
@@ -136,7 +136,7 @@ bool arena_push(Arena *arena, size_t size, size_t alignment, size_t *offset)
 
 ### 2.2 Each slice starts where the last one ended
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing ArenaPush tests ...
 
 UTEST(ArenaPush, PlacesEachSliceAfterThePreviousOne)
@@ -158,7 +158,7 @@ UTEST(ArenaPush, PlacesEachSliceAfterThePreviousOne)
 > [!success] Green
 > Hand out the current cursor, then move it.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 bool arena_push(Arena *arena, size_t size, size_t alignment, size_t *offset)
 {
     (void)alignment;
@@ -170,7 +170,7 @@ bool arena_push(Arena *arena, size_t size, size_t alignment, size_t *offset)
 
 ### 2.3 Pad to the alignment
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing ArenaPush tests ...
 
 UTEST(ArenaPush, PadsToTheAlignment)
@@ -191,7 +191,7 @@ UTEST(ArenaPush, PadsToTheAlignment)
 > [!success] Green
 > Round the cursor up to the next multiple of `alignment`. This is the same padding rule as your `arena_alloc`, applied to the offset for now.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 bool arena_push(Arena *arena, size_t size, size_t alignment, size_t *offset)
 {
     /* The next line divides by alignment, so zero has to be refused first. */
@@ -215,7 +215,7 @@ The `alignment == 0` guard arrives before its test because the failing run would
 
 Padding the *offset* is only right when `base` itself is aligned. Your `arena_alloc` aligned the real address, and that's what the CPU cares about. This test needs real bytes on a known boundary, so it takes 16 of them, 8-aligned, from the shared test arena:
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing ArenaPush tests ...
 
 UTEST(ArenaPush, AlignsTheAddressNotJustTheOffset)
@@ -241,7 +241,7 @@ UTEST(ArenaPush, AlignsTheAddressNotJustTheOffset)
 > [!success] Green
 > Compute the remainder from the address. `arena.c` already includes `<stdint.h>` for `uintptr_t`.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
     // ... keep the alignment == 0 guard ...
     /* Integer math, not pointer math: valid even when base is NULL, which counts as address 0. */
     const uintptr_t cursor_address = (uintptr_t)arena->base + arena->used;
@@ -253,7 +253,7 @@ UTEST(ArenaPush, AlignsTheAddressNotJustTheOffset)
 
 ### 2.5 Refuse a slice that doesn't fit
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing ArenaPush tests ...
 
 UTEST(ArenaPush, RefusesASliceThatDoesNotFit)
@@ -275,7 +275,7 @@ UTEST(ArenaPush, RefusesASliceThatDoesNotFit)
 > [!success] Green
 > Check the size against what's left, before writing `*offset` or `used`.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
     // ... keep the guard, the address, and the padding ...
     const size_t bytes_remaining = arena->capacity - arena->used;
     if (size > bytes_remaining) {
@@ -288,7 +288,7 @@ UTEST(ArenaPush, RefusesASliceThatDoesNotFit)
 
 ### 2.6 Refuse padding that doesn't fit
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing ArenaPush tests ...
 
 UTEST(ArenaPush, RefusesPaddingThatDoesNotFit)
@@ -309,7 +309,7 @@ UTEST(ArenaPush, RefusesPaddingThatDoesNotFit)
 > [!success] Green
 > Replace the single check with two, in this order. Rerun `ArenaPush.*`.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
     const size_t bytes_remaining = arena->capacity - arena->used;
     if (padding > bytes_remaining) {
         return false;
@@ -324,7 +324,7 @@ UTEST(ArenaPush, RefusesPaddingThatDoesNotFit)
 
 ### 2.7 Refuse an empty slice
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing ArenaPush tests ...
 
 UTEST(ArenaPush, RefusesAnEmptySlice)
@@ -344,7 +344,7 @@ UTEST(ArenaPush, RefusesAnEmptySlice)
 
 ### 2.8 Refuse an alignment that isn't a power of two
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing ArenaPush tests ...
 
 UTEST(ArenaPush, RefusesAnAlignmentThatIsNotAPowerOfTwo)
@@ -365,7 +365,7 @@ UTEST(ArenaPush, RefusesAnAlignmentThatIsNotAPowerOfTwo)
 
 ### 2.9 Make `arena_alloc` use `arena_push`
 
-```c file:memorymigration/memory_test/arena_test.c
+```c file:memory_test/arena_test.c
 // ... existing ArenaPush tests ...
 
 UTEST(ArenaAlloc, ReturnsNullForAMeasuringArena)
@@ -383,9 +383,9 @@ UTEST(ArenaAlloc, ReturnsNullForAMeasuringArena)
 > [!success] Green
 > Replace the body of `arena_alloc`. Rerun `out/memory_test '--filter=Arena*'`: every `Arena` test from Lessons 02 and 03 is the safety net for this refactor, and `Arena*` also selects `ArenaPush` and `ArenaAlloc`.
 
-Here is the whole of `memorymigration/memory/arena.c` at this point. Compare it with yours line by line. `arena_split` and `arena_reset` from Lesson 03 are unchanged; `arena_split` calls `arena_alloc`, so it inherits the new checks.
+Here is the whole of `memory/arena.c` at this point. Compare it with yours line by line. `arena_split` and `arena_reset` from Lesson 03 are unchanged; `arena_split` calls `arena_alloc`, so it inherits the new checks.
 
-```c file:memorymigration/memory/arena.c
+```c file:memory/arena.c
 #include "arena.h"
 #include <stdint.h>
 
@@ -467,9 +467,9 @@ void arena_reset(Arena *arena)
 
 The snapshot code runs **inside each DLL**: the DLL knows its private tables and copies them into the arena the host lends it. It's also ordinary portable C, so the test program compiles it too, and the tests call it directly. Compiling the same `.c` file into both is deliberate: the library and the DLLs can't drift apart.
 
-Create `memorymigration/memory/layout_snapshot.h` and `layout_snapshot.c`, and `memorymigration/memory_test/snapshot_test.c`. Add the two `.c` files to `TEST_SOURCES` in `memorymigration/memory/builder.c`, directly before `PLATFORM_SOURCE`:
+Create `memory/layout_snapshot.h` and `layout_snapshot.c`, and `memory_test/snapshot_test.c`. Add the two `.c` files to `TEST_SOURCES` in `memory/builder.c`, directly before `PLATFORM_SOURCE`:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 #define TEST_SOURCES                \
     // ... existing entries through LIBRARY "memory.c" and the Lesson 12–13 files ...
     TESTS "snapshot_test.c",        \
@@ -479,7 +479,7 @@ Create `memorymigration/memory/layout_snapshot.h` and `layout_snapshot.c`, and `
 
 `devenv` picks the new list up when you save: it recompiles the builder before every build.
 
-```c file:memorymigration/memory/layout_snapshot.h
+```c file:memory/layout_snapshot.h
 #ifndef LAYOUT_SNAPSHOT_H
 #define LAYOUT_SNAPSHOT_H
 
@@ -500,7 +500,7 @@ bool layout_error(Error *err, const char *message);
 #endif
 ```
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
 #include "layout_snapshot.h"
 #include <stdint.h>
 #include <string.h>
@@ -516,7 +516,7 @@ bool layout_error(Error *err, const char *message)
 
 Put the fixtures every snapshot test shares at the top of `snapshot_test.c`: one region `Player` with one field `hp`, the same V1 shape Lesson 13 generates. `InArena` is how the tests check **ownership**: a pointer the host can keep must land inside the arena's used bytes.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 #include "utest.h"
 #include "layout_snapshot.h"
 #include "memory.h"
@@ -554,7 +554,7 @@ Most tests below use the shared test arena directly: `test_arena_reset()` return
 
 ### 3.1 `snapshot_name`: copy one string
 
-```c file:memorymigration/memory/layout_snapshot.h
+```c file:memory/layout_snapshot.h
 // ... existing layout_error ...
 /* Copies name and its terminator into the arena. A measuring arena only counts the bytes. */
 bool snapshot_name(Arena *arena, const char *name, const char **copy);
@@ -562,7 +562,7 @@ bool snapshot_name(Arena *arena, const char *name, const char **copy);
 
 Stub: return `false`.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... fixtures and InArena ...
 
 UTEST(SnapshotName, ReturnsTheSameSpelling)
@@ -580,7 +580,7 @@ UTEST(SnapshotName, ReturnsTheSameSpelling)
 > [!success] Green
 > Fake it by **borrowing** the caller's string. This is exactly the shallow copy from §1's diagram, and the next two tests exist to catch it.
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
 bool snapshot_name(Arena *arena, const char *name, const char **copy)
 {
     (void)arena;
@@ -589,7 +589,7 @@ bool snapshot_name(Arena *arena, const char *name, const char **copy)
 }
 ```
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing SnapshotName tests ...
 
 UTEST(SnapshotName, OnlyCountsWhenMeasuring)
@@ -610,7 +610,7 @@ UTEST(SnapshotName, OnlyCountsWhenMeasuring)
 > [!success] Green
 > Reserve the bytes, terminator included, and only touch `*copy` when there's memory. It still borrows; one test at a time.
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
 bool snapshot_name(Arena *arena, const char *name, const char **copy)
 {
     /* Count the terminator: the copy must be a complete C string on its own. */
@@ -627,7 +627,7 @@ bool snapshot_name(Arena *arena, const char *name, const char **copy)
 }
 ```
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing SnapshotName tests ...
 
 UTEST(SnapshotName, CopiesTheBytesIntoTheArena)
@@ -649,11 +649,11 @@ The shared arena's poison (Lesson 03 §4.4) does the job a `memset` to `'#'` wou
 > [!success] Green
 > Replace `*copy = name;` with a real copy. `memcpy` returns its destination, so one line copies and records where.
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
         *copy = memcpy(arena->base + offset, name, bytes);
 ```
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing SnapshotName tests ...
 
 UTEST(SnapshotName, RefusesANameThatDoesNotFit)
@@ -677,7 +677,7 @@ It passes immediately: `arena_push` already refuses three bytes in a two-byte ar
 
 **Predict:** the order is region rows, then each region's field rows, then its names. Why do the rows come before the names? (Rows need 8-byte alignment and names need none. Putting the aligned things first means no padding for a single region; the diagram's last line shows where padding appears with two.)
 
-```c file:memorymigration/memory/layout_snapshot.h
+```c file:memory/layout_snapshot.h
 // ... existing snapshot_name ...
 /* Copies count region rows, their field rows, and every name into the arena.
    Sets *rows to the copy (NULL when measuring). On failure the arena's cursor is partly advanced. */
@@ -687,7 +687,7 @@ bool pack_layout(const RegionLayout *source, uint32_t count, Arena *arena,
 
 Stub: return `false`.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing SnapshotName tests ...
 
 UTEST(PackLayout, CopiesTheRegionValues)
@@ -709,7 +709,7 @@ UTEST(PackLayout, CopiesTheRegionValues)
 
 Before fixing ownership, make sure measuring and filling can never disagree. This test runs both and compares:
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing PackLayout tests ...
 
 UTEST(PackLayout, MeasuresWhatItFills)
@@ -731,7 +731,7 @@ UTEST(PackLayout, MeasuresWhatItFills)
 > [!success] Green
 > Reserve the region rows and copy them. Every write is guarded by `arena->base != NULL`, so the same code measures. Names and field rows are still borrowed through the row copy.
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
 bool pack_layout(const RegionLayout *source, uint32_t count, Arena *arena,
                  const RegionLayout **rows)
 {
@@ -759,7 +759,7 @@ bool pack_layout(const RegionLayout *source, uint32_t count, Arena *arena,
 
 `MeasuresWhatItFills` stays in the suite as a guard: every later step adds reservations, and this test fails the moment a reservation happens in one mode but not the other.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing PackLayout tests ...
 
 UTEST(PackLayout, OwnsTheRegionRows)
@@ -773,7 +773,7 @@ UTEST(PackLayout, OwnsTheRegionRows)
 
 It passes. Mutation check: change `*rows = regions;` to `*rows = source;` and watch it fail. Restore it.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing PackLayout tests ...
 
 UTEST(PackLayout, OwnsTheRegionName)
@@ -791,7 +791,7 @@ UTEST(PackLayout, OwnsTheRegionName)
 > [!success] Green
 > Copy the name into the arena, between `RegionLayout copy = *region;` and storing the row. `snapshot_name` already handles measuring.
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
         RegionLayout copy = *region;
         if (!snapshot_name(arena, region->name, &copy.name)) {
             return false;
@@ -799,7 +799,7 @@ UTEST(PackLayout, OwnsTheRegionName)
         // ... keep storing the row ...
 ```
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing PackLayout tests ...
 
 UTEST(PackLayout, OwnsTheFieldRows)
@@ -819,7 +819,7 @@ UTEST(PackLayout, OwnsTheFieldRows)
 > [!success] Green
 > Reserve the field rows right after the region's row copy starts (before its name, to match the diagram), copy each field, and point the row at the copies.
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
         RegionLayout copy = *region;
         FieldLayout *fields = NULL;
         if (!arena_push(arena, region->field_count * sizeof(FieldLayout),
@@ -842,7 +842,7 @@ UTEST(PackLayout, OwnsTheFieldRows)
         // ... keep storing the row ...
 ```
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing PackLayout tests ...
 
 UTEST(PackLayout, OwnsTheFieldNames)
@@ -860,14 +860,14 @@ UTEST(PackLayout, OwnsTheFieldNames)
 > [!success] Green
 > In the field loop, copy the name before storing the field:
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
             FieldLayout field = region->fields[j];
             if (!snapshot_name(arena, field.name, &field.name)) {
                 return false;
             }
 ```
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing PackLayout tests ...
 
 UTEST(PackLayout, AcceptsARegionWithoutFields)
@@ -891,7 +891,7 @@ UTEST(PackLayout, AcceptsARegionWithoutFields)
 
 Two pins finish the function. Both pass because `arena_push` already does the work:
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing PackLayout tests ...
 
 UTEST(PackLayout, PadsFieldRowsThatFollowNames)
@@ -936,7 +936,7 @@ Mutation check for the second one: in the field loop, delete the `return false;`
 
 ### 3.3 `snapshot_size`: the answer to "how many bytes?"
 
-```c file:memorymigration/memory/layout_snapshot.h
+```c file:memory/layout_snapshot.h
 // ... existing pack_layout ...
 /* Bytes snapshot_layout needs for this layout in a fresh, aligned arena; 0 if it can't be packed. */
 size_t snapshot_size(const EngineLayout *layout);
@@ -944,7 +944,7 @@ size_t snapshot_size(const EngineLayout *layout);
 
 Stub: return `0`.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing PackLayout tests ...
 
 UTEST(SnapshotSize, CountsRowsNamesAndTerminators)
@@ -960,7 +960,7 @@ UTEST(SnapshotSize, CountsRowsNamesAndTerminators)
 > [!success] Green
 > Fake it: return that exact expression.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing SnapshotSize tests ...
 
 UTEST(SnapshotSize, MeasuresTheLayoutItIsGiven)
@@ -976,7 +976,7 @@ UTEST(SnapshotSize, MeasuresTheLayoutItIsGiven)
     const EngineLayout layout = {
         .block_size = 8, .block_alignment = 4, .region_count = 1, .regions = regions,
     };
-    EXPECT_EQ(sizeof(RegionLayout) + 2 * sizeof(FieldLayout) +
+    EXPECT_EQ(sizeof(RegionLayout) + (2 * sizeof(FieldLayout)) +
               sizeof("Player") + sizeof("ammo") + sizeof("hp"),
               snapshot_size(&layout));
 }
@@ -988,7 +988,7 @@ UTEST(SnapshotSize, MeasuresTheLayoutItIsGiven)
 > [!success] Green
 > Measure with a counting arena:
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
 size_t snapshot_size(const EngineLayout *layout)
 {
     Arena counter;
@@ -1001,7 +1001,7 @@ size_t snapshot_size(const EngineLayout *layout)
 }
 ```
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing SnapshotSize tests ...
 
 UTEST(SnapshotSize, ReturnsZeroForALayoutWithoutRegions)
@@ -1017,7 +1017,7 @@ It passes: zero region rows is an empty slice, so packing fails and the size is 
 
 ### 3.4 `snapshot_layout`: publish an owned copy
 
-```c file:memorymigration/memory/layout_snapshot.h
+```c file:memory/layout_snapshot.h
 // ... existing snapshot_size ...
 /* Packs layout into a fresh, aligned arena and publishes the copy in *out.
    On failure: returns false, writes err, and leaves *arena and *out unchanged. */
@@ -1026,7 +1026,7 @@ bool snapshot_layout(const EngineLayout *layout, Arena *arena, EngineLayout *out
 
 Stub: return `false`.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing SnapshotSize tests ...
 
 UTEST(SnapshotLayout, PublishesTheLayoutValues)
@@ -1047,7 +1047,7 @@ UTEST(SnapshotLayout, PublishesTheLayoutValues)
 > [!success] Green
 > Fake it with the shallow copy from §1's diagram: `*out = *layout; return true;`.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing SnapshotLayout tests ...
 
 UTEST(SnapshotLayout, OwnsEveryRowAndName)
@@ -1071,7 +1071,7 @@ UTEST(SnapshotLayout, OwnsEveryRowAndName)
 > [!success] Green
 > Pack into the arena and publish the packed rows:
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
 bool snapshot_layout(const EngineLayout *layout, Arena *arena, EngineLayout *out, Error *err)
 {
     (void)err;
@@ -1084,7 +1084,7 @@ bool snapshot_layout(const EngineLayout *layout, Arena *arena, EngineLayout *out
 }
 ```
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing SnapshotLayout tests ...
 
 UTEST(SnapshotLayout, RejectsAnArenaThatIsNotFresh)
@@ -1105,7 +1105,7 @@ UTEST(SnapshotLayout, RejectsAnArenaThatIsNotFresh)
 > [!success] Green
 > Refuse anything but a fresh arena and real outputs, before touching them. The `NULL` checks come in the same step because the failing run for a `NULL` arena would be a null dereference, not an assertion; the next test pins them.
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
     /* Checked first: every later line dereferences these. */
     if (arena == NULL || out == NULL || arena->base == NULL || arena->used != 0) {
         return layout_error(err, "expected a fresh layout arena and output");
@@ -1114,7 +1114,7 @@ UTEST(SnapshotLayout, RejectsAnArenaThatIsNotFresh)
 
 Remove the `(void)err;` line. Why fresh? `snapshot_size` measured from offset 0. An arena that's partly used would need a different amount of padding.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing SnapshotLayout tests ...
 
 UTEST(SnapshotLayout, RejectsAMissingArena)
@@ -1144,7 +1144,7 @@ UTEST(SnapshotLayout, RejectsAMisalignedBase)
 > [!success] Green
 > Check the base's alignment right after the fresh-arena check.
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
     /* snapshot_size measured from address 0; only an aligned base pads the same way. */
     const uintptr_t base = (uintptr_t)arena->base;
     if (base % REGION_ALIGN != 0 || base % FIELD_ALIGN != 0) {
@@ -1154,7 +1154,7 @@ UTEST(SnapshotLayout, RejectsAMisalignedBase)
 
 **Why refuse instead of padding?** The host hands over exactly `snapshot_size()` bytes. At a misaligned base the first row needs up to 7 bytes of padding that nobody paid for, so the copy could run out of room near the end. An explicit, early error beats a confusing "too small" later.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing SnapshotLayout tests ...
 
 UTEST(SnapshotLayout, ChangesNothingWhenTheArenaIsTooSmall)
@@ -1179,7 +1179,7 @@ UTEST(SnapshotLayout, ChangesNothingWhenTheArenaIsTooSmall)
 > [!success] Green
 > Pack into a **copy** of the arena. Only a complete pack is published. Rerun `SnapshotLayout.*`.
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
     // ... keep both checks ...
     /* Pack into a copy of the cursor so a failure leaves the caller's arena unchanged. */
     Arena scratch = *arena;
@@ -1204,7 +1204,7 @@ UTEST(SnapshotLayout, ChangesNothingWhenTheArenaIsTooSmall)
 
 This one belongs to the host. It takes the DLL's two exports as function pointers, which makes it testable with fake producers: no DLL needed. The bytes come from a **parent** arena the caller chooses, and its lifetime decides how long the layout lives: the host's lifetime arena for the running engine, the reload's snapshot arena for a candidate (Lesson 03 §1). The tests pass the shared test arena.
 
-```c file:memorymigration/memory/layout_snapshot.h
+```c file:memory/layout_snapshot.h
 // ... existing snapshot_layout ...
 /* Asks measure for a size, carves that many bytes from parent, and lets fill copy a layout into them.
    On failure parent->used is unchanged. */
@@ -1214,7 +1214,7 @@ bool capture_layout(LayoutSizeFn measure, LayoutFn fill, const void *block, uint
 
 Stub: return `false`. Add the fake producers to `snapshot_test.c`. C99 has no unnamed parameters, so each unused one gets a `(void)` cast.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing SnapshotLayout tests ...
 
 static size_t ENGINE_CALL MeasureSixteen(void)
@@ -1269,7 +1269,7 @@ UTEST(CaptureLayout, CarvesTheMeasuredBytesFromTheParent)
 > [!success] Green
 > Measure, split a child of that size from the parent, and let `fill` write into it. (The fill-failure test below shows why splitting straight from the parent isn't good enough.)
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
 bool capture_layout(LayoutSizeFn measure, LayoutFn fill, const void *block, uint64_t block_size,
                     Arena *parent, EngineLayout *out, Error *err)
 {
@@ -1285,7 +1285,7 @@ bool capture_layout(LayoutSizeFn measure, LayoutFn fill, const void *block, uint
 
 The split check arrives before its test because without it a failed split leaves `child` uninitialized and `fill` writes through a garbage pointer. `RefusesAParentWithoutRoom` pins it below. `arena_split` (Lesson 03) aligns the child to `REGION_ALIGN`, 8 on 64-bit builds, so `snapshot_layout`'s alignment check passes; `FIELD_ALIGN` is also 8 there.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing CaptureLayout tests ...
 
 UTEST(CaptureLayout, RejectsAZeroSize)
@@ -1305,7 +1305,7 @@ UTEST(CaptureLayout, RejectsAZeroSize)
 > [!success] Green
 > Refuse `bytes == 0` right after `measure()`, before the split.
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
     const size_t bytes = measure();
     /* Zero means the DLL couldn't measure its layout: a different problem from a full parent. */
     if (bytes == 0) {
@@ -1314,7 +1314,7 @@ UTEST(CaptureLayout, RejectsAZeroSize)
     // ... keep the split and the fill ...
 ```
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing CaptureLayout tests ...
 
 UTEST(CaptureLayout, RefusesAParentWithoutRoom)
@@ -1334,7 +1334,7 @@ UTEST(CaptureLayout, RefusesAParentWithoutRoom)
 
 It passes: it pins the split check written early. Mutation check: change that branch to `return false;` without the message and watch `EXPECT_STREQ` fail on an empty message. Restore it. (Deleting the check would hand `fill` an uninitialized child, a crash rather than an assertion.)
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing CaptureLayout tests ...
 
 UTEST(CaptureLayout, LeavesTheParentUnchangedWhenFillFails)
@@ -1354,7 +1354,7 @@ UTEST(CaptureLayout, LeavesTheParentUnchangedWhenFillFails)
 > [!success] Green
 > Split from a **copy** of the parent's cursor, the §3.4 trick again, and publish `used` only after `fill` succeeds. Rerun `CaptureLayout.*`.
 
-```c file:memorymigration/memory/layout_snapshot.c
+```c file:memory/layout_snapshot.c
     // ... keep measure() and the zero check ...
     /* Split from a copy of the parent's cursor; the parent moves only if fill succeeds. */
     Arena cursor = *parent;
@@ -1383,9 +1383,9 @@ Two facts shape how. The generated files must exist **before** anything includes
 
 The order inside `build` becomes: generate the schemas, run each fixture command, then compile the tests. §4.1 adds the fixture DLLs to the same command list.
 
-**Tell the builder what to generate and compile.** In `memorymigration/memory/builder.h`, after the existing `extern` declarations, add:
+**Tell the builder what to generate and compile.** In `memory/builder.h`, after the existing `extern` declarations, add:
 
-```c file:memorymigration/memory/builder.h
+```c file:memory/builder.h
 // ... existing extern declarations ...
 
 typedef struct {
@@ -1401,9 +1401,9 @@ extern const size_t fixture_dll_command_count;
 // ... existing build_command and the watch functions ...
 ```
 
-In `memorymigration/memory/builder.c`, add path macros and a command macro to each branch of the existing `#ifdef _WIN32` block:
+In `memory/builder.c`, add path macros and a command macro to each branch of the existing `#ifdef _WIN32` block:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 #ifdef _WIN32
 // ... existing TESTS, LIBRARY, PLATFORM_SOURCE ...
 #define SLASH "\\"
@@ -1412,7 +1412,7 @@ In `memorymigration/memory/builder.c`, add path macros and a command macro to ea
 #define OBJ ".obj"
 /* Generated layout files are C11 (Lesson 13 uses _Alignof), so they compile apart from the C99 tests. */
 #define FIXTURE_OBJECT(name, flags, source)                                \
-    "cl /nologo /std:c11 /W4 /c -I memorymigration\\memory " flags         \
+    "cl /nologo /std:c11 /W4 /c -I memory " flags                          \
     " /Fo:" FIXTURES name OBJ " " source
 #else
 // ... existing TESTS, LIBRARY, PLATFORM_SOURCE ...
@@ -1421,16 +1421,16 @@ In `memorymigration/memory/builder.c`, add path macros and a command macro to ea
 #define FIXTURES "out/fixtures/"
 #define OBJ ".o"
 #define FIXTURE_OBJECT(name, flags, source)                                \
-    "cc -std=c11 -Wall -Wextra -pedantic -c -I memorymigration/memory " flags \
+    "cc -std=c11 -Wall -Wextra -pedantic -c -I memory " flags                 \
     " -o " FIXTURES name OBJ " " source
 #endif
 ```
 
-`FIXTURE_OBJECT` builds one complete command line out of adjacent string literals, which C concatenates at compile time: `FIXTURE_OBJECT("generated_v1", "", TESTS "generated_v1.c")` becomes the single string `cc -std=c11 ... -c -I memorymigration/memory  -o out/fixtures/generated_v1.o memorymigration/memory_test/generated_v1.c`. The empty `flags` slot is for the `-I` and `-D` options §4.1's DLLs need. `cl` accepts `-I` as well as `/I` ([compiler options](https://learn.microsoft.com/en-us/cpp/build/reference/compiler-options)), so one spelling serves both branches.
+`FIXTURE_OBJECT` builds one complete command line out of adjacent string literals, which C concatenates at compile time: `FIXTURE_OBJECT("generated_v1", "", TESTS "generated_v1.c")` becomes the single string `cc -std=c11 ... -c -I memory  -o out/fixtures/generated_v1.o memory_test/generated_v1.c`. The empty `flags` slot is for the `-I` and `-D` options §4.1's DLLs need. `cl` accepts `-I` as well as `/I` ([compiler options](https://learn.microsoft.com/en-us/cpp/build/reference/compiler-options)), so one spelling serves both branches.
 
 Then make the test program link the two objects. Add `TEST_OBJECTS` above `test_compile_command` and append it after `TEST_SOURCES`:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 // ... existing TEST_SOURCES ...
 
 /* Built by build before the tests compile (see fixture_dll_commands). */
@@ -1453,7 +1453,7 @@ static const char *const directories[] = { ".", "memory", "memory_test", "memory
 
 A fixture's `.c` file lives directly in `memory_test/`, so it's watched already. Now add the two lists `build` runs, before `build_command`:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 // ... existing test_compile_command_count ...
 
 /* build generates each schema into its directory before running any fixture command. */
@@ -1484,13 +1484,27 @@ The list is named for what fills most of it from §4.1 on; the first two entries
 #else
 #include "posix.c"
 #endif
-#include "memorymigration/memory/arena.c"
-#include "memorymigration/memory/builder.c"
-#include "memorymigration/memory/lexer.c"
-#include "memorymigration/memory/generate_memory.c"
+#include "memory/arena.c"
+#include "memory/builder.c"
+#include "memory/lexer.c"
+#include "memory/generate_memory.c"
 
 // ... existing <stdio.h>, <string.h>, POLL_MS ...
 ```
+
+The loop below passes paths it reads from a table at run time, and `PATH_VIEW()` only takes literals. Add a helper to `platform.h`, right after `PATH_VIEW`, for a terminated C string:
+
+```c file:platform.h
+// ... existing PATH_VIEW ...
+
+/* A terminated C string as a path. For arrays filled at run time; literals use PATH_VIEW. */
+static inline PathView path_cstr(const char *text)
+{
+    return (PathView){ .data = text, .length = strlen(text) };
+}
+```
+
+Add `#include <string.h>` to the includes at the top of `platform.h`, for `strlen`. `static inline` is C99: each file that includes the header gets its own copy, and nothing has to define it once.
 
 Then add `build_fixtures` above `compile_tests`, give `compile_tests` the arena, and call `build_fixtures` first in it. `devenv` runs the builder on every save ([Lesson 04 §7](04-test-watch-tutorial.md#7.%20Split%20the%20jobs%2C%20then%20improve%20%60devenv.c%60)), so every save rebuilds the fixtures.
 
@@ -1500,16 +1514,16 @@ int build_fixtures(Arena *arena)
 {
     Error err = {0};
     /* create_directory isn't recursive: out/ exists (devenv made it), so these two are one level down. */
-    if (!create_directory(S(GENERATED), &err) || !create_directory(S(FIXTURES), &err)) {
+    if (!create_directory(PATH_VIEW(GENERATED), &err) || !create_directory(PATH_VIEW(FIXTURES), &err)) {
         printf("build: %s\n", err.message);
         return 1;
     }
     for (size_t i = 0; i < fixture_schema_count; i += 1) {
-        String output_dir = String_cstr(fixture_schemas[i].output_dir);
+        PathView output_dir = path_cstr(fixture_schemas[i].output_dir);
         /* A copy of the cursor: each schema reuses the same scratch bytes, nothing is kept. */
         Arena scratch = *arena;
         if (!create_directory(output_dir, &err) ||
-            !generate_memory_file(&scratch, String_cstr(fixture_schemas[i].schema), output_dir, &err)) {
+            !generate_memory_file(&scratch, path_cstr(fixture_schemas[i].schema), output_dir, &err)) {
             printf("build: %s: %s\n", fixture_schemas[i].schema, err.message);
             return 1;
         }
@@ -1541,42 +1555,47 @@ int compile_tests(Arena *arena, String compile_command)
 }
 ```
 
-Change the call in `main` to pass the arena: `compile_tests(&arena, compile_command)`. `devenv.c` doesn't change for this: it only runs the builder and reads the exit status. In `main`, raise the commitment so one schema's parse tree and output text fit beside the command line:
+In `main`, raise the commitment so one schema's parse tree and output text fit beside the command line, and pass the arena to `compile_tests`. `devenv.c` doesn't change for this: it only runs the builder and reads the exit status.
 
 ```c file:build.c
-int main(int argc, char **argv)
+int main(void)
 {
+    // ... existing load_env check ...
+
     Error err = {0};
     PlatformPages pages = {0};
     /* 1 MB: the command line and scratch for generating one schema at a time. */
     size_t bytes = 1u << 20;
-    // ... existing reserve_pages, commit_pages, arena_init, build_command, and argv dispatch ...
+    // ... existing reserve_pages, commit_pages, arena_init, and build_command ...
+
+    /* Build everything. devenv runs the test program itself. */
+    return compile_tests(&arena, compile_command);
 }
 ```
 
 Four decisions to notice:
 
-- **The call assumes Lesson 13's `generate_memory_file(Arena *, String schema_path, String output_dir, Error *)`.** If your signature differs, keep its arguments and change only this call. Lesson 13's acceptance tests call the same function; this is the first caller outside the tests.
+- **The call assumes Lesson 13's `generate_memory_file(Arena *, PathView schema_path, PathView output_dir, Error *)`.** If your signature differs, keep its arguments and change only this call. Lesson 13's acceptance tests call the same function; this is the first caller outside the tests.
 - **`Arena scratch = *arena;` per schema.** Generation needs scratch memory (the schema text, the tree, the emitted text), and nothing from it survives once the files are written. A copy of the cursor gives every schema the same bytes again, the frame-arena idea from Lesson 03 without a reset call. The compile command `main` built earlier sits below `arena->used`, so it's never overwritten.
-- **`String_cstr`** (from `engine_string.h`) wraps a terminated C string in a `String`; the `S()` macro only takes literals.
+- **`path_cstr` makes each table entry a `PathView`**, because `PATH_VIEW()` only takes literals. `run_process` takes a `String` command line instead; `String_cstr` (from `engine_string.h`) wraps a C string the same way.
 - **A failed fixture stops the build** and prints the whole command line, so you can paste it into a terminal and read the compiler's errors on their own.
 
-**Write the two files the objects come from.** Create `memorymigration/memory_test/generated_v1.c` and `generated_v2.c`. Use the snippet below for V1; for V2, change the three `_v1` aliases to `_v2` and include `v2`'s file.
+**Write the two files the objects come from.** Create `memory_test/generated_v1.c` and `generated_v2.c`. Use the snippet below for V1; for V2, change the three `_v1` aliases to `_v2` and include `v2`'s file.
 
-```c file:memorymigration/memory_test/generated_v1.c
+```c file:memory_test/generated_v1.c
 /* Link these as ordinary test functions, not DLL exports. */
 #define ENGINE_LAYOUT_EXPORT
 #define engine_api_version generated_version_v1
 #define engine_get_layout_size generated_layout_size_v1
 #define engine_get_layout generated_layout_v1
-#include "../../out/generated/v1/memory_layout.inc"
+#include "../out/generated/v1/memory_layout.inc"
 ```
 
-The `#define`s rename the three exported functions before the include, so V1's and V2's copies can link into one executable. Two translation units keep the incompatible `Player` definitions apart. The include path is relative to the test file, like `../../platform.h`. Inside the generated file, `#include "memory.h"` finds the generated `memory.h` next to it first, because quoted includes search the including file's directory before any `-I` path; `layout_snapshot.h` comes from `-I memorymigration/memory`.
+The `#define`s rename the three exported functions before the include, so V1's and V2's copies can link into one executable. Two translation units keep the incompatible `Player` definitions apart. The include path is relative to the test file, like `../platform.h`. Inside the generated file, `#include "memory.h"` finds the generated `memory.h` next to it first, because quoted includes search the including file's directory before any `-I` path; `layout_snapshot.h` comes from `-I memory`.
 
 Append the test to `snapshot_test.c`. It plans and copies with the Lesson 07 functions, which is why the file includes `memory.h`. The four declarations are the renamed exports:
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing CaptureLayout tests ...
 
 size_t ENGINE_CALL generated_layout_size_v1(void);
@@ -1626,7 +1645,7 @@ Both captures carve from the same shared arena, one after the other: the second 
 
 Save. Expect no new output before the test run (generation and the object compiles are silent on success), then every test passing, `GeneratedLayout.FileFixturesDriveTheSamePlanner` among them. This is an **integration check** over code you already test-drove, so it should pass on the first run. Look in `out/generated/v2/` for `memory.h`, `engine_api.h`, and `memory_layout.inc`, and in `out/fixtures/` for the two objects.
 
-- `build: memorymigration/memory_test/schemas/player-v1.mem: ...` comes from `generate_memory_file`; the rest of the line is its own error. A template it can't open usually means the template path inside the generator is relative to some other directory: `devenv` runs the builder from the repository root.
+- `build: memory_test/schemas/player-v1.mem: ...` comes from `generate_memory_file`; the rest of the line is its own error. A template it can't open usually means the template path inside the generator is relative to some other directory: `devenv` runs the builder from the repository root.
 - `build: fixture failed (exit code 1): cc ...`: copy the printed command, run it from the repository root, and read the compiler's error. `memory_layout.inc: No such file or directory` means generation wrote somewhere else; compare `output_dir` with the path in `generated_v1.c`.
 - Undefined `generated_layout_v1` when the test program links: `TEST_OBJECTS` isn't in `test_compile_command`, or the rename `#define`s in `generated_v1.c` don't match the declarations in `snapshot_test.c`.
 - `'_Alignof' is a C11 extension` from clang: a generated file reached a C99 compile. Only `FIXTURE_OBJECT` (and §4.1's DLL commands) may compile it; `generated_v1.c` must not be in `TEST_SOURCES`.
@@ -1640,7 +1659,7 @@ Save. Expect no new output before the test run (generation and the object compil
 
 Lesson 13's template accepts `block` and `block_size` and ignores them. A host that passes a live block expects live offsets, and silently getting the aggregate's offsets back would migrate to the wrong bytes.
 
-```c file:memorymigration/memory_test/snapshot_test.c
+```c file:memory_test/snapshot_test.c
 // ... existing GeneratedLayout test ...
 
 UTEST(GeneratedLayout, RejectsALiveBlockWithoutAHook)
@@ -1658,9 +1677,9 @@ UTEST(GeneratedLayout, RejectsALiveBlockWithoutAHook)
 > `generated_layout_v1` returns `true`.
 
 > [!success] Green
-> In `memorymigration/memory/templates/memory_layout_suffix.inc`, replace the two `(void)` lines in `engine_get_layout` with a refusal, after the `err == NULL` check. Save: the builder regenerates V1 and V2 from the new template, rebuilds, and reruns.
+> In `memory/templates/memory_layout_suffix.inc`, replace the two `(void)` lines in `engine_get_layout` with a refusal, after the `err == NULL` check. Save: the builder regenerates V1 and V2 from the new template, rebuilds, and reruns.
 
-```c file:memorymigration/memory/templates/memory_layout_suffix.inc
+```c file:memory/templates/memory_layout_suffix.inc
 ENGINE_LAYOUT_EXPORT bool ENGINE_CALL engine_get_layout(
     const void *block, uint64_t block_size, Arena *arena, EngineLayout *out, Error *err)
 {
@@ -1682,11 +1701,11 @@ Every test so far runs in-process. Next, the same code crosses a real DLL bounda
 
 ### 4.1 Build the fixture DLLs
 
-Four small DLLs drive this section. Each is a source file in `memorymigration/memory_test/` that `build` compiles into `out/fixtures/`, next to §3.6's objects.
+Four small DLLs drive this section. Each is a source file in `memory_test/` that `build` compiles into `out/fixtures/`, next to §3.6's objects.
 
-**Export through one macro.** Windows exports a function from a DLL only when it's marked `__declspec(dllexport)`. GCC and clang export every non-`static` function by default, but a later `-fvisibility=hidden` (common in release builds) would hide them, and `__attribute__((visibility("default")))` keeps them visible either way ([GCC visibility attribute](https://gcc.gnu.org/onlinedocs/gcc/Common-Attributes.html#index-visibility)). Put both behind one name in `memorymigration/memory/engine_api.h`, next to `ENGINE_CALL` (skip it if Lesson 13 added it already):
+**Export through one macro.** Windows exports a function from a DLL only when it's marked `__declspec(dllexport)`. GCC and clang export every non-`static` function by default, but a later `-fvisibility=hidden` (common in release builds) would hide them, and `__attribute__((visibility("default")))` keeps them visible either way ([GCC visibility attribute](https://gcc.gnu.org/onlinedocs/gcc/Common-Attributes.html#index-visibility)). Put both behind one name in `memory/engine_api.h`, next to `ENGINE_CALL` (skip it if Lesson 13 added it already):
 
-```c file:memorymigration/memory/engine_api.h
+```c file:memory/engine_api.h
 #ifdef _WIN32
 #define ENGINE_CALL __cdecl
 #define ENGINE_EXPORT __declspec(dllexport)
@@ -1698,7 +1717,7 @@ Four small DLLs drive this section. Each is a source file in `memorymigration/me
 
 Then make it the template's default: near the top of `memory_layout_suffix.inc`, replace the `#ifdef _WIN32` block inside `#ifndef ENGINE_LAYOUT_EXPORT` with one line:
 
-```c file:memorymigration/memory/templates/memory_layout_suffix.inc
+```c file:memory/templates/memory_layout_suffix.inc
 #include "layout_snapshot.h"
 
 #ifndef ENGINE_LAYOUT_EXPORT
@@ -1712,13 +1731,13 @@ Then make it the template's default: near the top of `memory_layout_suffix.inc`,
 
 **The fixtures.** `snapshot_fixture.c` is a whole engine for now: V1's generated tables plus the template's three exports.
 
-```c file:memorymigration/memory_test/snapshot_fixture.c
+```c file:memory_test/snapshot_fixture.c
 #include "memory_layout.inc"
 ```
 
 `abi_fixture.c` builds three broken modules from one file: version `1` (wrong ABI), version `2` with no layout exports, and no version at all.
 
-```c file:memorymigration/memory_test/abi_fixture.c
+```c file:memory_test/abi_fixture.c
 #include "engine_api.h"
 
 #ifdef FIXTURE_VERSION
@@ -1733,7 +1752,7 @@ ENGINE_EXPORT uint32_t ENGINE_CALL engine_api_version(void)
 
 `fixture_probe.c` is linked into **every** fixture. It's how §4.2's tests tell whether an unload really happened, on any platform:
 
-```c file:memorymigration/memory_test/fixture_probe.c
+```c file:memory_test/fixture_probe.c
 #include "engine_api.h"
 
 /* Lives in the DLL image: a freshly loaded image starts at zero again. */
@@ -1749,16 +1768,16 @@ ENGINE_EXPORT uint32_t ENGINE_CALL fixture_touch(void)
 
 **The commands.** Add a DLL command macro to each branch of the `#ifdef _WIN32` block in `builder.c`, after `FIXTURE_OBJECT`:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 #ifdef _WIN32
 // ... existing macros through FIXTURE_OBJECT ...
 #define FIXTURE_DLL(name, flags, sources)                                   \
-    "cl /nologo /std:c11 /W4 /LD -I memorymigration\\memory " flags       \
+    "cl /nologo /std:c11 /W4 /LD -I memory " flags                        \
     " /Fo:" FIXTURES " /Fe:" FIXTURES name ".dll " sources " " TESTS "fixture_probe.c"
 #else
 // ... existing macros through FIXTURE_OBJECT ...
 #define FIXTURE_DLL(name, flags, sources)                                   \
-    "cc -std=c11 -Wall -Wextra -pedantic -shared -fPIC -I memorymigration/memory " flags \
+    "cc -std=c11 -Wall -Wextra -pedantic -shared -fPIC -I memory " flags                 \
     " -o " FIXTURES name ".so " sources " " TESTS "fixture_probe.c"
 #endif
 ```
@@ -1767,7 +1786,7 @@ ENGINE_EXPORT uint32_t ENGINE_CALL fixture_touch(void)
 
 Then append the four DLLs to `fixture_dll_commands`, after the two objects, with a macro for the sources every layout-producing DLL needs:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 /* The DLLs share the snapshot code: each one copies its own tables into the host's arena. */
 #define WITH_SNAPSHOT LIBRARY "layout_snapshot.c " LIBRARY "arena.c"
 
@@ -1780,12 +1799,12 @@ const char *const fixture_dll_commands[] = {
 };
 ```
 
-`-I out/generated/v1` makes `#include "memory_layout.inc"` find V1's generated file; `-I memorymigration/memory` (in the macro) finds `layout_snapshot.h` and `arena.h`. `layout_snapshot.c` and `arena.c` are compiled into the DLL because the template's exports call them: each DLL carries its own copy, and only the `Arena` **type** crosses the boundary. `cl` takes `-D` as well as `/D`, like `-I`.
+`-I out/generated/v1` makes `#include "memory_layout.inc"` find V1's generated file; `-I memory` (in the macro) finds `layout_snapshot.h` and `arena.h`. `layout_snapshot.c` and `arena.c` are compiled into the DLL because the template's exports call them: each DLL carries its own copy, and only the `Arena` **type** crosses the boundary. `cl` takes `-D` as well as `/D`, like `-I`.
 
 Save. The suite still passes, and `out/fixtures/` now holds `snapshot_v1`, `wrong_abi`, `no_layout`, and `no_version` (`.dll` or `.so`). `build` rebuilds every fixture on every run, so a DLL can never be older than the generated file it includes.
 
 - `build: fixture failed (exit code 2): cl ...` or `exit code 1): cc ...`: paste the printed command into your terminal from the repository root and read the compiler's own error.
-- `'engine_api.h' file not found` from `abi_fixture.c`: the `-I memorymigration/memory` in `FIXTURE_DLL` is missing or misspelled.
+- `'engine_api.h' file not found` from `abi_fixture.c`: the `-I memory` in `FIXTURE_DLL` is missing or misspelled.
 
 ### 4.2 Add the library API to the platform layer
 
@@ -1814,12 +1833,12 @@ bool load_library(const char *name, PlatformLibrary *out, Error *err)
 }
 ```
 
-Create `memorymigration/memory_test/dll_test.c` and add it to `TEST_SOURCES`, directly before `PLATFORM_SOURCE`. Save.
+Create `memory_test/dll_test.c` and add it to `TEST_SOURCES`, directly before `PLATFORM_SOURCE`. Save.
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 #include "utest.h"
 #include "engine_api.h"
-#include "../../platform.h"
+#include "../platform.h"
 #include "test_arena.h"
 #include <stdint.h>
 #include <string.h>
@@ -1882,7 +1901,7 @@ The helpers return `bool` instead of asserting, because utest's `ASSERT_*` and `
 
 ### 4.3 `load_library`, `library_symbol`, and `unload_library`
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... probe helpers ...
 
 UTEST(Library, FindsAnExport)
@@ -1945,7 +1964,7 @@ LibrarySymbol library_symbol(PlatformLibrary *library, const char *name)
 
 The `memcpy` is the conversion the `dlsym` page itself relies on: POSIX requires a `void *` to be able to hold a function's address, so copying the bits is exact, and no compiler warns about a `memcpy`. `posix.c` already includes `<string.h>` for Lesson 01's `strerror`.
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing Library tests ...
 
 UTEST(Library, ReturnsNullForAMissingExport)
@@ -1991,7 +2010,8 @@ bool unload_library(PlatformLibrary *library, Error *err)
 bool unload_library(PlatformLibrary *library, Error *err)
 {
     if (dlclose(library->native.posix_handle) != 0) {
-        SET_ERROR(err, "unload_library: dlclose(\"%s\") failed: %s", library->name, dlerror());
+        /* %.180s: name is a 256-byte array; cap it so the reason still fits (Lesson 04 §6.3). */
+        SET_ERROR(err, "unload_library: dlclose(\"%.180s\") failed: %s", library->name, dlerror());
         return false;
     }
     library->native.posix_handle = NULL;
@@ -2012,16 +2032,16 @@ Clearing the handle turns a second unload of the same library into an obvious fa
 
 **Predict:** why check the version *before* resolving the layout exports, when both lookups are cheap? (A different version might export functions with the same names and different signatures. Calling one through the wrong function-pointer type is undefined behavior.)
 
-Create `memorymigration/memory/engine_host.h` and `engine_host.c`. Add `engine_host.c` to `TEST_SOURCES` after `dll_test.c`. In `dll_test.c`, replace the `engine_api.h` and `../../platform.h` includes with `#include "engine_host.h"`, which brings in both. Save.
+Create `memory/engine_host.h` and `engine_host.c`. Add `engine_host.c` to `TEST_SOURCES` after `dll_test.c`. In `dll_test.c`, replace the `engine_api.h` and `../platform.h` includes with `#include "engine_host.h"`, which brings in both. Save.
 
-```c file:memorymigration/memory/engine_host.h
+```c file:memory/engine_host.h
 #ifndef ENGINE_HOST_H
 #define ENGINE_HOST_H
 
 #include "memory.h"
 #include "layout_snapshot.h"
 /* Relative to this header, so it resolves from the tests and from build.c alike. */
-#include "../../platform.h"
+#include "../platform.h"
 
 /* Address space per engine instance. Only the engine's reported state size is committed. */
 #define ENGINE_RESERVE_BYTES (32ull << 30)
@@ -2057,7 +2077,7 @@ bool engine_instance_close(EngineInstance *instance, Error *err);
 
 `EngineInstance`, `ENGINE_RESERVE_BYTES`, and `engine_instance_*` are used in §5; declaring them now means the header is written once. Start `engine_host.c` with `#include "engine_host.h"` and stubs: `engine_module_open`, `close_after_failure`, and `engine_instance_open` return `false`; `engine_module_close` and `engine_instance_close` return `true`. Cast unused parameters to `void`.
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing Library tests ...
 
 UTEST(EngineModule, OpensAFixture)
@@ -2077,7 +2097,7 @@ UTEST(EngineModule, OpensAFixture)
 > [!success] Green
 > Load the library and resolve the two layout exports. No checks yet.
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
 bool engine_module_open(const char *path, EngineModule *out, Error *err)
 {
     *out = (EngineModule){0};
@@ -2093,7 +2113,7 @@ bool engine_module_open(const char *path, EngineModule *out, Error *err)
 
 The casts go from `LibrarySymbol` to the export's real type, function pointer to function pointer.
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineModule tests ...
 
 UTEST(EngineModule, ReportsAMissingFile)
@@ -2109,7 +2129,7 @@ It passes: `load_library` already reports the failure and names the path, on bot
 
 Every rejection after a successful load has to unload the module before it returns: a rejected module must not stay mapped. That's one job, so it's one public function:
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineModule tests ...
 
 UTEST(EngineModule, CloseAfterFailureUnloadsAndReports)
@@ -2133,7 +2153,7 @@ UTEST(EngineModule, CloseAfterFailureUnloadsAndReports)
 > [!success] Green
 > Unload, mark the module closed, and report the check that failed:
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
 bool close_after_failure(EngineModule *module, Error *err, const char *message)
 {
     Error unload_err;
@@ -2144,7 +2164,7 @@ bool close_after_failure(EngineModule *module, Error *err, const char *message)
 }
 ```
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineModule tests ...
 
 UTEST(EngineModule, RejectsAModuleWithoutAVersion)
@@ -2166,7 +2186,7 @@ UTEST(EngineModule, RejectsAModuleWithoutAVersion)
 > [!success] Green
 > Look up the version right after loading, and refuse a module without one:
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
     out->is_open = true;
     VersionFn version = (VersionFn)library_symbol(&out->library, "engine_api_version");
     if (version == NULL) {
@@ -2175,7 +2195,7 @@ UTEST(EngineModule, RejectsAModuleWithoutAVersion)
     // ... keep resolving the layout exports ...
 ```
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineModule tests ...
 
 UTEST(EngineModule, RejectsAnIncompatibleAbi)
@@ -2196,12 +2216,12 @@ UTEST(EngineModule, RejectsAnIncompatibleAbi)
 > [!success] Green
 > Call it, and compare:
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
     /* Check the version before trusting any other export's signature. */
     if (version == NULL || version() != ENGINE_API_VERSION) {
 ```
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineModule tests ...
 
 UTEST(EngineModule, RejectsAModuleWithoutLayoutExports)
@@ -2222,14 +2242,14 @@ UTEST(EngineModule, RejectsAModuleWithoutLayoutExports)
 > [!success] Green
 > After resolving them, refuse a module missing either export:
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
     if (out->layout_size == NULL || out->layout == NULL) {
         return close_after_failure(out, err, "missing layout export");
     }
     return true;
 ```
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineModule tests ...
 
 UTEST(EngineModule, CloseUnloadsTheModule)
@@ -2251,7 +2271,7 @@ UTEST(EngineModule, CloseUnloadsTheModule)
 > [!success] Green
 > Rerun `EngineModule.*` and `Library.*`.
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
 bool engine_module_close(EngineModule *module, Error *err)
 {
     if (!module->is_open) {
@@ -2274,7 +2294,7 @@ The `is_open` check makes closing a closed module harmless, which §5's error pa
 
 These two tests connect everything from §2–§4 across a real unload. They're integration checks over tested pieces, so expect them to pass on the first run.
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineModule tests ...
 
 UTEST(DllSnapshot, NamesSurviveTheUnload)
@@ -2333,9 +2353,9 @@ A real engine keeps an index at the start of its block ([Lesson 08](08-memory-in
 
 ### 5.1 The engine fixture
 
-Create `memorymigration/memory_test/engine_fixture.c`. It plays the engine: it exports its state size, initializes its own block, and offers a test-only read through its own struct. Start **without** the live hook; §5.3 adds it when a test asks for it.
+Create `memory_test/engine_fixture.c`. It plays the engine: it exports its state size, initializes its own block, and offers a test-only read through its own struct. Start **without** the live hook; §5.3 adds it when a test asks for it.
 
-```c file:memorymigration/memory_test/engine_fixture.c
+```c file:memory_test/engine_fixture.c
 #include "memory_layout.inc"
 
 /* Allow the final checkpoint to change placement without changing initialization. */
@@ -2400,15 +2420,15 @@ ENGINE_EXPORT void ENGINE_CALL engine_read_values(const void *block, int32_t *hp
 
 `engine_read_values` is how the tests check results through the engine's normal access path: V2's code reading V2's struct. The host never casts the block to `FixtureState`. The `(int32_t)` cast is for the bad candidate below, whose `hp` is a `uint32_t`.
 
-Make the incompatible candidate: create `memorymigration/memory_test/schemas/player-bad.mem` by copying V2's schema and changing `i32 hp` to `u32 hp`:
+Make the incompatible candidate: create `memory_test/schemas/player-bad.mem` by copying V2's schema and changing `i32 hp` to `u32 hp`:
 
-```text file:memorymigration/memory_test/schemas/player-bad.mem
+```text file:memory_test/schemas/player-bad.mem
 struct Player { i32 ammo u32 hp }
 ```
 
 Then tell `build` about all of it in `builder.c`: one more schema and three more DLLs.
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 const FixtureSchema fixture_schemas[] = {
     // ... existing v1 and v2 ...
     { .schema = TESTS "schemas" SLASH "player-bad.mem", .output_dir = GENERATED "bad" },
@@ -2426,7 +2446,7 @@ const char *const fixture_dll_commands[] = {
 
 Add the read helper to `dll_test.c`, after `ImageWasReleased`. It returns `false` instead of asserting, like the probe helpers:
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... HoldImage and ImageWasReleased ...
 
 typedef void (ENGINE_CALL *ReadFn)(const void *block, int32_t *hp, int32_t *ammo);
@@ -2449,7 +2469,7 @@ The block's bytes come from the platform layer, not `malloc`. The host **reserve
 
 The layout is different: it's metadata the **caller** decides the lifetime of, so the caller lends an arena for it (Lesson 03's rule: allocate from the arena that dies when the data should). The tests lend the shared test arena.
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing DllSnapshot tests ...
 
 UTEST(EngineInstance, InitializesTheBlock)
@@ -2472,7 +2492,7 @@ UTEST(EngineInstance, InitializesTheBlock)
 > [!success] Green
 > Open the module, resolve the state exports, reserve and commit what the engine asks for, and let it initialize. No layout capture yet, and `init`'s result is ignored for now: `RejectsAFailedInit` below makes it count.
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
 bool engine_instance_open(const char *path, Arena *layout_arena, EngineInstance *out, Error *err)
 {
     (void)layout_arena;
@@ -2502,7 +2522,7 @@ bool engine_instance_open(const char *path, Arena *layout_arena, EngineInstance 
 
 Two checks arrive before their tests, because their failing runs would crash instead of failing an assertion: calling a `NULL` export, and letting `init` write into reserved pages that were never committed (Lesson 01's warning). The tests below pin both. `(size_t)bytes` is exact on the 64-bit builds these lessons assume; a 32-bit port would need a range check first.
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineInstance tests ...
 
 UTEST(EngineInstance, CloseUnloadsAndReleasesTheBlock)
@@ -2526,7 +2546,7 @@ UTEST(EngineInstance, CloseUnloadsAndReleasesTheBlock)
 > [!success] Green
 > Release the pages even if the unload fails: the host owns them either way.
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
 bool engine_instance_close(EngineInstance *instance, Error *err)
 {
     const bool unloaded = engine_module_close(&instance->module, err);
@@ -2541,7 +2561,7 @@ bool engine_instance_close(EngineInstance *instance, Error *err)
 
 `engine_instance_close` is safe on a half-opened instance, which is why every error path in `engine_instance_open` can call it: closing a closed module does nothing (§4.4), and `release_pages` on an empty `PlatformPages` asks the OS to free nothing, fails quietly, and leaves it empty.
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineInstance tests ...
 
 UTEST(EngineInstance, RejectsAModuleWithoutState)
@@ -2559,9 +2579,9 @@ UTEST(EngineInstance, RejectsAModuleWithoutState)
 
 It passes: `snapshot_v1` has the layout ABI but no state exports, and the early check unloads it. Mutation check: replace `close_after_failure(&out->module, err, "missing state export")` with `layout_error(err, "missing state export")`, which reports without unloading. `ImageWasReleased` fails. Restore it.
 
-The remaining failures need engines that misbehave on purpose. Create `memorymigration/memory_test/state_fixture.c`: it has V1's layout ABI, a state size chosen at build time, and an `init` that always fails.
+The remaining failures need engines that misbehave on purpose. Create `memory_test/state_fixture.c`: it has V1's layout ABI, a state size chosen at build time, and an `init` that always fails.
 
-```c file:memorymigration/memory_test/state_fixture.c
+```c file:memory_test/state_fixture.c
 #include "memory_layout.inc"
 
 #ifndef FIXTURE_STATE_SIZE
@@ -2585,7 +2605,7 @@ ENGINE_EXPORT bool ENGINE_CALL engine_init(void *block, uint64_t size, Error *er
 
 Add three DLLs to the end of `fixture_dll_commands`. Save.
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 const char *const fixture_dll_commands[] = {
     // ... existing entries through engine_bad ...
     FIXTURE_DLL("zero_state", "-I " GENERATED "v1 -D FIXTURE_STATE_SIZE=0", TESTS "state_fixture.c " WITH_SNAPSHOT),
@@ -2595,7 +2615,7 @@ const char *const fixture_dll_commands[] = {
 };
 ```
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineInstance tests ...
 
 UTEST(EngineInstance, RejectsAZeroStateSize)
@@ -2619,7 +2639,7 @@ UTEST(EngineInstance, RejectsAZeroStateSize)
 > [!success] Green
 > Refuse a zero size right after asking for it, before reserving anything:
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
     const uint64_t bytes = state_size();
     /* Zero bytes is no state at all, and committing zero bytes succeeds with nothing usable. */
     if (bytes == 0) {
@@ -2629,7 +2649,7 @@ UTEST(EngineInstance, RejectsAZeroStateSize)
 
 The old Visual Studio version of this check guarded `malloc(0)`, which may return `NULL` or a unique pointer you can't write through. The page version has the same hole in a different place: a zero-byte commit "succeeds". Either way the answer is the same: zero is not a state size.
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineInstance tests ...
 
 UTEST(EngineInstance, RejectsAStateLargerThanTheReservation)
@@ -2650,7 +2670,7 @@ It passes: it pins the commit check written early. Lesson 01's `commit_pages` re
 
 A state bigger than the reservation is the realistic failure. A failed **reserve** isn't: 32 GB of address space is always there on a 64-bit OS, so no fixture can make it fail. Prove the branch reports instead of crashing with a mutation: in `engine_instance_open`, pass `(size_t)1 << 62` to `reserve_pages` instead of `ENGINE_RESERVE_BYTES`. Every test that expects a successful open fails cleanly with the platform's message: `reserve_pages: mmap of 4611686018427387904 bytes failed: Cannot allocate memory` on macOS, `reserve_pages: VirtualAlloc of 4611686018427387904 bytes failed, err=87` on Windows. Nothing crashes, because `init` never runs. Restore it.
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineInstance tests ...
 
 UTEST(EngineInstance, RejectsAFailedInit)
@@ -2673,7 +2693,7 @@ UTEST(EngineInstance, RejectsAFailedInit)
 > [!success] Green
 > Check `init`'s result. Close everything on failure, with a separate `close_err` so the close doesn't overwrite `init`'s message. Rerun `EngineInstance.*`.
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
     out->block = (MemoryBlock){ .base = out->pages.base, .capacity = (size_t)bytes };
     /* init has already written err; close_err only keeps it from being overwritten. */
     if (!init(out->block.base, bytes, err)) {
@@ -2685,7 +2705,7 @@ UTEST(EngineInstance, RejectsAFailedInit)
 
 ### 5.3 Capture the live layout
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineInstance tests ...
 
 UTEST(EngineInstance, CapturesTheLiveLayout)
@@ -2707,7 +2727,7 @@ UTEST(EngineInstance, CapturesTheLiveLayout)
 
 After `init` succeeds, ask the DLL to describe this live block and capture the result into the caller's arena. Remove `(void)layout_arena;`, replace the `init` check, and save:
 
-```c file:memorymigration/memory/engine_host.c
+```c file:memory/engine_host.c
     /* Each failure below has already written err; close_err only keeps it from being overwritten. */
     if (!init(out->block.base, bytes, err) ||
         !capture_layout(out->module.layout_size, out->module.layout,
@@ -2724,7 +2744,7 @@ After `init` succeeds, ask the DLL to describe this live block and capture the r
 > [!success] Green
 > Give the template a hook and the fixture an implementation. In `memory_layout_suffix.inc`, declare the hook before `fixed_layout`, and use it in `engine_get_layout`:
 
-```c file:memorymigration/memory/templates/memory_layout_suffix.inc
+```c file:memory/templates/memory_layout_suffix.inc
 #ifdef ENGINE_LIVE_LAYOUT
 /* The engine defines this after the include: it swaps in the live region offset. */
 static bool describe_live(const void *block, uint64_t block_size,
@@ -2760,7 +2780,7 @@ ENGINE_LAYOUT_EXPORT bool ENGINE_CALL engine_get_layout(
 
 Then make `#define ENGINE_LIVE_LAYOUT` the first line of `engine_fixture.c` (before the include), and add an alignment probe and `describe_live` after `engine_init`:
 
-```c file:memorymigration/memory_test/engine_fixture.c
+```c file:memory_test/engine_fixture.c
 /* C99 alignment probe: FixtureState's alignment is where it lands after one char. */
 typedef struct {
     char c;
@@ -2800,16 +2820,16 @@ The fixture compiles as C11, so `_Alignof(FixtureState)` would work too; the pro
 
 [Lesson 07](07-copy-plan-tutorial.md)'s `build_copy_plan` and `copy_field` do the real work. `migrate_block` puts them together and checks what the planner can't know: the backing blocks must be at least as big as their layouts claim. Pass valid layout and block descriptors, a live `Error`, and distinct, non-overlapping backing ranges, as in [Lesson 06](06-first-memory-migration-test.md). This is not an in-place migration API. Test it first with hand-written layouts and no DLLs.
 
-Declare it in `memorymigration/memory/memory.h`, after `copy_field`, and add a stub to `memory.c` that returns `false`. The tests go at the end of `memorymigration/memory_test/memory_test.c`, after your Lesson 07 tests, so they can reuse `kV1Fields` and `kV2Fields`:
+Declare it in `memory/memory.h`, after `copy_field`, and add a stub to `memory.c` that returns `false`. The tests go at the end of `memory_test/memory_test.c`, after your Lesson 07 tests, so they can reuse `kV1Fields` and `kV2Fields`:
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 /* Plans with build_copy_plan and copies every matching field, or copies nothing. */
 bool migrate_block(const EngineLayout *source_layout, const MemoryBlock *source,
                    const EngineLayout *destination_layout, const MemoryBlock *destination,
                    Error *err);
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing Lesson 07 tests, which define kV1Fields and kV2Fields ...
 
 static const RegionLayout kV1Regions[] = {
@@ -2854,7 +2874,7 @@ The blocks here are small stack arrays: each test's values are the whole point, 
 > [!success] Green
 > Fake it: copy four bytes from the start of the source to offset 4 of the destination.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool migrate_block(const EngineLayout *source_layout, const MemoryBlock *source,
                    const EngineLayout *destination_layout, const MemoryBlock *destination,
                    Error *err)
@@ -2867,7 +2887,7 @@ bool migrate_block(const EngineLayout *source_layout, const MemoryBlock *source,
 }
 ```
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing MigrateBlock tests ...
 
 UTEST(MigrateBlock, AddsTheRegionOffset)
@@ -2897,7 +2917,7 @@ UTEST(MigrateBlock, AddsTheRegionOffset)
 > [!success] Green
 > Plan, then copy each operation.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool migrate_block(const EngineLayout *source_layout, const MemoryBlock *source,
                    const EngineLayout *destination_layout, const MemoryBlock *destination,
                    Error *err)
@@ -2920,7 +2940,7 @@ bool migrate_block(const EngineLayout *source_layout, const MemoryBlock *source,
 
 The 64 operations live on the stack, 64 small structs: a fixed bound that never allocates. When schemas grow past it, the planner refuses (Lesson 07's capacity check), so the shortcut fails loudly rather than truncating.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing MigrateBlock tests ...
 
 UTEST(MigrateBlock, RejectsAKindChange)
@@ -2953,7 +2973,7 @@ UTEST(MigrateBlock, RejectsAKindChange)
 > [!success] Green
 > Remove `(void)err;` and report the refusal: `SET_ERROR(err, "%s", "layouts are incompatible");` before the `return false;` under `build_copy_plan`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing MigrateBlock tests ...
 
 UTEST(MigrateBlock, CopiesNothingIntoABlockSmallerThanItsLayout)
@@ -2976,7 +2996,7 @@ UTEST(MigrateBlock, CopiesNothingIntoABlockSmallerThanItsLayout)
 > [!success] Green
 > Check both blocks against their layouts **before** planning. Rerun `MigrateBlock.*`.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
     /* A layout that claims more bytes than its block would let a planned copy run past it. */
     if (source_layout->block_size > source->capacity ||
         destination_layout->block_size > destination->capacity) {
@@ -3000,7 +3020,7 @@ UTEST(MigrateBlock, CopiesNothingIntoABlockSmallerThanItsLayout)
 
 Every piece is tested. These three integration tests prove they connect across real modules. Add them to `dll_test.c`:
 
-```c file:memorymigration/memory_test/dll_test.c
+```c file:memory_test/dll_test.c
 // ... existing EngineInstance tests ...
 
 UTEST(DllMigration, MigratesHpIntoV2)

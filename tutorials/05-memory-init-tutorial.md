@@ -7,12 +7,12 @@
 >
 > 🛡️ **Reject** null and undersized blocks without writing a header, and prove it with the arena's poison.
 
-**Prerequisites.** Finish Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md). You need `test_arena_reset()` from Lesson 03, and from Lesson 04 the `TEST_SOURCES` list in `memorymigration/memory/builder.c`. Run every command from the repository root: in the **x64 Native Tools Command Prompt for VS** on Windows, or any terminal with `cc` on macOS or Linux.
+**Prerequisites.** Finish Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md). You need `test_arena_reset()` from Lesson 03, and from Lesson 04 the `TEST_SOURCES` list in `memory/builder.c`. Run every command from the repository root: in the **x64 Native Tools Command Prompt for VS** on Windows, or any terminal with `cc` on macOS or Linux.
 
 **Where this fits in migration.** The host supplies writable bytes; engine-side initialization gives those bytes a structure. Here the test plays the host and checks the simplest header before there are any regions to migrate. In Lesson 08, initialization will reserve regions as well; in Lesson 14, the destination DLL initializes its own block before the host copies values into it.
 
 > [!tip] Porting from the Google Test version
-> If you finished this lesson under Google Test, your `memorymigration/memory_test/test.cpp` starts with `CheckCursors` and three tests: `MemoryInit.SetsCurors`, `MemoryInit.RejectsUndesizeBlock`, and `MemoryInit.RejectsNullBlock`. Your `memory_init` is already the Lesson 08 version, with regions. Keep it; port only the tests.
+> If you finished this lesson under Google Test, your `memory_test/test.cpp` starts with `CheckCursors` and three tests: `MemoryInit.SetsCurors`, `MemoryInit.RejectsUndesizeBlock`, and `MemoryInit.RejectsNullBlock`. Your `memory_init` is already the Lesson 08 version, with regions. Keep it; port only the tests.
 >
 > 1. Do [Create the memory library and add it to the build](#Create%20the%20memory%20library%20and%20add%20it%20to%20the%20build), but skip the `memory.h` and `memory.c` snippets: your files already exist. Delete the `#ifdef __cplusplus` / `extern "C" {` block and its closing `}` block from `memory.h`. Tests are C now, so nothing compiles that header as C++.
 > 2. **Cut** (don't copy) `CheckCursors` and the three `MemoryInit` tests from `test.cpp` into `memory_test.c`. Leave the rest of `test.cpp` where it is; Lessons 06 to 09 and 13 move the rest.
@@ -25,11 +25,11 @@
 
 ## Create the memory library and add it to the build
 
-Three new files. `memory.h` declares what the engine and the host share about a block. `memory.c` implements it. `memory_test.c` holds this lesson's tests and the next few lessons' tests. The library files go in `memorymigration/memory/`, the test file in `memorymigration/memory_test/`, like `arena.c` and `arena_test.c`.
+Three new files. `memory.h` declares what the engine and the host share about a block. `memory.c` implements it. `memory_test.c` holds this lesson's tests and the next few lessons' tests. The library files go in `memory/`, the test file in `memory_test/`, like `arena.c` and `arena_test.c`.
 
 Create the header. `MemoryBlock` groups a base pointer and a capacity. It doesn't own or copy the bytes: whoever made the block (the host, or a test) owns them. `Memory` is the header the engine stores at byte zero of the block.
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 #ifndef MEMORY_H
 #define MEMORY_H
 
@@ -58,7 +58,7 @@ No `extern "C"` block: the tests are C99 now, so the header never meets a C++ co
 
 Create the source with a stub. It compiles, links, and fails, so the first red comes from an assertion rather than from the linker:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 #include "memory.h"
 
 bool memory_init(MemoryBlock block)
@@ -70,15 +70,15 @@ bool memory_init(MemoryBlock block)
 
 Create the test file with its includes only. `test_arena.h` brings in `Arena` and `arena_alloc`.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 #include "utest.h"
 #include "memory.h"
 #include "test_arena.h"
 ```
 
-Now open `memorymigration/memory/builder.c` and add the files to Lesson 04's list: two lines directly before `PLATFORM_SOURCE`, which stays last. Headers need no entry, because `devenv` watches whole directories.
+Now open `memory/builder.c` and add the files to Lesson 04's list: two lines directly before `PLATFORM_SOURCE`, which stays last. Headers need no entry, because `devenv` watches whole directories.
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 #define TEST_SOURCES                \
     // ... existing lines through LIBRARY "builder.c" ...
     TESTS "memory_test.c",          \
@@ -95,7 +95,7 @@ The `// ...` lines mark code you keep; don't type them into the macro. Every lin
 
 **Common failures**
 
-- `cannot open source file` (MSVC `C1083`) or `no such file or directory` for `memory_test.c`: you listed it before creating it, or it's in `memorymigration/memory/` instead of `memory_test/`.
+- `cannot open source file` (MSVC `C1083`) or `no such file or directory` for `memory_test.c`: you listed it before creating it, or it's in `memory/` instead of `memory_test/`.
 - The new files seem to be ignored, and a later test you add never runs: the list wasn't saved, or `devenv` isn't running. Start `.\devenv.exe` and save again.
 
 To see only this lesson's tests after a build, filter by set:
@@ -112,7 +112,7 @@ out/memory_test '--filter=MemoryInit.*'
 
 Append the first test to `memory_test.c`. It takes 256 bytes from the shared test arena: reset first, then allocate, as Lesson 03 §5 set up. If `memory_init` returned `false`, the header would be unwritten poison, so `ASSERT_TRUE` returns from the test before anything reads it ([utest.h README](https://github.com/sheredom/utest.h): `ASSERT_*` stops the test, `EXPECT_*` keeps going).
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing includes ...
 
 UTEST(MemoryInit, SetsCursors)
@@ -139,7 +139,7 @@ UTEST(MemoryInit, SetsCursors)
 >
 > ```text
 > [ RUN      ] MemoryInit.SetsCursors
-> memorymigration/memory_test/memory_test.c:17: Failure
+> memory_test/memory_test.c:17: Failure
 >   Expected : true
 >     Actual : false
 > [  FAILED  ] MemoryInit.SetsCursors (…ns)
@@ -148,9 +148,9 @@ UTEST(MemoryInit, SetsCursors)
 > Your line number may differ.
 
 > [!success] Green
-> In `memorymigration/memory/memory.c`, replace the stub body with these lines. At this checkpoint the caller supplies valid storage. The header is the only occupied part of the block.
+> In `memory/memory.c`, replace the stub body with these lines. At this checkpoint the caller supplies valid storage. The header is the only occupied part of the block.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool memory_init(MemoryBlock block)
 {
     Memory *index = (Memory *)block.base;
@@ -167,7 +167,7 @@ Append this case. It uses Lesson 03's safe-red trick: **real storage, smaller ad
 
 The last check uses the poison. `test_arena_reset` filled the arena with `0xCD`, so byte zero still reads `0xCD` unless `memory_init` wrote something there. That turns "without writing a header" from a promise into a check.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing MemoryInit.SetsCursors test ...
 
 UTEST(MemoryInit, RejectsUndersizedBlock)
@@ -190,10 +190,10 @@ UTEST(MemoryInit, RejectsUndersizedBlock)
 > The function returns `true`, and it wrote the header:
 >
 > ```text
-> memorymigration/memory_test/memory_test.c:33: Failure
+> memory_test/memory_test.c:33: Failure
 >   Expected : false
 >     Actual : true
-> memorymigration/memory_test/memory_test.c:35: Failure
+> memory_test/memory_test.c:35: Failure
 >   Expected : (0xCD) == (block.base[0])
 >     Actual : 205 vs 16
 > ```
@@ -203,7 +203,7 @@ UTEST(MemoryInit, RejectsUndersizedBlock)
 > [!success] Green
 > Insert this guard before the write to `index` and rerun both cases.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool memory_init(MemoryBlock block)
 {
     if (block.capacity < sizeof(Memory)) {
@@ -218,7 +218,7 @@ bool memory_init(MemoryBlock block)
 
 The current implementation would dereference a null pointer. Don't deliberately execute that undefined behavior. Add a temporary `if (!block.base) { return true; }` branch after the capacity guard, before the cast, so the next test can **fail safely**. Append this case:
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... existing MemoryInit.RejectsUndersizedBlock test ...
 
 UTEST(MemoryInit, RejectsNullBlock)
@@ -236,7 +236,7 @@ This test needs no memory, so it doesn't reset the arena.
 > [!success] Green
 > Return `false` instead, and move the null check to the top, so each rule is its own `if`:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool memory_init(MemoryBlock block)
 {
     if (block.base == NULL) {
@@ -254,7 +254,7 @@ Run `out\memory_test.exe --filter=MemoryInit.*` (POSIX: `out/memory_test '--filt
 
 | If you see… | Check… |
 | --- | --- |
-| `cannot open include file 'memory.h'` (MSVC `C1083`) or `'memory.h' file not found` | The header is in `memorymigration/memory/`. The test build passes `/I memorymigration\memory` (`-I memorymigration/memory`) from `test_compile_command`. |
+| `cannot open include file 'memory.h'` (MSVC `C1083`) or `'memory.h' file not found` | The header is in `memory/`. The test build passes `/I memory` (`-I memory`) from `test_compile_command`. |
 | `unresolved external symbol memory_init` (MSVC `LNK2019`) or `undefined reference to 'memory_init'` | `LIBRARY "memory.c"` is in `TEST_SOURCES`, and you saved the list. |
 | `MemoryInit.*` runs no tests | `TESTS "memory_test.c"` is in `TEST_SOURCES`, and the list is saved. `out\memory_test.exe --list-tests` shows every registered name. |
 | `RejectsUndersizedBlock` fails only at `0xCD` | `memory_init` writes before its capacity check. Both guards must come before the cast. |

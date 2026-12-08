@@ -22,9 +22,9 @@
 
 ## 1. Add the byte-copy helper to the memory library
 
-In `memorymigration/memory/memory.h`, add this type and declaration after `memory_init`:
+In `memory/memory.h`, add this type and declaration after `memory_init`:
 
-```c file:memorymigration/memory/memory.h
+```c file:memory/memory.h
 // ... (your existing MemoryBlock, Memory, and memory_init)
 
 typedef struct {
@@ -40,11 +40,11 @@ bool copy_field(const MemoryBlock *source, const MemoryBlock *destination, CopyO
 
 ## 2. Add and run the unit test
 
-Append this test to `memorymigration/memory_test/memory_test.c`. The test fixture knows both layouts; the C function only sees byte ranges. `offsetof` measures each layout independently.
+Append this test to `memory_test/memory_test.c`. The test fixture knows both layouts; the C function only sees byte ranges. `offsetof` measures each layout independently.
 
 These two structs stay on the stack instead of coming from the test arena. They're plain values whose layout is the subject of the test, and the test never needs more bytes than the struct itself. Lesson 03's rule is about memory a test *allocates*; there's nothing to allocate here.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing MemoryInit tests)
 
 typedef struct {
@@ -83,16 +83,16 @@ UTEST(ScalarMigration, CopiesHpAndKeepsAmmoDefault)
 ```
 
 > [!failure] Red
-> Add a stub definition after `memory_init` in `memorymigration/memory/memory.c`. Use the declared signature, put `(void)source; (void)destination; (void)op;` in the body, and return `false`. Save: `ASSERT_TRUE(copy_field(...))` fails with `Expected : true` / `Actual : false`. If the linker reports `copy_field` as unresolved instead, compare the stub's name and parameter types with the declaration.
+> Add a stub definition after `memory_init` in `memory/memory.c`. Use the declared signature, put `(void)source; (void)destination; (void)op;` in the body, and return `false`. Save: `ASSERT_TRUE(copy_field(...))` fails with `Expected : true` / `Actual : false`. If the linker reports `copy_field` as unresolved instead, compare the stub's name and parameter types with the declaration.
 
 > [!success] Green
 > Replace that stub with the following. This version is only for the known-good fixture; the next test adds range checking.
 
-In `memorymigration/memory/memory.c`, add `#include <string.h>` after `#include "memory.h"` and replace the `copy_field` stub below `memory_init`. Lesson 01 renamed the repository's root `string.h` to `engine_string.h`, so this include reaches the C library. The caller supplies valid descriptors for distinct, non-overlapping buffers. `const MemoryBlock *` prevents changing either descriptor, but `destination->base` still points to writable bytes.
+In `memory/memory.c`, add `#include <string.h>` after `#include "memory.h"` and replace the `copy_field` stub below `memory_init`. Lesson 01 renamed the repository's root `string.h` to `engine_string.h`, so this include reaches the C library. The caller supplies valid descriptors for distinct, non-overlapping buffers. `const MemoryBlock *` prevents changing either descriptor, but `destination->base` still points to writable bytes.
 
 [`memcpy`](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/memcpy-wmemcpy) copies a specified number of bytes from a source address to a destination address ([C99 §7.21.2.1](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). It doesn't know what `Player` is or how large either buffer is. Here, we want to copy only the bytes of `hp`, from its offset in the source layout to its independently measured offset in the destination layout. Copying the whole struct could overwrite `ammo` or put `hp` in the wrong slot. This exercise uses the same `int` representation on both sides; `memcpy` does not convert types.
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 // ... (your existing memory_init; replace the copy_field stub below)
 
 bool copy_field(const MemoryBlock *source, const MemoryBlock *destination, CopyOp op)
@@ -111,7 +111,7 @@ Before you change the fixture, predict what lives at destination byte zero once 
 
 Append a separate case to `memory_test.c`. Start the write at the end of the destination: the offset itself isn't past the limit, but no bytes remain. This exercises the fourth check independently.
 
-```c file:memorymigration/memory_test/memory_test.c
+```c file:memory_test/memory_test.c
 // ... (your existing ScalarMigration.CopiesHpAndKeepsAmmoDefault test)
 
 UTEST(ScalarMigration, RejectsCopyPastDestination)
@@ -147,10 +147,10 @@ UTEST(ScalarMigration, RejectsCopyPastDestination)
 >
 > ```text
 > [ RUN      ] ScalarMigration.RejectsCopyPastDestination
-> memorymigration/memory_test/memory_test.c:99: Failure
+> memory_test/memory_test.c:99: Failure
 >   Expected : false
 >     Actual : true
-> memorymigration/memory_test/memory_test.c:102: Failure
+> memory_test/memory_test.c:102: Failure
 >   Expected : (-1) == (storage[1].hp)
 >     Actual : -1 vs 37
 > ```
@@ -160,7 +160,7 @@ UTEST(ScalarMigration, RejectsCopyPastDestination)
 > [!success] Green
 > Insert this guard immediately before `memcpy` in `copy_field`:
 
-```c file:memorymigration/memory/memory.c
+```c file:memory/memory.c
 bool copy_field(const MemoryBlock *source, const MemoryBlock *destination, CopyOp op)
 {
     /* First prove that both starts are at or before the end of their blocks. */

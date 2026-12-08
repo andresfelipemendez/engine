@@ -11,7 +11,7 @@
 >
 > 📚 **Extend** the parser to handle multiple structs, earlier-defined types, pointers, and fixed arrays.
 
-**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `devenv` compiles and runs the C99 test program from the lists in `memorymigration/memory/builder.c`, and every test that needs memory takes it from `test_arena_reset()` ([Lesson 03](03-lifetimes-tutorial.md)). You also need [02 · Arena](02-arena-tutorial.md), the file functions from [01 · Platform layer](01-platform-layer-tutorial.md#4.%20Files), and [12 · Lexer](12-lexer-tutorial.md) with its tests in `lexer_test.c`. The generator's source and templates live in `memorymigration/memory/` beside the lexer; its tests go in `memorymigration/memory_test/generate_memory_test.c`, and its fixtures in `memorymigration/memory_test/schemas/`. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
+**Prerequisites.** Lessons [00](00-bootstrap-tutorial.md) through [04](04-test-watch-tutorial.md): `devenv` compiles and runs the C99 test program from the lists in `memory/builder.c`, and every test that needs memory takes it from `test_arena_reset()` ([Lesson 03](03-lifetimes-tutorial.md)). You also need [02 · Arena](02-arena-tutorial.md), the file functions from [01 · Platform layer](01-platform-layer-tutorial.md#4.%20Files), and [12 · Lexer](12-lexer-tutorial.md) with its tests in `lexer_test.c`. The generator's source and templates live in `memory/` beside the lexer; its tests go in `memory_test/generate_memory_test.c`, and its fixtures in `memory_test/schemas/`. Run every command from the repository root: on Windows in the x64 Native Tools Command Prompt, on POSIX in any terminal with `cc`.
 
 **Pick your checkpoint.** [§3.2](#3.2%20Start%20from%20the%20outside:%20%60parse_schema%60) gives the parser a caller-owned arena from the first test. If your lexer and field parser already pass, go to [§3.7](#Parse%20one%20field%20into%20the%20arena) to build the struct parser. If you already built the earlier fixed-size parser (`SCHEMA_MAX_FIELDS`) under Google Test, work through the porting callout below first. When the single-struct parser is green, [§3.9](#3.9%20Parse%20multiple%20structs%20in%20one%20string) adds `SchemaDocument.KeepsTwoDefinitionsInOrder`. §§3.10–3.11 add earlier-defined types, pointers, and arrays before you emit C in §4. The layout generator in §§5–6 still targets the scalar DLL fixtures.
 
@@ -28,7 +28,7 @@ Predict which stage first knows that `hp` moved by four **memory** bytes. Compar
 >
 > **Port the tests to C.**
 >
-> 1. Create `memorymigration/memory_test/generate_memory_test.c` with the include block from §3.1 and register it and `generate_memory.c` in `builder.c` as §3.1 shows. Save.
+> 1. Create `memory_test/generate_memory_test.c` with the include block from §3.1 and register it and `generate_memory.c` in `builder.c` as §3.1 shows. Save.
 > 2. Move these tests from `test.cpp` to the new file: `ParserInit` (2), `Take` (5), `SpellingIs` (4), `ParseField` (6), every `ParseStruct` test, and `ParseSchema.RejectsTextAfterTheStruct`. Change `TEST(` to `UTEST(`. The assertion names and argument order stay the same. `Lexer.ScansAStructHeaderAndBraces` already moved to `lexer_test.c` with Lesson 12's port; §2 shows its C form.
 > 3. Change every `= {}` to `= {0}`. Replace `ASSERT_NE(nullptr, x)` with `ASSERT_TRUE(x != NULL)` and `EXPECT_EQ(nullptr, x)` with `EXPECT_TRUE(x == NULL)`.
 > 4. Delete `SchemaParser.ParsesOneField` and `SchemaParser.ParsesTwoField`: they duplicate §3.2's `ParseSchema` tests (and `ParsesTwoField` declares `hp` twice, which §3.12 shows a C compiler rejects). Delete `kScratchPath`, `openScratch`, `ReadBack`, `EmitFn`, `EmitText`, and `EmitStruct.EmitsOneFieldStruct` too: §4 replaces the scratch file with in-memory text. (Your `ReadBack` wrote `'\n'` where the terminator belongs, and your `emit_struct` fake is one `\n` short, so that test was red anyway.)
@@ -51,9 +51,9 @@ Predict which stage first knows that `hp` moved by four **memory** bytes. Compar
 
 ## 1. Create two input fixtures
 
-From the repository root, open or create `memorymigration/memory_test/schemas/` and save this first fixture. The checkout has prototype `player-v1.m` and `player-v2.m` files; the tests in §6 use the `.mem` names and the field order shown here. These are inputs the generator reads at run time, not files the compiler sees.
+From the repository root, open or create `memory_test/schemas/` and save this first fixture. The checkout has prototype `player-v1.m` and `player-v2.m` files; the tests in §6 use the `.mem` names and the field order shown here. These are inputs the generator reads at run time, not files the compiler sees.
 
-```text file:memorymigration/memory_test/schemas/player-v1.mem
+```text file:memory_test/schemas/player-v1.mem
 struct Player {
     i32 hp
 }
@@ -61,7 +61,7 @@ struct Player {
 
 Create the second fixture in the same directory. Put `ammo` first so that `hp` actually moves:
 
-```text file:memorymigration/memory_test/schemas/player-v2.mem
+```text file:memory_test/schemas/player-v2.mem
 struct Player {
     i32 ammo
     i32 hp
@@ -91,11 +91,11 @@ Start with exactly one definition per file and store its fields in the caller's 
 
 The parser in §3 needs to see `struct`, `{`, and `}` as their own token kinds. Prove that the lexer doesn't produce them yet before changing it. Later, the parser will also reuse the existing `*`, `[`, `]`, and decimal tokens; those don't need new lexer rules.
 
-In `memorymigration/memory/lexer.h`, ensure `TokenKind` contains `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE`. Don't add duplicates if you kept them from the checkout. Adding enum names isn't behavior; it only lets the test below compile, so the failure you see is an assertion rather than an "undeclared identifier" error.
+In `memory/lexer.h`, ensure `TokenKind` contains `TOK_KW_STRUCT`, `TOK_LBRACE`, and `TOK_RBRACE`. Don't add duplicates if you kept them from the checkout. Adding enum names isn't behavior; it only lets the test below compile, so the failure you see is an assertion rather than an "undeclared identifier" error.
 
-Then append this test to `memorymigration/memory_test/lexer_test.c` (Lesson 12's test file), after the existing `Lexer` tests. If you kept working `struct` and brace recognition from the checkout, run the test as a baseline: it should already pass. To replay red, temporarily remove only the `struct` branch and brace cases, not the enum entries.
+Then append this test to `memory_test/lexer_test.c` (Lesson 12's test file), after the existing `Lexer` tests. If you kept working `struct` and brace recognition from the checkout, run the test as a baseline: it should already pass. To replay red, temporarily remove only the `struct` branch and brace cases, not the enum entries.
 
-```c file:memorymigration/memory_test/lexer_test.c
+```c file:memory_test/lexer_test.c
 // ... (your existing Lexer tests)
 
 UTEST(Lexer, ScansAStructHeaderAndBraces)
@@ -124,12 +124,12 @@ UTEST(Lexer, ScansAStructHeaderAndBraces)
 `EXPECT_EQ_MSG` prints `which` with a failure, so the output tells you *which* token was wrong. utest has no `<<` streaming, so the message is formatted into a buffer first. Add `#include <stdio.h>` at the top of `lexer_test.c` if it isn't there, for `snprintf`.
 
 > [!failure] Red
-> Save. Expect three failures in `Lexer.ScansAStructHeaderAndBraces`, with `Message : token 0`, `token 2`, and `token 5`: token 0 is `TOK_IDENTIFIER` instead of `TOK_KW_STRUCT`, and tokens 2 and 5 are `TOK_ERROR` instead of the brace kinds. Under clang, utest prints enum values as numbers (for example `Actual : 6 vs 2`); compare them with the order in your `TokenKind`. Under MSVC it prints `Failure (Expected == Actual)` and the message, without values ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
+> Save. Expect three failures in `Lexer.ScansAStructHeaderAndBraces`, with `Message : token 0`, `token 2`, and `token 5`: token 0 is `TOK_IDENTIFIER` instead of `TOK_KW_STRUCT`, and tokens 2 and 5 are `TOK_ERROR` instead of the brace kinds. Under clang, utest prints enum values as numbers (with the three kinds added at the end of Lesson 12's `TokenKind`: `Actual : 13 vs 2`, `14 vs 1`, and `15 vs 1`); if you put them elsewhere, compare the numbers with the order in your `TokenKind`. Under MSVC it prints `Failure (Expected == Actual)` and the message, without values ([Lesson 00 §2](00-bootstrap-tutorial.md#2.%20Vendor%20%60utest.h%60)).
 
 > [!success] Green (keyword)
-> In `memorymigration/memory/lexer.c`, add the `struct` check to `name_kind` before its fallback. Rerun: token 0 now passes; tokens 2 and 5 still fail.
+> In `memory/lexer.c`, add the `struct` check to `name_kind` before its fallback. Rerun: token 0 now passes; tokens 2 and 5 still fail.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 TokenKind name_kind(const char *text, size_t length)
 {
     // ... (keep the existing keyword checks)
@@ -145,7 +145,7 @@ TokenKind name_kind(const char *text, size_t length)
 > [!success] Green (braces)
 > Add the two brace cases to the punctuation switch in `lexer_next`. Keep its other cases and default branch. Rerun the whole `Lexer` suite; all cases pass.
 
-```c file:memorymigration/memory/lexer.c
+```c file:memory/lexer.c
 Token lexer_next(Lexer *lex)
 {
     // ... (keep the existing word and number handling)
@@ -215,7 +215,7 @@ All of these share one piece of state, `Parser.current`: the next token nobody h
 
 If you're replaying the whole red–green sequence, back up your current parser source, header, and tests outside the checkout first. Reset the parser source and header to the shells below. Create the test file with only its include block: the parser tests arrive one at a time from §3.2 on.
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 #ifndef GENERATE_MEMORY_H
 #define GENERATE_MEMORY_H
 
@@ -229,12 +229,12 @@ If you're replaying the whole red–green sequence, back up your current parser 
 #endif
 ```
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 #include "generate_memory.h"
 #include <string.h>
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 #include "utest.h"
 #include "generate_memory.h"
 #include "test_arena.h"
@@ -244,9 +244,9 @@ If you're replaying the whole red–green sequence, back up your current parser 
 
 `test_arena.h` gives every test its memory through `test_arena_reset()` ([Lesson 03](03-lifetimes-tutorial.md)). `<string.h>` is for `strlen` and `strstr` in tests.
 
-Register both `.c` files in `memorymigration/memory/builder.c`. Append them to `TEST_SOURCES` after the lexer lines, keeping the platform file last:
+Register both `.c` files in `memory/builder.c`. Append them to `TEST_SOURCES` after the lexer lines, keeping the platform file last:
 
-```c file:memorymigration/memory/builder.c
+```c file:memory/builder.c
 #define TEST_SOURCES                \
     // ... existing entries through LIBRARY "lexer.c" ...
     TESTS "generate_memory_test.c", \
@@ -263,7 +263,7 @@ The `// ...` lines stand for your existing entries; don't paste them inside the 
 
 Start with the generator's call: pass in schema text and an initialized `Arena`, get a `StructDecl` back. The caller owns the backing bytes; `StructDecl.fields` points into them. Keep the arena storage alive until you're done using the fields, and keep the input text alive while reading their name spans. Add these declarations to `generate_memory.h` between the includes and `#endif`. If you're updating an older exercise, replace the inline `fields` array with this pointer and delete its limit macro.
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 typedef enum {
     SCHEMA_I32,
 } SchemaType;
@@ -285,7 +285,7 @@ bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *o
 
 Add a stub to `generate_memory.c`:
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 // ... (includes)
 
 bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *out)
@@ -298,9 +298,9 @@ bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *o
 }
 ```
 
-Append the first test to `memorymigration/memory_test/generate_memory_test.c`:
+Append the first test to `memory_test/generate_memory_test.c`:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing tests)
 
 UTEST(ParseSchema, ParsesOneFieldStruct)
@@ -316,12 +316,12 @@ UTEST(ParseSchema, ParsesOneFieldStruct)
 `sizeof(text) - 1` is the length without the terminating zero byte: the lexer works with a byte count, not a C string. `StructDecl decl = {0};` zero-fills the struct: in C, members without an initializer are set to zero ([C99 §6.7.8 ¶21](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). `test_arena_reset()` comes first in every test that needs memory: it poisons whatever the previous test used with `0xCD`, empties the shared arena, and hands it back, so `arena->used` starts at `0` ([Lesson 03](03-lifetimes-tutorial.md)). The parser keeps its arena for as long as you read the `StructDecl`; the test does, because the arena isn't reset until the next test starts.
 
 > [!failure] Red
-> Save; to rerun only this set, use `out\\memory_test.exe --filter=ParseSchema.*` (POSIX: `out/memory_test '--filter=ParseSchema.*'`). Both assertions in `ParseSchema.ParsesOneFieldStruct` fail: `parse_schema` returns `false` and `field_count` stays `0`.
+> Save; to rerun only this set, use `out\memory_test.exe --filter=ParseSchema.*` (POSIX: `out/memory_test '--filter=ParseSchema.*'`). Both assertions in `ParseSchema.ParsesOneFieldStruct` fail: `parse_schema` returns `false` and `field_count` stays `0`.
 
 > [!success] Green
 > Fake the count. Replace the stub's `(void)out;` and `return false;`:
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *out)
 {
     (void)source;
@@ -334,7 +334,7 @@ bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *o
 
 The fake doesn't allocate a field, so don't read `decl.fields` yet. §3.7 is where the real parser starts filling arena slots. Now write a test the fake can't pass:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseSchema test)
 
 UTEST(ParseSchema, RejectsAnUnknownType)
@@ -352,7 +352,7 @@ UTEST(ParseSchema, RejectsAnUnknownType)
 
 **Park it and go one level in.** To pass this honestly, `parse_schema` has to step through tokens, check a type word, and understand fields. None of those pieces exists yet. Make the test's first statement a skip:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 UTEST(ParseSchema, RejectsAnUnknownType)
 {
     UTEST_SKIP("parked until 3.8: parse_schema needs the inner parser");
@@ -370,7 +370,7 @@ UTEST(ParseSchema, RejectsAnUnknownType)
 
 Declare the parser state and the function in `generate_memory.h`, after `StructDecl`:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 typedef struct {
     Lexer lex;
     /* The first token nobody has consumed yet. */
@@ -382,7 +382,7 @@ void parser_init(Parser *p, const char *source, size_t length);
 
 Add an empty stub in `generate_memory.c` that casts its three parameters to `void`. Then test it:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing tests)
 
 UTEST(ParserInit, LoadsTheFirstToken)
@@ -402,7 +402,7 @@ UTEST(ParserInit, LoadsTheFirstToken)
 > [!success] Green
 > Hard-code the token the test expects.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 void parser_init(Parser *p, const char *source, size_t length)
 {
     (void)source;
@@ -413,7 +413,7 @@ void parser_init(Parser *p, const char *source, size_t length)
 
 Break the fake with different text:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParserInit test)
 
 UTEST(ParserInit, SkipsLeadingSpaceLikeTheLexer)
@@ -433,7 +433,7 @@ UTEST(ParserInit, SkipsLeadingSpaceLikeTheLexer)
 > [!success] Green
 > Set up the lexer over the text and ask it for the first token. Rerun `ParserInit.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 void parser_init(Parser *p, const char *source, size_t length)
 {
     p->lex = (Lexer){ .source = source, .length = length, .pos = 0 };
@@ -452,14 +452,14 @@ void parser_init(Parser *p, const char *source, size_t length)
 
 Declare it after `parser_init`:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 /* If current has this kind: copy it to *out (unless out is NULL), advance, return true. Else return false. */
 bool take(Parser *p, TokenKind kind, Token *out);
 ```
 
 Stub: cast the parameters to `void`, `return false;`. Every `take` test parses the same two tokens, `{` then `hp`.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing tests)
 
 UTEST(Take, AcceptsTheExpectedKind)
@@ -477,7 +477,7 @@ UTEST(Take, AcceptsTheExpectedKind)
 > [!success] Green
 > Fake it: replace `return false;` with `return true;`.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing Take tests)
 
 UTEST(Take, RefusesADifferentKind)
@@ -495,7 +495,7 @@ UTEST(Take, RefusesADifferentKind)
 > [!success] Green
 > Compare the kinds. Rerun `Take.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool take(Parser *p, TokenKind kind, Token *out)
 {
     (void)out;
@@ -508,7 +508,7 @@ bool take(Parser *p, TokenKind kind, Token *out)
 
 `take` answers correctly but never moves. The next test catches that:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing Take tests)
 
 UTEST(Take, MovesToTheNextToken)
@@ -528,7 +528,7 @@ UTEST(Take, MovesToTheNextToken)
 > [!success] Green
 > Load the next token before `return true;`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool take(Parser *p, TokenKind kind, Token *out)
 {
     (void)out;
@@ -542,7 +542,7 @@ bool take(Parser *p, TokenKind kind, Token *out)
 
 Now pin the right panel of the diagram:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing Take tests)
 
 UTEST(Take, StaysOnTheTokenItRefused)
@@ -560,7 +560,7 @@ It passes immediately, because the kind check already returns before advancing. 
 
 Last, the token itself. `parse_struct` and `parse_field` will need the name tokens they take:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing Take tests)
 
 UTEST(Take, CopiesTheTokenItConsumed)
@@ -582,7 +582,7 @@ UTEST(Take, CopiesTheTokenItConsumed)
 > [!success] Green
 > Copy `current` into `*out` after the kind check and before advancing. Rerun `Take.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool take(Parser *p, TokenKind kind, Token *out)
 {
     if (p->current.kind != kind) {
@@ -611,14 +611,14 @@ bool take(Parser *p, TokenKind kind, Token *out)
 
 Declare it after `take`:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 /* True if the bytes t covers in source are exactly word. */
 bool spelling_is(const char *source, Token t, const char *word);
 ```
 
 Stub returns `false`. These tests build the `Token` by hand, with no lexer, so each one controls the span exactly:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing tests)
 
 UTEST(SpellingIs, MatchesTheSameWord)
@@ -634,7 +634,7 @@ UTEST(SpellingIs, MatchesTheSameWord)
 > [!success] Green
 > Fake it: `return true;` (keep the `(void)` casts).
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing SpellingIs tests)
 
 UTEST(SpellingIs, RejectsADifferentWord)
@@ -650,7 +650,7 @@ UTEST(SpellingIs, RejectsADifferentWord)
 > [!success] Green
 > Compare bytes. This version ignores where the token starts; the next test exposes that.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool spelling_is(const char *source, Token t, const char *word)
 {
     (void)t;
@@ -658,7 +658,7 @@ bool spelling_is(const char *source, Token t, const char *word)
 }
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing SpellingIs tests)
 
 UTEST(SpellingIs, ReadsTheTokensOwnBytes)
@@ -675,7 +675,7 @@ UTEST(SpellingIs, ReadsTheTokensOwnBytes)
 > [!success] Green
 > Start the comparison at `source + t.start`, and remove `(void)t;`.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing SpellingIs tests)
 
 UTEST(SpellingIs, RejectsALongerTokenWithTheSamePrefix)
@@ -691,7 +691,7 @@ UTEST(SpellingIs, RejectsALongerTokenWithTheSamePrefix)
 > [!success] Green
 > Compare lengths first. Rerun `SpellingIs.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool spelling_is(const char *source, Token t, const char *word)
 {
     size_t length = strlen(word);
@@ -710,14 +710,14 @@ bool spelling_is(const char *source, Token t, const char *word)
 
 Declare it after `spelling_is`:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 /* field = type_name name. On success current is the token after the name. */
 bool parse_field(Parser *p, FieldDecl *out);
 ```
 
 Stub returns `false`. Every test starts the parser at the first token of a field:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing tests)
 
 UTEST(ParseField, ParsesAnI32Field)
@@ -741,7 +741,7 @@ UTEST(ParseField, ParsesAnI32Field)
 > [!success] Green
 > Fake the whole field:
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool parse_field(Parser *p, FieldDecl *out)
 {
     (void)p;
@@ -751,7 +751,7 @@ bool parse_field(Parser *p, FieldDecl *out)
 }
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseField tests)
 
 UTEST(ParseField, TakesTheNameAndStopsAfterIt)
@@ -773,7 +773,7 @@ UTEST(ParseField, TakesTheNameAndStopsAfterIt)
 > [!success] Green
 > Use `take` for both words. The type is still hard-coded.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool parse_field(Parser *p, FieldDecl *out)
 {
     out->type = SCHEMA_I32;
@@ -784,7 +784,7 @@ bool parse_field(Parser *p, FieldDecl *out)
 
 This version accepts *any* word as a type. Prove it:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseField tests)
 
 UTEST(ParseField, RejectsAnUnknownType)
@@ -803,7 +803,7 @@ UTEST(ParseField, RejectsAnUnknownType)
 > [!success] Green
 > Check the spelling before consuming anything. Rerun `ParseField.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool parse_field(Parser *p, FieldDecl *out)
 {
     /* Look without consuming: on an unknown type, current must still point at it. */
@@ -820,7 +820,7 @@ bool parse_field(Parser *p, FieldDecl *out)
 
 Pin the failure path from the diagram:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseField tests)
 
 UTEST(ParseField, LeavesAnUnknownTypeUnderTheCursor)
@@ -838,7 +838,7 @@ It passes. Mutation check: move the first `take` above the `if`; this test fails
 
 Now a second type. Add `SCHEMA_U32` to `SchemaType` in the header first, so the test compiles:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseField tests)
 
 UTEST(ParseField, ParsesAU32Field)
@@ -858,7 +858,7 @@ UTEST(ParseField, ParsesAU32Field)
 > [!success] Green
 > Add a branch between the `i32` check and the `else`. Rerun `ParseField.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     if (spelling_is(p->lex.source, p->current, "i32")) {
         out->type = SCHEMA_I32;
     } else if (spelling_is(p->lex.source, p->current, "u32")) {
@@ -870,7 +870,7 @@ UTEST(ParseField, ParsesAU32Field)
 
 Last, a field with no name:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseField tests)
 
 UTEST(ParseField, RejectsAFieldWithoutAName)
@@ -895,16 +895,16 @@ It passes immediately: the second `take` refuses `}`. The code got this right as
 
 #### Parse one field into the arena
 
-Declare `parse_struct` after `parse_field` in `memorymigration/memory/generate_memory.h`. If you're updating older tests, use this signature for their calls too.
+Declare `parse_struct` after `parse_field` in `memory/generate_memory.h`. If you're updating older tests, use this signature for their calls too.
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 /* struct_definition = "struct" name "{" field+ "}" */
 bool parse_struct(Parser *p, Arena *arena, StructDecl *out);
 ```
 
 `parse_struct` allocates `FieldDecl` slots, and `arena_alloc` needs their alignment. C11 spells that `_Alignof(FieldDecl)`, but these lessons are C99, and clang's `-pedantic` warns that `_Alignof` is a C11 extension. Use [Lesson 02's probe](02-arena-tutorial.md#What%20you%20proved) instead: the compiler places a member right after one `char` at the first offset that satisfies its alignment. Put it in `generate_memory.h` after `StructDecl`, because the tests need the same number:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 // ... existing StructDecl ...
 
 /* C99 has no _Alignof: a type's alignment is the offset where it lands after one char. */
@@ -914,9 +914,9 @@ typedef struct { char c; FieldDecl value; } FieldDeclAlignProbe;
 
 Name the probe type rather than writing `struct { ... }` inside `offsetof`: C23 makes defining a new type there undefined. `offsetof` comes from `<stddef.h>`, which the header already includes.
 
-In `memorymigration/memory/generate_memory.c`, add a stub after `parse_field` that casts all three arguments to `void` and returns `false`. In `generate_memory_test.c`, add this helper and test after the `ParseField` tests. The helper returns the result instead of asserting: utest's `ASSERT_*` and `EXPECT_*` macros write to the test's own result, so they compile only inside a `UTEST` body. The arena comes from the test, not the helper: the test reads `decl.fields` after the helper returns.
+In `memory/generate_memory.c`, add a stub after `parse_field` that casts all three arguments to `void` and returns `false`. In `generate_memory_test.c`, add this helper and test after the `ParseField` tests. The helper returns the result instead of asserting: utest's `ASSERT_*` and `EXPECT_*` macros write to the test's own result, so they compile only inside a `UTEST` body. The arena comes from the test, not the helper: the test reads `decl.fields` after the helper returns.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (keep the ParseField tests above)
 static bool ParseStructText(const char *text, Arena *arena, StructDecl *decl)
 {
@@ -947,7 +947,7 @@ UTEST(ParseStruct, ParsesOneFieldStruct)
 > [!success] Green
 > Fake it. Hard-code the name, and take one slot from the arena for a hard-coded `hp` field: the test checks the slot and the arena cursor as well as the name. Rerun the test.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool parse_struct(Parser *p, Arena *arena, StructDecl *out)
 {
     (void)p;
@@ -964,7 +964,7 @@ bool parse_struct(Parser *p, Arena *arena, StructDecl *out)
 
 Break the fake with a different struct name, which also moves the field:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseStruct tests)
 
 UTEST(ParseStruct, StoresTheNameAndTheField)
@@ -985,7 +985,7 @@ UTEST(ParseStruct, StoresTheNameAndTheField)
 > [!success] Green
 > Walk the grammar in order with the pieces you tested. **Ignore every result for now**: no test has asked for a rejection yet. Rerun `ParseStruct.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool parse_struct(Parser *p, Arena *arena, StructDecl *out)
 {
     take(p, TOK_KW_STRUCT, NULL);
@@ -1004,7 +1004,7 @@ bool parse_struct(Parser *p, Arena *arena, StructDecl *out)
 
 Each of the next five tests breaks one ignored result. Each gets `true` from the code above, and each green adds one check. Every test gets the shared test arena (64 MB committed), so the allocation above can't fail. The `arena->used` checks decide where each new check goes: a header error must be found **before** the field slot is allocated, and a field error must give its slot back.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseStruct tests)
 
 UTEST(ParseStruct, RejectsAMissingStructKeyword)
@@ -1022,13 +1022,13 @@ UTEST(ParseStruct, RejectsAMissingStructKeyword)
 > [!success] Green
 > Replace the first line, `take(p, TOK_KW_STRUCT, NULL);`, with a check that returns before anything is allocated:
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     if (!take(p, TOK_KW_STRUCT, NULL)) {
         return false;
     }
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseStruct tests)
 
 UTEST(ParseStruct, RejectsAMissingName)
@@ -1046,7 +1046,7 @@ UTEST(ParseStruct, RejectsAMissingName)
 > [!success] Green
 > Wrap `take(p, TOK_IDENTIFIER, &out->name);` in `if (!take(...)) { return false; }` with the same arguments.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseStruct tests)
 
 UTEST(ParseStruct, RejectsAMissingOpeningBrace)
@@ -1066,7 +1066,7 @@ UTEST(ParseStruct, RejectsAMissingOpeningBrace)
 
 **Refactor with the suite green.** Three `if` blocks that each return `false` say "these must all succeed, in order". Merge them into one condition and rerun `ParseStruct.*`:
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     /* || stops at the first failed take, so the checks run in grammar order. */
     if (!take(p, TOK_KW_STRUCT, NULL) ||
         !take(p, TOK_IDENTIFIER, &out->name) ||
@@ -1077,7 +1077,7 @@ UTEST(ParseStruct, RejectsAMissingOpeningBrace)
 
 `||` evaluates left to right and stops at the first operand that is true ([C99 §6.5.14](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)). Each `!take(...)` is true only on failure, so the chain stops at the first wrong token and consumes nothing after it.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseStruct tests)
 
 UTEST(ParseStruct, RejectsABadField)
@@ -1095,7 +1095,7 @@ UTEST(ParseStruct, RejectsABadField)
 > [!success] Green
 > Save the arena cursor before allocating, and give the slot back when the field fails. Replace the lines from the allocation through `take(p, TOK_RBRACE, NULL);`:
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     // ... (keep the header checks joined by ||)
     /* Everything this struct allocates comes after mark. */
     const size_t mark = arena->used;
@@ -1108,7 +1108,7 @@ UTEST(ParseStruct, RejectsABadField)
     // ... (keep the three out-> assignments and return true)
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseStruct tests)
 
 UTEST(ParseStruct, RejectsAMissingClosingBrace)
@@ -1126,7 +1126,7 @@ UTEST(ParseStruct, RejectsAMissingClosingBrace)
 > [!success] Green
 > Join the closing brace to the field check, so either failure rewinds. Rerun `ParseStruct.*`. The whole function now reads:
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool parse_struct(Parser *p, Arena *arena, StructDecl *out)
 {
     /* || stops at the first failed take. Check the header before allocating. */
@@ -1152,7 +1152,7 @@ bool parse_struct(Parser *p, Arena *arena, StructDecl *out)
 
 A second field breaks the one-field shortcut. Append this test after the rejection tests:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (keep the earlier ParseStruct tests)
 UTEST(ParseStruct, ParsesEveryField)
 {
@@ -1175,11 +1175,11 @@ UTEST(ParseStruct, ParsesEveryField)
 > [!success] Green
 > Replace everything after the header checks with the loop below. Rerun `ParseStruct.*`: both fields fit exactly and stay in declaration order.
 
-The [bump allocator](../memorymigration/memory/arena.c) aligns the first slot and advances the cursor by `sizeof(FieldDecl)`. That size is a multiple of the type's alignment, so there's no padding between slots. `parse_field` fills a slot and advances the lexer without allocating; nothing else can move the cursor between those slots. That's what lets emitters use `fields[i]` without any capacity bookkeeping or copies.
+The [bump allocator](../memory/arena.c) aligns the first slot and advances the cursor by `sizeof(FieldDecl)`. That size is a multiple of the type's alignment, so there's no padding between slots. `parse_field` fills a slot and advances the lexer without allocating; nothing else can move the cursor between those slots. That's what lets emitters use `fields[i]` without any capacity bookkeeping or copies.
 
 This green also adds one guard no test has asked for yet: `field == NULL`. No test so far runs out of room, but a loop eventually will, and without the guard that red would be a write through a null pointer in `parse_field`, not a failed assertion. The exhaustion test below pins it.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool parse_struct(Parser *p, Arena *arena, StructDecl *out)
 {
     // ... (keep the three header checks above this mark)
@@ -1228,7 +1228,7 @@ bool parse_struct(Parser *p, Arena *arena, StructDecl *out)
 
 The loop broke something the one-field version got right for free. Append this test after `ParsesEveryField`:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseStruct tests)
 
 UTEST(ParseStruct, RejectsAnEmptyStruct)
@@ -1247,7 +1247,7 @@ The grammar says `field+`, one or more, and C agrees: a struct needs at least on
 > [!success] Green
 > Add this check between the loop and the final `take`. Rerun `ParseStruct.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     // ... (keep the while loop above)
     /* field+ requires at least one field. An empty body allocated nothing. */
     if (field_count == 0) {
@@ -1261,7 +1261,7 @@ The grammar says `field+`, one or more, and C agrees: a struct needs at least on
 
 Append this test after `RejectsAnEmptyStruct` in `generate_memory_test.c`. The input is still valid, but the arena fits only the first field. The shared test arena is far too big for that, so the test takes exactly one `FieldDecl` from it and builds a small arena over those bytes with `arena_init`. Predict how many bytes will remain in use after the second allocation fails.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (keep the exact-fit test above)
 UTEST(ParseStruct, RewindsWhenTheNextFieldDoesNotFit)
 {
@@ -1276,7 +1276,7 @@ UTEST(ParseStruct, RewindsWhenTheNextFieldDoesNotFit)
 }
 ```
 
-Run `out\\memory_test.exe --filter=ParseStruct.*` (POSIX: `out/memory_test '--filter=ParseStruct.*'`). It passes on the first run: the `field == NULL` guard from the loop green already handles it. The two-field test passes, and the one-slot test rejects the same text and restores the cursor to zero. Mutation check: delete `arena->used = mark;` inside the loop and rerun; this test fails with `one_field.used` equal to `sizeof(FieldDecl)` (`Actual : 0 vs 32` under clang at this point; 56 once §3.11 grows `FieldDecl`), the slot `ammo` kept. Restore the line. The arena's byte budget is not a grammar limit.
+Run `out\memory_test.exe --filter=ParseStruct.*` (POSIX: `out/memory_test '--filter=ParseStruct.*'`). It passes on the first run: the `field == NULL` guard from the loop green already handles it. The two-field test passes, and the one-slot test rejects the same text and restores the cursor to zero. Mutation check: delete `arena->used = mark;` inside the loop and rerun; this test fails with `one_field.used` equal to `sizeof(FieldDecl)` (`Actual : 0 vs 32` under clang at this point; 56 once §3.11 grows `FieldDecl`), the slot `ammo` kept. Restore the line. The arena's byte budget is not a grammar limit.
 
 For a syntax-failure variation, copy the rewind test, give it two slots, and change the second type from `i32` to `i23`. Now the second allocation fits but `parse_field` fails. Expect the same `false` and zero cursor. Discard the output on failure; rewinding the arena does not rewind the lexer.
 
@@ -1292,7 +1292,7 @@ Delete the `UTEST_SKIP` line from `ParseSchema.RejectsAnUnknownType`.
 > [!success] Green
 > Replace the fake with the pieces you built. Rerun everything.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *out)
 {
     Parser p;
@@ -1305,7 +1305,7 @@ Now that `parse_schema` really fills the arena, strengthen `ParseSchema.ParsesOn
 
 One rule of the grammar is still missing, the `EOF` in `file = struct_definition EOF`:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseSchema tests)
 
 UTEST(ParseSchema, RejectsTextAfterTheStruct)
@@ -1324,7 +1324,7 @@ UTEST(ParseSchema, RejectsTextAfterTheStruct)
 > [!success] Green
 > Require EOF after the struct. If trailing text invalidates an otherwise successful parse, rewind its allocations too. Replace `parse_schema` again and rerun every suite.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool parse_schema(const char *source, size_t length, Arena *arena, StructDecl *out)
 {
     const size_t mark = arena->used;
@@ -1346,7 +1346,7 @@ The EOF check from §3.8 works for one definition, but now `struct Stats { i32 h
 
 In `generate_memory.h`, tag the existing `StructDecl` (`typedef struct StructDecl { ... } StructDecl;`) and add `struct StructDecl *next;` at its end. Put the `Schema` typedef after it and replace the existing `parse_schema` declaration. Next to the `FieldDeclAlignProbe`, add the same probe for the struct nodes `parse_schema` will allocate: `typedef struct { char c; StructDecl value; } StructDeclAlignProbe;` and `#define STRUCT_DECL_ALIGN offsetof(StructDeclAlignProbe, value)`. In `generate_memory_test.c`, change `parse_schema` callers to pass `&doc` for a `Schema doc = {0};`. Where the test inspects the old `decl`, assert success and a non-null `doc.first_struct`, then inspect that node (`doc.first_struct->field_count`, for example). `ParseStruct` tests still use `StructDecl` directly. Emitter tests come later: [§4.1](#4.1%20%60Text%60:%20append%20formatted%20output%20to%20arena%20memory) starts them on in-memory text.
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 // ... (after StructDecl)
 typedef struct {
     StructDecl *first_struct;
@@ -1359,7 +1359,7 @@ bool parse_schema(const char *source, size_t length, Arena *arena, Schema *out);
 
 Append to `generate_memory_test.c` after the parser tests. Different names reveal a list accidentally built in reverse order. The exhaustion test builds a small arena over a slice of the test arena, as `RewindsWhenTheNextFieldDoesNotFit` did, and reserves 64 bytes of it *before* parsing. On a 64-bit target the remaining bytes fit the first struct node and its one field, but not the second node. `parse_struct` can only rewind its own slots; `parse_schema` must rewind the whole document.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (keep the existing ParseStruct tests)
 UTEST(SchemaDocument, KeepsTwoDefinitionsInOrder)
 {
@@ -1400,12 +1400,12 @@ UTEST(SchemaDocument, RollsBackOnArenaExhaustion)
 In `generate_memory.c`, replace the one-struct `parse_schema` definition with the loop below. For the first run, preserve the old one-struct rule by adding this temporary guard as the **first statement inside the `while`**: `if (doc.struct_count == 1) { arena->used = mark; return false; }`. Single-definition tests can still pass with the new API.
 
 > [!failure] Red
-> Run `out\\memory_test.exe --filter=SchemaDocument.*` (POSIX: `out/memory_test '--filter=SchemaDocument.*'`). `KeepsTwoDefinitionsInOrder` fails at `ASSERT_TRUE` because the first definition filled the only slot the temporary rule allows.
+> Run `out\memory_test.exe --filter=SchemaDocument.*` (POSIX: `out/memory_test '--filter=SchemaDocument.*'`). `KeepsTwoDefinitionsInOrder` fails at `ASSERT_TRUE` because the first definition filled the only slot the temporary rule allows.
 
 > [!success] Green
 > Remove the temporary guard. Now every valid definition is appended until EOF. Run `SchemaDocument.*` and the earlier parser suites.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool parse_schema(const char *source, size_t length, Arena *arena, Schema *out)
 {
     const size_t mark = arena->used;
@@ -1443,6 +1443,31 @@ In `generate_memory.h`, add `SCHEMA_STRUCT` to `SchemaType`, add `const struct S
 
 Copy `KeepsTwoDefinitionsInOrder` to a new `SchemaDocument.ResolvesAnEarlierType` test. Change the fixture as above; after the existing assertions, read `first->next->fields[0]`. Expect its `type` to be `SCHEMA_STRUCT` and its `record_type` to equal `first`.
 
+```c file:memory_test/generate_memory_test.c
+// ... existing SchemaDocument.KeepsTwoDefinitionsInOrder ...
+
+UTEST(SchemaDocument, ResolvesAnEarlierType)
+{
+    Arena *arena = test_arena_reset();
+    const char text[] = "struct Stats { i32 hp } struct Player { Stats stats }";
+    Schema doc = {0};
+    ASSERT_TRUE(parse_schema(text, sizeof(text) - 1, arena, &doc));
+    ASSERT_EQ(2u, doc.struct_count);
+    const StructDecl *first = doc.first_struct;
+    ASSERT_TRUE(first != NULL);
+    ASSERT_TRUE(first->next != NULL);
+    EXPECT_TRUE(spelling_is(text, first->name, "Stats"));
+    EXPECT_TRUE(spelling_is(text, first->next->name, "Player"));
+    EXPECT_EQ(1u, first->field_count);
+    EXPECT_EQ(1u, first->next->field_count);
+    EXPECT_TRUE(first->next->next == NULL);
+
+    const FieldDecl *stats = &first->next->fields[0];
+    EXPECT_EQ(SCHEMA_STRUCT, stats->type);
+    EXPECT_TRUE(stats->record_type == first);
+}
+```
+
 > [!failure] Red
 > `ResolvesAnEarlierType` stops at `ASSERT_TRUE`: `parse_field` knows only the two built-ins.
 
@@ -1452,14 +1477,14 @@ Copy `KeepsTwoDefinitionsInOrder` to a new `SchemaDocument.ResolvesAnEarlierType
 
 Declare it in `generate_memory.h` after `Parser`:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 /* The visible definition spelled like name, or NULL. */
 const StructDecl *find_struct(const Parser *p, Token name);
 ```
 
 Add a stub to `generate_memory.c`, before `parse_field`, that casts both parameters to `void` and returns `NULL`. These tests build the visible definitions by hand, like the `SpellingIs` tests build tokens, so each one controls which names exist and where they're spelled:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing tests)
 
 UTEST(FindStruct, FindsAVisibleDefinition)
@@ -1482,7 +1507,7 @@ UTEST(FindStruct, FindsAVisibleDefinition)
 > [!success] Green
 > Fake it: return the first visible definition.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 const StructDecl *find_struct(const Parser *p, Token name)
 {
     (void)name;
@@ -1490,7 +1515,7 @@ const StructDecl *find_struct(const Parser *p, Token name)
 }
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing FindStruct tests)
 
 UTEST(FindStruct, ReturnsNullForAnotherName)
@@ -1512,7 +1537,7 @@ UTEST(FindStruct, ReturnsNullForAnotherName)
 > [!success] Green
 > Compare the first definition's spelling with the name's. Rerun `FindStruct.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 const StructDecl *find_struct(const Parser *p, Token name)
 {
     const StructDecl *s = p->visible->first_struct;
@@ -1527,7 +1552,7 @@ const StructDecl *find_struct(const Parser *p, Token name)
 
 Same length, so the five-byte name `Enemy` reaches `memcmp`; a different length stops at the first comparison, as in `spelling_is`. Now a definition that isn't first:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing FindStruct tests)
 
 UTEST(FindStruct, SearchesPastTheFirstDefinition)
@@ -1550,7 +1575,7 @@ UTEST(FindStruct, SearchesPastTheFirstDefinition)
 > [!success] Green
 > Turn the single comparison into a walk along `next`. Rerun `FindStruct.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 const StructDecl *find_struct(const Parser *p, Token name)
 {
     for (const StructDecl *s = p->visible->first_struct; s != NULL; s = s->next) {
@@ -1566,7 +1591,7 @@ const StructDecl *find_struct(const Parser *p, Token name)
 
 Last, the parser that no document is using. `parser_init` sets `visible` to `NULL`, and every direct `ParseField` and `ParseStruct` test parses that way:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing FindStruct tests)
 
 UTEST(FindStruct, ReturnsNullWithoutAVisibleSchema)
@@ -1581,7 +1606,7 @@ UTEST(FindStruct, ReturnsNullWithoutAVisibleSchema)
 
 Add the guard **before** running this test. Without it, the loop reads `p->visible->first_struct` through a null pointer: the red would be a crash, not a failed assertion. Insert this at the top of `find_struct`, then run `FindStruct.*`; all four pass:
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     /* parser_init leaves visible NULL: a parser outside parse_schema has no definitions. */
     if (p->visible == NULL) {
         return NULL;
@@ -1598,7 +1623,7 @@ Delete the `UTEST_SKIP` line from `ResolvesAnEarlierType`.
 > [!success] Green
 > In `parse_field`, replace the type-selection block with the lookup below. Keep the two `take` calls. Rerun `SchemaDocument.*`, `ParseField.*`, and `FindStruct.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool parse_field(Parser *p, FieldDecl *out)
 {
     out->record_type = NULL;
@@ -1622,13 +1647,34 @@ There's still no `p->current.kind != TOK_IDENTIFIER` check (see §3.6). A defini
 
 Add `SchemaDocument.RejectsAForwardType`: swap the two definitions from `ResolvesAnEarlierType` and expect `false`. This should already pass. Then try `struct Stats { i32 hp } struct Stats { i32 ammo }` in `SchemaDocument.RejectsADuplicateDefinition`, also expecting `false`.
 
+```c file:memory_test/generate_memory_test.c
+// ... existing SchemaDocument.ResolvesAnEarlierType ...
+
+UTEST(SchemaDocument, RejectsAForwardType)
+{
+    Arena *arena = test_arena_reset();
+    /* Player names Stats before Stats is complete. */
+    const char text[] = "struct Player { Stats stats } struct Stats { i32 hp }";
+    Schema doc = {0};
+    EXPECT_FALSE(parse_schema(text, sizeof(text) - 1, arena, &doc));
+}
+
+UTEST(SchemaDocument, RejectsADuplicateDefinition)
+{
+    Arena *arena = test_arena_reset();
+    const char text[] = "struct Stats { i32 hp } struct Stats { i32 ammo }";
+    Schema doc = {0};
+    EXPECT_FALSE(parse_schema(text, sizeof(text) - 1, arena, &doc));
+}
+```
+
 > [!failure] Red
 > `RejectsADuplicateDefinition` gets `true`: both definitions parse, but publishing the second would make `Stats` ambiguous.
 
 > [!success] Green
 > In `parse_struct`, after the header checks and before the arena mark, refuse a name that's already visible. Rerun `SchemaDocument.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     // ... (keep the header checks joined by ||)
     /* The current definition isn't visible yet, so this finds only earlier ones. */
     if (find_struct(p, out->name) != NULL) {
@@ -1640,7 +1686,7 @@ Add `SchemaDocument.RejectsAForwardType`: swap the two definitions from `Resolve
 
 A struct can also collide with a built-in. `i32` is an identifier token, so the name `take` accepts it, and every later `i32` field would be ambiguous:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing ParseStruct tests)
 
 UTEST(ParseStruct, RejectsABuiltinStructName)
@@ -1658,7 +1704,7 @@ UTEST(ParseStruct, RejectsABuiltinStructName)
 > [!success] Green
 > Add the check right after the duplicate check. Rerun `ParseStruct.*` and `SchemaDocument.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     // ... (keep the duplicate check)
     if (spelling_is(p->lex.source, out->name, "i32") ||
         spelling_is(p->lex.source, out->name, "u32")) {
@@ -1688,6 +1734,73 @@ Add `FieldForm` with `FIELD_VALUE`, `FIELD_POINTER`, and `FIELD_ARRAY` to `gener
 | `RejectsMissingArrayBracket` | `i32 scores[3` | `false` (the fixture still has the closing `}` of `Player`) |
 | `RejectsOverflowingArrayCount` | `i32 scores[99999999999999999999999999999999]` | `false` with a 64-bit `size_t` |
 
+```c file:memory_test/generate_memory_test.c
+// ... existing SchemaDocument.RejectsADuplicateDefinition ...
+
+UTEST(SchemaDocument, ParsesAPointer)
+{
+    Arena *arena = test_arena_reset();
+    const char text[] = "struct Stats { i32 hp } struct Player { Stats *target }";
+    Schema doc = {0};
+    ASSERT_TRUE(parse_schema(text, sizeof(text) - 1, arena, &doc));
+    const StructDecl *first = doc.first_struct;
+    const FieldDecl *target = &first->next->fields[0];
+    EXPECT_EQ(SCHEMA_STRUCT, target->type);
+    EXPECT_TRUE(target->record_type == first);
+    EXPECT_EQ(FIELD_POINTER, target->form);
+    EXPECT_TRUE(spelling_is(text, target->name, "target"));
+}
+
+UTEST(SchemaDocument, ParsesAFixedArray)
+{
+    Arena *arena = test_arena_reset();
+    const char text[] = "struct Stats { i32 hp } struct Player { i32 scores[3] }";
+    Schema doc = {0};
+    ASSERT_TRUE(parse_schema(text, sizeof(text) - 1, arena, &doc));
+    const FieldDecl *scores = &doc.first_struct->next->fields[0];
+    EXPECT_EQ(SCHEMA_I32, scores->type);
+    EXPECT_EQ(FIELD_ARRAY, scores->form);
+    EXPECT_EQ((size_t)3, scores->element_count);
+    EXPECT_TRUE(spelling_is(text, scores->name, "scores"));
+}
+
+UTEST(SchemaDocument, RejectsZeroLengthArray)
+{
+    Arena *arena = test_arena_reset();
+    const char text[] = "struct Stats { i32 hp } struct Player { i32 scores[0] }";
+    Schema doc = {0};
+    EXPECT_FALSE(parse_schema(text, sizeof(text) - 1, arena, &doc));
+}
+
+UTEST(SchemaDocument, RejectsPointerArray)
+{
+    Arena *arena = test_arena_reset();
+    const char text[] = "struct Stats { i32 hp } struct Player { Stats *targets[3] }";
+    Schema doc = {0};
+    EXPECT_FALSE(parse_schema(text, sizeof(text) - 1, arena, &doc));
+}
+
+UTEST(SchemaDocument, RejectsMissingArrayBracket)
+{
+    Arena *arena = test_arena_reset();
+    /* The closing } belongs to Player, so only the ] is missing. */
+    const char text[] = "struct Stats { i32 hp } struct Player { i32 scores[3 }";
+    Schema doc = {0};
+    EXPECT_FALSE(parse_schema(text, sizeof(text) - 1, arena, &doc));
+}
+
+UTEST(SchemaDocument, RejectsOverflowingArrayCount)
+{
+    Arena *arena = test_arena_reset();
+    /* 32 digits: larger than SIZE_MAX with a 64-bit size_t. */
+    const char text[] = "struct Stats { i32 hp } struct Player { i32 scores[99999999999999999999999999999999] }";
+    Schema doc = {0};
+    EXPECT_FALSE(parse_schema(text, sizeof(text) - 1, arena, &doc));
+}
+```
+
+The four `Rejects…` tests pass from the start: until `parse_field` accepts `*` and `[`, neither can appear in a field, so every one of these fixtures already fails to parse. Keep them anyway. Once the array form works, they pin what it must still refuse.
+
 > [!failure] Red (pointer)
 > `ParsesAPointer` fails: the field-name `take` sees `*`, not an identifier.
 
@@ -1703,14 +1816,14 @@ Add `FieldForm` with `FIELD_VALUE`, `FIELD_POINTER`, and `FIELD_ARRAY` to `gener
 
 Declare it in `generate_memory.h` next to `parse_field`:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 /* Reads the decimal span digits into *out. False for 0 or a count that doesn't fit in size_t. */
 bool positive_count(const char *source, Token digits, size_t *out);
 ```
 
 Add a stub before `parse_field` in `generate_memory.c` that casts its parameters to `void` and returns `false`. Like the `SpellingIs` tests, these build the token by hand:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing tests)
 
 UTEST(PositiveCount, ReadsOneDigit)
@@ -1728,7 +1841,7 @@ UTEST(PositiveCount, ReadsOneDigit)
 > [!success] Green
 > Fake it: `*out = 3; return true;` (keep the other `(void)` casts).
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing PositiveCount tests)
 
 UTEST(PositiveCount, ReadsEveryDigitOfTheSpan)
@@ -1747,21 +1860,21 @@ UTEST(PositiveCount, ReadsEveryDigitOfTheSpan)
 > [!success] Green
 > Accumulate one digit at a time: multiply what you have by ten, then add the next digit.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool positive_count(const char *source, Token digits, size_t *out)
 {
     size_t count = 0;
     for (size_t i = 0; i < digits.length; ++i) {
         /* The lexer already proved every byte in this span is a decimal digit. */
         const size_t digit = (size_t)(source[digits.start + i] - '0');
-        count = count * 10 + digit;
+        count = (count * 10) + digit;
     }
     *out = count;
     return true;
 }
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing PositiveCount tests)
 
 UTEST(PositiveCount, RejectsZero)
@@ -1778,7 +1891,7 @@ UTEST(PositiveCount, RejectsZero)
 > [!success] Green
 > Insert this check between the loop and `*out = count;`. A zero-length array isn't valid C ([C99 §6.7.5.2](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)).
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     // ... (keep the loop above)
     if (count == 0) {
         return false;
@@ -1786,9 +1899,9 @@ UTEST(PositiveCount, RejectsZero)
     *out = count;
 ```
 
-The last case is a count too large for `size_t`. On every 64-bit target in these lessons (x64 Windows, arm64 or x86-64 macOS and Linux) that's 64 bits, so `SIZE_MAX` is `18446744073709551615`. `count * 10 + digit` is unsigned, so it wraps around instead of failing. `SIZE_MAX + 1` wraps to exactly `0`, which `RejectsZero`'s check would reject for the wrong reason. `SIZE_MAX + 2` wraps to `1`, a plausible count:
+The last case is a count too large for `size_t`. On every 64-bit target in these lessons (x64 Windows, arm64 or x86-64 macOS and Linux) that's 64 bits, so `SIZE_MAX` is `18446744073709551615`. `(count * 10) + digit` is unsigned, so it wraps around instead of failing. `SIZE_MAX + 1` wraps to exactly `0`, which `RejectsZero`'s check would reject for the wrong reason. `SIZE_MAX + 2` wraps to `1`, a plausible count:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing PositiveCount tests)
 
 UTEST(PositiveCount, RejectsACountThatWraps)
@@ -1807,9 +1920,9 @@ UTEST(PositiveCount, RejectsACountThatWraps)
 > [!success] Green
 > Check that the next digit fits **before** appending it. Rerun `PositiveCount.*`.
 
-Include `<stdint.h>` in `generate_memory.c` if it isn't already present, for `SIZE_MAX`. The decimal token already bounds the input: the helper never reads beyond that span. Before appending a digit, `count * 10 + digit` must fit in `size_t`: subtract the digit from the maximum first, then divide the remaining budget by ten. For a maximum of 255, prefix `25` followed by `5` fits; prefix `25` followed by `6` does not.
+Include `<stdint.h>` in `generate_memory.c` if it isn't already present, for `SIZE_MAX`. The decimal token already bounds the input: the helper never reads beyond that span. Before appending a digit, `(count * 10) + digit` must fit in `size_t`: subtract the digit from the maximum first, then divide the remaining budget by ten. For a maximum of 255, prefix `25` followed by `5` fits; prefix `25` followed by `6` does not.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool positive_count(const char *source, Token digits, size_t *out)
 {
     size_t count = 0;
@@ -1821,7 +1934,7 @@ bool positive_count(const char *source, Token digits, size_t *out)
         if (count > largest_prefix) {
             return false;
         }
-        count = count * 10 + digit;
+        count = (count * 10) + digit;
     }
     if (count == 0) {
         return false;
@@ -1833,7 +1946,7 @@ bool positive_count(const char *source, Token digits, size_t *out)
 
 Pin the boundary, the `255` case at full size. Add `#include <stdint.h>` to `generate_memory_test.c` if `SIZE_MAX` is undeclared:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... (your existing PositiveCount tests)
 
 UTEST(PositiveCount, AcceptsTheLargestSize)
@@ -1859,7 +1972,7 @@ Delete the `UTEST_SKIP` line from `ParsesAFixedArray`.
 > [!success] Green (array)
 > After taking the name, look for `[`. If present, require a non-pointer field, a positive decimal count, and `]`. Leave a following field's type untouched when there is no bracket. In `parse_field`, keep the base-type lookup, the type `take`, and the optional star, and replace the final `return take(p, TOK_IDENTIFIER, &out->name);` with:
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     if (!take(p, TOK_IDENTIFIER, &out->name)) {
         return false;
     }
@@ -1934,7 +2047,7 @@ Each emitter is public and takes an already-parsed `StructDecl`, so its tests ar
 
 Add the type and its two functions to `generate_memory.h`, after the parser declarations:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 // ... existing parser declarations ...
 
 typedef struct {
@@ -1953,7 +2066,7 @@ bool text_append(Text *text, const char *format, ...);
 
 **`text_init`.** Add a stub that casts its parameters to `void` and returns `false`. Then the first test, in `generate_memory_test.c` after the parser tests:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing parser tests ...
 
 UTEST(TextInit, StartsEmptyInsideTheArena)
@@ -1976,7 +2089,7 @@ UTEST(TextInit, StartsEmptyInsideTheArena)
 > [!success] Green
 > Take the bytes from the arena, terminate them, and fill in the struct. Add `#include <stdarg.h>` and `#include <stdio.h>` to `generate_memory.c` now; `text_append` needs both. Rerun.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool text_init(Text *text, Arena *arena, size_t capacity)
 {
     /* Characters need no alignment beyond 1. */
@@ -1991,7 +2104,7 @@ Mutation check: delete `data[0] = '\0';` and save, which runs the **whole** suit
 
 The next test asks for more than the arena has. Build a small arena over 8 bytes of the test arena, the same way §3.7's `RewindsWhenTheNextFieldDoesNotFit` did:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing TextInit.StartsEmptyInsideTheArena ...
 
 UTEST(TextInit, RefusesACapacityTheArenaCannotGive)
@@ -2007,7 +2120,7 @@ UTEST(TextInit, RefusesACapacityTheArenaCannotGive)
 
 This is a guard that must come **before** its test runs. Without it, `arena_alloc` returns `NULL` and `data[0] = '\0'` writes through it: a crash, not a failed assertion. Add the check after the allocation, then run `TextInit.*`; both pass.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     char *data = arena_alloc(arena, capacity, 1);
     /* Check before the terminator write below. */
     if (data == NULL) {
@@ -2020,7 +2133,7 @@ Mutation check: change that `return false;` to `return true;`. `EXPECT_FALSE` fa
 
 **`text_append`.** Stub: `(void)text; (void)format; return false;`.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing TextInit tests ...
 
 UTEST(TextAppend, AppendsPlainText)
@@ -2040,7 +2153,7 @@ UTEST(TextAppend, AppendsPlainText)
 > [!success] Green
 > Fake it: copy exactly `"hp"` and its terminator.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool text_append(Text *text, const char *format, ...)
 {
     (void)format;
@@ -2052,7 +2165,7 @@ bool text_append(Text *text, const char *format, ...)
 
 A second append breaks it:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing TextAppend tests ...
 
 UTEST(TextAppend, AppendsAfterExistingText)
@@ -2073,7 +2186,7 @@ UTEST(TextAppend, AppendsAfterExistingText)
 > [!success] Green
 > Copy the format string to the end of the text. Rerun `TextAppend.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool text_append(Text *text, const char *format, ...)
 {
     const size_t length = strlen(format);
@@ -2086,7 +2199,7 @@ bool text_append(Text *text, const char *format, ...)
 
 Every emitter will pass arguments: a type name, a span's length and bytes. The copy above prints the `%` codes themselves:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing TextAppend tests ...
 
 UTEST(TextAppend, FormatsItsArguments)
@@ -2106,7 +2219,7 @@ UTEST(TextAppend, FormatsItsArguments)
 > [!success] Green
 > Format with [`vsnprintf`](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf) (C99 §7.19.6.12), the `va_list` form of `snprintf`. Rerun `TextAppend.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool text_append(Text *text, const char *format, ...)
 {
     /* Bytes left, including the one the terminator needs. */
@@ -2122,7 +2235,7 @@ bool text_append(Text *text, const char *format, ...)
 
 `vsnprintf` writes at most `remaining` bytes, terminator included, and returns how many characters the **whole** output needed, not how many it wrote. MSVC's `vsnprintf` follows the C99 rule since Visual Studio 2015; the older `_vsnprintf` doesn't ([Microsoft: `vsnprintf`](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/vsnprintf-vsnprintf-vsnprintf-l-vsnwprintf-vsnwprintf-l)). That return value is how the next test catches overflow.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing TextAppend tests ...
 
 UTEST(TextAppend, RefusesTextThatDoesNotFit)
@@ -2145,7 +2258,7 @@ Work it through: capacity `8`, length `2`, so `remaining` is `6`. `" ammo;"` is 
 > [!success] Green
 > Refuse when the output didn't fit: `written` characters need `written + 1` bytes, so `written >= remaining` means overflow. A negative `written` is an encoding error; no format in this lesson produces one, so that half isn't test-driven. Insert this between `va_end` and the length update:
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     va_end(args);
     if (written < 0 || (size_t)written >= remaining) {
         return false;
@@ -2155,7 +2268,7 @@ Work it through: capacity `8`, length `2`, so `remaining` is `6`. `" ammo;"` is 
 
 The length is right now, but look at the bytes:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing TextAppend tests ...
 
 UTEST(TextAppend, KeepsTheTextUnchangedOnOverflow)
@@ -2175,7 +2288,7 @@ UTEST(TextAppend, KeepsTheTextUnchangedOnOverflow)
 > [!success] Green
 > Put the terminator back at the old length before returning `false`. Rerun `TextAppend.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     if (written < 0 || (size_t)written >= remaining) {
         /* vsnprintf wrote what fit; cut it off so the text reads as before the call. */
         text->data[text->length] = '\0';
@@ -2185,7 +2298,7 @@ UTEST(TextAppend, KeepsTheTextUnchangedOnOverflow)
 
 Last, the exact fit, one character shorter than the refused append:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing TextAppend tests ...
 
 UTEST(TextAppend, FillsTheLastByteBeforeTheTerminator)
@@ -2206,7 +2319,7 @@ It passes. Mutation check: change `(size_t)written >= remaining` to `(size_t)wri
 
 Declare it in `generate_memory.h`, after `text_append`:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 bool emit_struct(Text *out, const char *source, const StructDecl *decl);
 ```
 
@@ -2214,7 +2327,7 @@ Every emitter returns `false` when its text runs out of room. Add a stub that ca
 
 Every emitter test parses a schema and runs one emitter. Put that in a helper above the first emitter test. Like `ParseStructText`, it returns `bool` instead of asserting, because utest's `ASSERT_*` macros only compile inside a `UTEST` body:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing TextAppend tests ...
 
 typedef bool (*EmitFn)(Text *out, const char *source, const StructDecl *decl);
@@ -2251,7 +2364,7 @@ C joins adjacent string literals into one, so the expected text can be laid out 
 > [!success] Green
 > Fake it with one append of the exact text:
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool emit_struct(Text *out, const char *source, const StructDecl *decl)
 {
     (void)source;
@@ -2260,7 +2373,7 @@ bool emit_struct(Text *out, const char *source, const StructDecl *decl)
 }
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitStruct tests ...
 
 UTEST(EmitStruct, UsesTheParsedStructName)
@@ -2280,7 +2393,7 @@ UTEST(EmitStruct, UsesTheParsedStructName)
 > [!success] Green
 > Print the name from its span. The member line stays hard-coded.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool emit_struct(Text *out, const char *source, const StructDecl *decl)
 {
     text_append(out, "typedef struct {\n");
@@ -2294,7 +2407,7 @@ bool emit_struct(Text *out, const char *source, const StructDecl *decl)
 
 The green ignores two results. Because a refused append leaves the text unchanged, a *later, shorter* append can still succeed, and the emitter would report success for a text missing its first lines. The next test makes that happen:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitStruct tests ...
 
 UTEST(EmitStruct, ReportsTextThatDoesNotFit)
@@ -2318,7 +2431,7 @@ The arithmetic: `"typedef struct {\n"` is 17 characters and `"    int32_t hp;\n"
 > [!success] Green
 > Return `false` as soon as any append fails. Rerun `EmitStruct.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool emit_struct(Text *out, const char *source, const StructDecl *decl)
 {
     /* Stop at the first refusal: a later, shorter line could still fit. */
@@ -2332,7 +2445,7 @@ bool emit_struct(Text *out, const char *source, const StructDecl *decl)
 }
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitStruct tests ...
 
 UTEST(EmitStruct, EmitsEveryFieldName)
@@ -2353,7 +2466,7 @@ UTEST(EmitStruct, EmitsEveryFieldName)
 > [!success] Green
 > Loop over the fields; the type is still hard-coded. Rerun `EmitStruct.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool emit_struct(Text *out, const char *source, const StructDecl *decl)
 {
     if (!text_append(out, "typedef struct {\n")) {
@@ -2371,7 +2484,7 @@ bool emit_struct(Text *out, const char *source, const StructDecl *decl)
 }
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitStruct tests ...
 
 UTEST(EmitStruct, MapsU32ToUint32)
@@ -2391,7 +2504,7 @@ UTEST(EmitStruct, MapsU32ToUint32)
 > [!success] Green
 > Add a table indexed by `SchemaType` above `emit_struct` and print from it. Rerun `EmitStruct.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 /* Indexed by SchemaType; the designators keep each row next to its enum value. */
 static const struct {
     const char *c_type;
@@ -2422,11 +2535,11 @@ bool emit_struct(Text *out, const char *source, const StructDecl *decl)
 
 Declare it next to `emit_struct`, add a stub that returns `true` and appends nothing, and test the whole file for one schema:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 bool emit_memory_header(Text *out, const char *source, const StructDecl *decl);
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitStruct tests ...
 
 UTEST(EmitMemoryHeader, WrapsPlayerInAGuardedHeader)
@@ -2457,7 +2570,7 @@ UTEST(EmitMemoryHeader, WrapsPlayerInAGuardedHeader)
 > [!success] Green
 > Fake the wrapper, but reuse `emit_struct` for the part it already does. `&&` stops at the first `false` ([C99 §6.5.13](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)), the same way the `||` chain in `parse_struct` stops at the first failed `take`:
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool emit_memory_header(Text *out, const char *source, const StructDecl *decl)
 {
     return text_append(out, "#ifndef GENERATED_MEMORY_H\n#define GENERATED_MEMORY_H\n\n"
@@ -2467,7 +2580,7 @@ bool emit_memory_header(Text *out, const char *source, const StructDecl *decl)
 }
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitMemoryHeader test ...
 
 UTEST(EmitMemoryHeader, NamesTheRegionAfterTheStruct)
@@ -2485,7 +2598,7 @@ UTEST(EmitMemoryHeader, NamesTheRegionAfterTheStruct)
 > [!success] Green
 > Print the region line from the name span. Rerun `EmitMemoryHeader.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool emit_memory_header(Text *out, const char *source, const StructDecl *decl)
 {
     const int length = (int)decl->name.length;
@@ -2505,7 +2618,7 @@ Each `%.*s` consumes **two** arguments, a length and a pointer, which is why `le
 
 Pin the overflow case, as for `emit_struct`:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitMemoryHeader tests ...
 
 UTEST(EmitMemoryHeader, ReportsTextThatDoesNotFit)
@@ -2531,7 +2644,7 @@ This checkpoint produces **type declarations only**, not the migration tables. T
 
 First the field forms from §3.11, with built-in types:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitMemoryHeader tests ...
 
 UTEST(EmitStruct, EmitsArrayAndPointerForms)
@@ -2552,7 +2665,7 @@ UTEST(EmitStruct, EmitsArrayAndPointerForms)
 > [!success] Green
 > Replace `emit_struct` with the version below. It prints the base type, then the optional `*`, the name, and the optional `[count]`. A struct-typed field prints its resolved declaration's name instead of indexing `schema_types`. Rerun `EmitStruct.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 bool emit_struct(Text *out, const char *source, const StructDecl *decl)
 {
     if (!text_append(out, "typedef struct {\n")) {
@@ -2588,7 +2701,7 @@ bool emit_struct(Text *out, const char *source, const StructDecl *decl)
 
 The `SCHEMA_STRUCT` branch came with this green, before its test, because its red would be undefined behavior: the previous version indexes `schema_types[SCHEMA_STRUCT]`, one row past the table, and prints whatever pointer it finds there. Now pin it. `EmitText` parses only one-struct schemas, so this test parses the two definitions itself and emits the second:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitStruct tests ...
 
 UTEST(EmitStruct, NamesAnEarlierStructType)
@@ -2610,11 +2723,11 @@ It passes. Mutation check: in the `SCHEMA_STRUCT` branch, print `field->name` in
 
 Now the whole document. Declare `emit_schema_types` after `emit_memory_header` and add a stub that returns `true` and appends nothing. It writes every typedef in definition order inside its own include guard:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 bool emit_schema_types(Text *out, const char *source, const Schema *doc);
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitStruct tests ...
 
 static const char kTypesSchema[] = "struct Stats { i32 hp } "
@@ -2652,7 +2765,7 @@ UTEST(EmitSchemaTypes, WritesEveryDefinitionInOrder)
 > [!success] Green
 > Walk the document's list and reuse `emit_struct` for each node. Rerun `EmitSchemaTypes.*`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 // ... after emit_memory_header ...
 
 bool emit_schema_types(Text *out, const char *source, const Schema *doc)
@@ -2672,7 +2785,7 @@ bool emit_schema_types(Text *out, const char *source, const Schema *doc)
 
 Here a short line *does* follow the long ones, so ignoring `emit_struct`'s result would be caught:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitSchemaTypes test ...
 
 UTEST(EmitSchemaTypes, ReportsTextThatDoesNotFit)
@@ -2701,11 +2814,11 @@ This field table is the other required output of the DSL. `memory.h` lets engine
 
 Declare `emit_layout_tables` next to the other emitters and add a stub that returns `true` and appends nothing:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 bool emit_layout_tables(Text *out, const char *source, const StructDecl *decl);
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing emitter tests ...
 
 UTEST(EmitLayoutTables, EmitsOneRowPerField)
@@ -2732,7 +2845,7 @@ UTEST(EmitLayoutTables, EmitsOneRowPerField)
 
 Break the fake with a different name, two fields, and a second type:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitLayoutTables test ...
 
 UTEST(EmitLayoutTables, UsesNamesAndStorageKindsFromTheDecl)
@@ -2760,7 +2873,7 @@ UTEST(EmitLayoutTables, UsesNamesAndStorageKindsFromTheDecl)
 
 This green step is larger than most because every piece is a pattern you already drove out in §4: a loop over fields, `%.*s` for spans, a table lookup, and a stop at the first refused append. If it fails, compare the field table first.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 static const struct {
     const char *c_type;
     const char *storage_kind;
@@ -2799,7 +2912,7 @@ bool emit_layout_tables(Text *out, const char *source, const StructDecl *decl)
 
 Add the overflow test, which passes on its first run:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitLayoutTables tests ...
 
 UTEST(EmitLayoutTables, ReportsTextThatDoesNotFit)
@@ -2823,11 +2936,11 @@ The field table's two lines take 45 + 45 = 90 bytes, and the next append needs 4
 
 The rest of `memory_layout.inc` is fixed text: macros before the tables and the layout functions after them. Fixed text has no logic to test-drive here. Lesson 14 compiles it, and test-drives the functions it calls.
 
-Create `memorymigration/memory/templates/` and the two files below. They're generator inputs, read at run time; don't add them to `TEST_SOURCES`. The prefix defines the `FIELD` and `REGION` macros the generated rows use. `offsetof` measures a member relative to its enclosing type ([C99 §7.17](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)), and `COUNT` divides an array's byte size by one element's, so use it only on arrays, never pointers.
+Create `memory/templates/` and the two files below. They're generator inputs, read at run time; don't add them to `TEST_SOURCES`. The prefix defines the `FIELD` and `REGION` macros the generated rows use. `offsetof` measures a member relative to its enclosing type ([C99 §7.17](https://www.open-std.org/jtc1/sc22/wg14/www/docs/n1256.pdf)), and `COUNT` divides an array's byte size by one element's, so use it only on arrays, never pointers.
 
 The templates use `_Alignof`, which is C11, not C99. Unlike the generator itself, generated layout files are compiled in C11 mode (`/std:c11` with MSVC, `-std=c11` with `cc`) by whatever builds the engine DLLs; Lesson 14 does. A C99-only compiler would need a probe like §3.7's `FieldDeclAlignProbe` for every type, which a macro can't declare inside an initializer.
 
-```c file:memorymigration/memory/templates/memory_layout_prefix.inc
+```c file:memory/templates/memory_layout_prefix.inc
 #include "engine_api.h"
 #include "memory.h"
 #include <stddef.h>
@@ -2845,7 +2958,7 @@ The templates use `_Alignof`, which is C11, not C99. Unlike the generator itself
 
 The suffix gives every generated layout the three exports the host calls. Each is a thin wrapper: the real work, copying the private tables into a host arena, is `snapshot_size` and `snapshot_layout` from `layout_snapshot.h`, which you build and test in [Lesson 14 §3](14-dll-migration-tutorial.md#3.%20Return%20a%20layout%20from%20inside%20the%20DLL). `block` and `block_size` are ignored for now; Lesson 14 first refuses them, then uses them. The default export attribute depends on the compiler: `__declspec(dllexport)` on Windows, default symbol visibility elsewhere. Lesson 14 may define `ENGINE_LAYOUT_EXPORT` itself before including the file.
 
-```c file:memorymigration/memory/templates/memory_layout_suffix.inc
+```c file:memory/templates/memory_layout_suffix.inc
 #include "layout_snapshot.h"
 
 #ifndef ENGINE_LAYOUT_EXPORT
@@ -2897,20 +3010,20 @@ ENGINE_LAYOUT_EXPORT bool ENGINE_CALL engine_get_layout(
 #undef COUNT
 ```
 
-Keep `memorymigration/memory/engine_api.h` from [Lesson 07](07-copy-plan-tutorial.md) as the authoritative ABI header. The generator copies it unchanged into each fixture output directory. [Lesson 02](02-arena-tutorial.md) already put `arena.h` next to it. Only the `Arena` **type** crosses this ABI; each DLL compiles its own copy of the arena and snapshot code (Lesson 14 §4).
+Keep `memory/engine_api.h` from [Lesson 07](07-copy-plan-tutorial.md) as the authoritative ABI header. The generator copies it unchanged into each fixture output directory. [Lesson 02](02-arena-tutorial.md) already put `arena.h` next to it. Only the `Arena` **type** crosses this ABI; each DLL compiles its own copy of the arena and snapshot code (Lesson 14 §4).
 
-Create `memorymigration/memory/engine_error.h` to include the repository's existing [`error.h`](../error.h), which defines `Error` with inline message bytes. Use this one forwarding header rather than maintaining a second definition or adding the repository root to the include path, which [Lesson 01 §1.4](01-platform-layer-tutorial.md#1.4%20Add%20the%20test%20file%20to%20the%20build) rules out.
+Create `memory/engine_error.h` to include the repository's existing [`error.h`](../error.h), which defines `Error` with inline message bytes. Use this one forwarding header rather than maintaining a second definition or adding the repository root to the include path, which [Lesson 01 §1.4](01-platform-layer-tutorial.md#1.4%20Add%20the%20test%20file%20to%20the%20build) rules out.
 
-```c file:memorymigration/memory/engine_error.h
+```c file:memory/engine_error.h
 #ifndef ENGINE_ERROR_H
 #define ENGINE_ERROR_H
-#include "../../error.h"
+#include "../error.h"
 #endif
 ```
 
-In `memorymigration/memory/engine_api.h`, add `#include <stdbool.h>`, `#include "arena.h"`, `#include "engine_error.h"`, and `#define ENGINE_API_VERSION 2u` after `<stdint.h>`. After `EngineLayout`, before the closing guard, add the declarations below. Regenerate the fixtures (run the §6 tests) and rebuild both sides whenever this ABI changes.
+In `memory/engine_api.h`, add `#include <stdbool.h>`, `#include "arena.h"`, `#include "engine_error.h"`, and `#define ENGINE_API_VERSION 2u` after `<stdint.h>`. After `EngineLayout`, before the closing guard, add the declarations below. Regenerate the fixtures (run the §6 tests) and rebuild both sides whenever this ABI changes.
 
-```c file:memorymigration/memory/engine_api.h
+```c file:memory/engine_api.h
 // ... (keep EngineLayout and the preceding declarations)
 
 #ifdef _WIN32
@@ -2938,31 +3051,32 @@ If you want `devenv` to rerun the tests when you edit a template or a schema, ad
 
 Four more functions touch files: `write_text_file`, `read_schema`, `copy_template`, and `emit_layout_file`, which assembles the layout file in memory. Each gets unit tests. Then `generate_memory_file` only calls tested pieces, and six acceptance tests check it end to end.
 
-All file access goes through the platform layer from [Lesson 01 §4](01-platform-layer-tutorial.md#4.%20Files): `create_file`, `write_file`, `open_file`, `read_file`, `close_file`, and `create_directory`. No `fopen`, no `FILE *`. Paths are `String`s, and failures fill an `Error` instead of printing. Update the includes first:
+All file access goes through the platform layer from [Lesson 01 §4](01-platform-layer-tutorial.md#4.%20Files): `create_file`, `write_file`, `open_file`, `read_file`, `close_file`, and `create_directory`. No `fopen`, no `FILE *`. Paths are `PathView`s, as everywhere since Lesson 01, and failures fill an `Error` instead of printing. Update the includes first:
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 #include <stddef.h>
 #include <stdbool.h>
 #include "arena.h"
 #include "lexer.h"
-#include "../../engine_string.h"
-#include "../../error.h"
+#include "../engine_string.h"
+#include "../error.h"
+#include "../platform.h"  /* PathView */
 ```
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 #include "generate_memory.h"
-#include "../../platform.h"
+#include "../platform.h"
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 ```
 
-The header needs only the `String` and `Error` types; the `.c` file needs the file functions. Both reach the root headers by a path relative to the file, the rule from Lesson 01 §1.4. Add `#include "../../platform.h"` to `generate_memory_test.c` as well.
+The header needs only the `String` and `Error` types; the `.c` file needs the file functions. Both reach the root headers by a path relative to the file, the rule from Lesson 01 §1.4. Add `#include "../platform.h"` to `generate_memory_test.c` as well.
 
 The tests write their small input files under `out/generated/`, which `.gitignore` already covers, the same way Lesson 01's file tests use `out/platform_test/`. The test program runs from the repository root, so the relative paths resolve there on both platforms. Each test creates the directory itself, so it passes when run alone with `--filter`:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing emitter tests ...
 
 #define GENERATED_DIR "out/generated"
@@ -2970,15 +3084,15 @@ The tests write their small input files under `out/generated/`, which `.gitignor
 
 ### 6.1 `write_text_file`
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 /* Creates or truncates path and writes text's bytes, without the terminator. */
-bool write_text_file(String path, const Text *text, Error *err);
+bool write_text_file(PathView path, const Text *text, Error *err);
 ```
 
 Stub it the Lesson 01 way, so the red says what's missing:
 
-```c file:memorymigration/memory/generate_memory.c
-bool write_text_file(String path, const Text *text, Error *err)
+```c file:memory/generate_memory.c
+bool write_text_file(PathView path, const Text *text, Error *err)
 {
     (void)path;
     (void)text;
@@ -2989,20 +3103,21 @@ bool write_text_file(String path, const Text *text, Error *err)
 
 The test needs to read the file back. A small helper does that with the platform functions; like `EmitText`, it returns `bool` and leaves the assertions to the test:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing #define GENERATED_DIR ...
 
 /* Reads the file at path into buffer and terminates it. False if anything fails. */
-static bool ReadTestFile(String path, char *buffer, size_t capacity, Error *err)
+static bool ReadTestFile(PathView path, char *buffer, size_t capacity, Error *err)
 {
     PlatformFile file = {0};
-    size_t got = 0;
+    ByteView got = {0};
     if (!open_file(path, &file, err)) {
         return false;
     }
     /* capacity - 1 keeps a byte for the terminator. */
-    bool ok = read_file(&file, buffer, capacity - 1, &got, err);
-    buffer[got] = '\0';
+    ByteBuffer dest = { .data = (unsigned char *)buffer, .capacity = capacity - 1 };
+    bool ok = read_file(&file, dest, &got, err);
+    buffer[got.length] = '\0';
     return close_file(&file, err) && ok;
 }
 
@@ -3010,11 +3125,11 @@ UTEST(WriteTextFile, WritesTheTextBytes)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
     Text text = {0};
     ASSERT_TRUE(text_init(&text, arena, 16));
     ASSERT_TRUE(text_append(&text, "hp 37"));
-    String path = S(GENERATED_DIR "/write_text.txt");
+    PathView path = PATH_VIEW(GENERATED_DIR "/write_text.txt");
     ASSERT_TRUE_MSG(write_text_file(path, &text, &err), err.message);
 
     char back[16] = {0};
@@ -3031,15 +3146,16 @@ UTEST(WriteTextFile, WritesTheTextBytes)
 > [!success] Green
 > Create, write, close. Rerun `WriteTextFile.*`.
 
-```c file:memorymigration/memory/generate_memory.c
-bool write_text_file(String path, const Text *text, Error *err)
+```c file:memory/generate_memory.c
+bool write_text_file(PathView path, const Text *text, Error *err)
 {
     PlatformFile file = {0};
     if (!create_file(path, &file, err)) {
         return false;
     }
     /* length, not capacity: the terminator and unused bytes stay in memory. */
-    if (!write_file(&file, text->data, text->length, err)) {
+    ByteView bytes = { .data = (const unsigned char *)text->data, .length = text->length };
+    if (!write_file(&file, bytes, err)) {
         /* Close anyway, but keep write_file's message: it names the real failure. */
         Error ignored = {0};
         close_file(&file, &ignored);
@@ -3053,7 +3169,7 @@ bool write_text_file(String path, const Text *text, Error *err)
 
 Now the failure the caller will actually see:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing WriteTextFile.WritesTheTextBytes ...
 
 UTEST(WriteTextFile, ReportsAMissingDirectory)
@@ -3062,7 +3178,7 @@ UTEST(WriteTextFile, ReportsAMissingDirectory)
     Error err = {0};
     Text text = {0};
     ASSERT_TRUE(text_init(&text, arena, 16));
-    EXPECT_FALSE(write_text_file(S(GENERATED_DIR "/no_such_dir/x.txt"), &text, &err));
+    EXPECT_FALSE(write_text_file(PATH_VIEW(GENERATED_DIR "/no_such_dir/x.txt"), &text, &err));
     EXPECT_TRUE(strstr(err.message, "no_such_dir") != NULL);
 }
 ```
@@ -3077,18 +3193,18 @@ It passes: `create_file` fails and its message names the path. Mutation check: c
 
 `read_schema` reads a whole file into `capacity` bytes it takes from the arena, and hands back a `String` over them. The parser reads that `String`; every `Token` points into it, so the arena must outlive parsing and emission. On failure it gives the bytes back.
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 /* Reads the whole file into capacity bytes from arena. Fails if it has capacity bytes or more. */
-bool read_schema(String path, Arena *arena, size_t capacity, String *out, Error *err);
+bool read_schema(PathView path, Arena *arena, size_t capacity, String *out, Error *err);
 ```
 
 Stub it with `SET_ERROR(err, "read_schema: not implemented"); return false;` and the other parameters cast to `void`. The tests create their input with `write_text_file`, which now has its own tests. Add a helper for that:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing WriteTextFile tests ...
 
 /* Writes bytes to path with write_text_file. False if any step fails. */
-static bool WriteTestFile(Arena *arena, String path, const char *bytes, Error *err)
+static bool WriteTestFile(Arena *arena, PathView path, const char *bytes, Error *err)
 {
     Text text = {0};
     if (!text_init(&text, arena, strlen(bytes) + 1) || !text_append(&text, "%s", bytes)) {
@@ -3102,8 +3218,8 @@ UTEST(ReadSchema, ReportsTheFileLength)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    String path = S(GENERATED_DIR "/read_schema.mem");
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
+    PathView path = PATH_VIEW(GENERATED_DIR "/read_schema.mem");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
     ASSERT_TRUE_MSG(WriteTestFile(arena, path, "struct A { i32 x }", &err), err.message);
     String schema = {0};
     EXPECT_TRUE_MSG(read_schema(path, arena, 64, &schema, &err), err.message);
@@ -3117,7 +3233,7 @@ UTEST(ReadSchema, ReportsTheFileLength)
 > [!success] Green
 > Fake it: `*out = (String){ .data = NULL, .length = 18 };` and `return true;` (cast the other parameters to `void`).
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing ReadSchema tests ...
 
 UTEST(ReadSchema, RejectsAMissingFile)
@@ -3125,7 +3241,7 @@ UTEST(ReadSchema, RejectsAMissingFile)
     Arena *arena = test_arena_reset();
     Error err = {0};
     String schema = {0};
-    EXPECT_FALSE(read_schema(S(GENERATED_DIR "/no_such_file.mem"), arena, 64, &schema, &err));
+    EXPECT_FALSE(read_schema(PATH_VIEW(GENERATED_DIR "/no_such_file.mem"), arena, 64, &schema, &err));
     EXPECT_TRUE(strstr(err.message, "no_such_file.mem") != NULL);
 }
 ```
@@ -3136,8 +3252,8 @@ UTEST(ReadSchema, RejectsAMissingFile)
 > [!success] Green
 > Open the file for real and close it; keep the fake length. `open_file`'s message already names the path.
 
-```c file:memorymigration/memory/generate_memory.c
-bool read_schema(String path, Arena *arena, size_t capacity, String *out, Error *err)
+```c file:memory/generate_memory.c
+bool read_schema(PathView path, Arena *arena, size_t capacity, String *out, Error *err)
 {
     (void)arena;
     (void)capacity;
@@ -3151,15 +3267,15 @@ bool read_schema(String path, Arena *arena, size_t capacity, String *out, Error 
 }
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing ReadSchema tests ...
 
 UTEST(ReadSchema, CopiesTheFileBytes)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    String path = S(GENERATED_DIR "/read_schema.mem");
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
+    PathView path = PATH_VIEW(GENERATED_DIR "/read_schema.mem");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
     ASSERT_TRUE_MSG(WriteTestFile(arena, path, "abc", &err), err.message);
     String schema = {0};
     ASSERT_TRUE_MSG(read_schema(path, arena, 64, &schema, &err), err.message);
@@ -3176,8 +3292,8 @@ UTEST(ReadSchema, CopiesTheFileBytes)
 > [!success] Green
 > Take the buffer from the arena and read into it until `read_file` reports zero bytes or the buffer is full. Rerun `ReadSchema.*`.
 
-```c file:memorymigration/memory/generate_memory.c
-bool read_schema(String path, Arena *arena, size_t capacity, String *out, Error *err)
+```c file:memory/generate_memory.c
+bool read_schema(PathView path, Arena *arena, size_t capacity, String *out, Error *err)
 {
     PlatformFile file = {0};
     if (!open_file(path, &file, err)) {
@@ -3194,15 +3310,16 @@ bool read_schema(String path, Arena *arena, size_t capacity, String *out, Error 
     bool ok = true;
     /* read_file promises "up to" capacity bytes; zero means end of file. */
     while (total < capacity) {
-        size_t got = 0;
-        if (!read_file(&file, buffer + total, capacity - total, &got, err)) {
+        ByteBuffer rest = { .data = (unsigned char *)buffer + total, .capacity = capacity - total };
+        ByteView got = {0};
+        if (!read_file(&file, rest, &got, err)) {
             ok = false;
             break;
         }
-        if (got == 0) {
+        if (got.length == 0) {
             break;
         }
-        total += got;
+        total += got.length;
     }
     Error close_err = {0};
     if (!close_file(&file, &close_err) && ok) {
@@ -3224,15 +3341,15 @@ Two parts of this green aren't driven by a test, and each is there for a reason 
 
 Now the bottom row of the diagram:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing ReadSchema tests ...
 
 UTEST(ReadSchema, RejectsAFileThatFillsTheBuffer)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    String path = S(GENERATED_DIR "/read_schema.mem");
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
+    PathView path = PATH_VIEW(GENERATED_DIR "/read_schema.mem");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
     ASSERT_TRUE_MSG(WriteTestFile(arena, path, "abcdef", &err), err.message);
     const size_t before = arena->used;
     String schema = {0};
@@ -3245,8 +3362,8 @@ UTEST(ReadSchema, AcceptsAFileOneByteSmallerThanTheBuffer)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    String path = S(GENERATED_DIR "/read_schema.mem");
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
+    PathView path = PATH_VIEW(GENERATED_DIR "/read_schema.mem");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
     ASSERT_TRUE_MSG(WriteTestFile(arena, path, "abcd", &err), err.message);
     String schema = {0};
     ASSERT_TRUE_MSG(read_schema(path, arena, 5, &schema, &err), err.message);
@@ -3260,8 +3377,8 @@ UTEST(ReadSchema, AcceptsAFileOneByteSmallerThanTheBuffer)
 > [!success] Green
 > Save the arena mark after opening, refuse a full buffer, and rewind on any failure. Rerun `ReadSchema.*`.
 
-```c file:memorymigration/memory/generate_memory.c
-bool read_schema(String path, Arena *arena, size_t capacity, String *out, Error *err)
+```c file:memory/generate_memory.c
+bool read_schema(PathView path, Arena *arena, size_t capacity, String *out, Error *err)
 {
     PlatformFile file = {0};
     if (!open_file(path, &file, err)) {
@@ -3292,22 +3409,22 @@ Mutation check: change `total == capacity` to `total >= capacity - 1`; `AcceptsA
 
 `copy_template` appends a whole file to a `Text`. It reads the file with `read_schema` into arena bytes past the text, appends them, and gives those bytes back. Nothing else in a schema-or-template read differs, so one tested reader serves both.
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 /* Appends the bytes of the file at path to out. Uses arena only while it runs. */
-bool copy_template(Text *out, Arena *arena, String path, Error *err);
+bool copy_template(Text *out, Arena *arena, PathView path, Error *err);
 ```
 
 Stub it with a `not implemented` message, like `read_schema`.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing ReadSchema tests ...
 
 UTEST(CopyTemplate, CopiesASmallFile)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    String path = S(GENERATED_DIR "/template.txt");
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
+    PathView path = PATH_VIEW(GENERATED_DIR "/template.txt");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
     ASSERT_TRUE_MSG(WriteTestFile(arena, path, "abc\n", &err), err.message);
     Text text = {0};
     ASSERT_TRUE(text_init(&text, arena, 64));
@@ -3322,7 +3439,7 @@ UTEST(CopyTemplate, CopiesASmallFile)
 > [!success] Green
 > Fake it: `return text_append(out, "abc\n");` (cast the other parameters to `void`).
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing CopyTemplate tests ...
 
 UTEST(CopyTemplate, RejectsAMissingFile)
@@ -3331,7 +3448,7 @@ UTEST(CopyTemplate, RejectsAMissingFile)
     Error err = {0};
     Text text = {0};
     ASSERT_TRUE(text_init(&text, arena, 64));
-    EXPECT_FALSE(copy_template(&text, arena, S(GENERATED_DIR "/no_such_template.txt"), &err));
+    EXPECT_FALSE(copy_template(&text, arena, PATH_VIEW(GENERATED_DIR "/no_such_template.txt"), &err));
     EXPECT_STREQ("", text.data);
 }
 ```
@@ -3342,8 +3459,8 @@ UTEST(CopyTemplate, RejectsAMissingFile)
 > [!success] Green
 > Read the file first; keep the fake append after it.
 
-```c file:memorymigration/memory/generate_memory.c
-bool copy_template(Text *out, Arena *arena, String path, Error *err)
+```c file:memory/generate_memory.c
+bool copy_template(Text *out, Arena *arena, PathView path, Error *err)
 {
     String bytes = {0};
     if (!read_schema(path, arena, out->capacity - out->length, &bytes, err)) {
@@ -3355,15 +3472,15 @@ bool copy_template(Text *out, Arena *arena, String path, Error *err)
 
 The capacity is the text's free space, terminator byte included. A file that fills it can't fit with a terminator, and `read_schema`'s fill rule from §6.2 already refuses exactly that.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing CopyTemplate tests ...
 
 UTEST(CopyTemplate, CopiesTheFilesOwnBytes)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    String path = S(GENERATED_DIR "/template.txt");
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
+    PathView path = PATH_VIEW(GENERATED_DIR "/template.txt");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
     ASSERT_TRUE_MSG(WriteTestFile(arena, path, "xyz", &err), err.message);
     Text text = {0};
     ASSERT_TRUE(text_init(&text, arena, 64));
@@ -3379,21 +3496,21 @@ UTEST(CopyTemplate, CopiesTheFilesOwnBytes)
 > [!success] Green
 > Append the bytes that were read. They aren't terminated, so print them with `%.*s`; a template is a few kilobytes, far below `INT_MAX`.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
     return text_append(out, "%.*s", (int)bytes.length, bytes.data);
 ```
 
 The green leaves the file's bytes in the arena after they've been copied into the text. `generate_memory_file` copies two templates and would keep both copies for nothing:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing CopyTemplate tests ...
 
 UTEST(CopyTemplate, GivesBackItsReadBuffer)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    String path = S(GENERATED_DIR "/template.txt");
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
+    PathView path = PATH_VIEW(GENERATED_DIR "/template.txt");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
     ASSERT_TRUE_MSG(WriteTestFile(arena, path, "xyz", &err), err.message);
     Text text = {0};
     ASSERT_TRUE(text_init(&text, arena, 64));
@@ -3409,8 +3526,8 @@ UTEST(CopyTemplate, GivesBackItsReadBuffer)
 > [!success] Green
 > Save the mark before reading and restore it before returning, on success or failure. This is the frame-arena pattern from Lesson 03 at the scale of one call: the read buffer's lifetime ends when the bytes are in the text. Rerun `CopyTemplate.*`.
 
-```c file:memorymigration/memory/generate_memory.c
-bool copy_template(Text *out, Arena *arena, String path, Error *err)
+```c file:memory/generate_memory.c
+bool copy_template(Text *out, Arena *arena, PathView path, Error *err)
 {
     const size_t mark = arena->used;
     String bytes = {0};
@@ -3429,24 +3546,24 @@ The rewind is safe only because the `Text` was allocated *before* the mark: `out
 
 `memory_layout.inc` is the prefix template, the tables, and the suffix template, in that order. `emit_layout_file` builds it in a `Text`; writing it is `write_text_file`'s job. It takes the template paths as parameters, so its tests can use small template files under `out/generated/`, like the `CopyTemplate` tests do.
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 /* Prefix template, layout tables, suffix template, in that order. */
-bool emit_layout_file(Text *out, Arena *arena, String prefix_path, String suffix_path,
+bool emit_layout_file(Text *out, Arena *arena, PathView prefix_path, PathView suffix_path,
                       const char *source, const StructDecl *decl, Error *err);
 ```
 
 Add a stub with a `not implemented` message.
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing CopyTemplate tests ...
 
 UTEST(EmitLayoutFile, WrapsTheTablesInTheTemplates)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    String prefix = S(GENERATED_DIR "/prefix.inc");
-    String suffix = S(GENERATED_DIR "/suffix.inc");
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
+    PathView prefix = PATH_VIEW(GENERATED_DIR "/prefix.inc");
+    PathView suffix = PATH_VIEW(GENERATED_DIR "/suffix.inc");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
     ASSERT_TRUE_MSG(WriteTestFile(arena, prefix, "/* prefix */\n", &err), err.message);
     ASSERT_TRUE_MSG(WriteTestFile(arena, suffix, "/* suffix */\n", &err), err.message);
     const char schema[] = "struct Player { i32 hp }";
@@ -3474,8 +3591,8 @@ UTEST(EmitLayoutFile, WrapsTheTablesInTheTemplates)
 > [!success] Green
 > Call the three pieces in file order:
 
-```c file:memorymigration/memory/generate_memory.c
-bool emit_layout_file(Text *out, Arena *arena, String prefix_path, String suffix_path,
+```c file:memory/generate_memory.c
+bool emit_layout_file(Text *out, Arena *arena, PathView prefix_path, PathView suffix_path,
                       const char *source, const StructDecl *decl, Error *err)
 {
     copy_template(out, arena, prefix_path, err);
@@ -3485,22 +3602,22 @@ bool emit_layout_file(Text *out, Arena *arena, String prefix_path, String suffix
 }
 ```
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitLayoutFile test ...
 
 UTEST(EmitLayoutFile, RejectsAMissingPrefix)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    String suffix = S(GENERATED_DIR "/suffix.inc");
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
+    PathView suffix = PATH_VIEW(GENERATED_DIR "/suffix.inc");
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
     ASSERT_TRUE_MSG(WriteTestFile(arena, suffix, "/* suffix */\n", &err), err.message);
     const char schema[] = "struct Player { i32 hp }";
     Schema doc = {0};
     ASSERT_TRUE(parse_schema(schema, sizeof(schema) - 1, arena, &doc));
     Text text = {0};
     ASSERT_TRUE(text_init(&text, arena, 1024));
-    EXPECT_FALSE(emit_layout_file(&text, arena, S(GENERATED_DIR "/no_such_prefix.inc"), suffix,
+    EXPECT_FALSE(emit_layout_file(&text, arena, PATH_VIEW(GENERATED_DIR "/no_such_prefix.inc"), suffix,
                                   schema, doc.first_struct, &err));
     /* Without the prefix's macros the tables can't compile, so append nothing after it. */
     EXPECT_STREQ("", text.data);
@@ -3513,8 +3630,8 @@ UTEST(EmitLayoutFile, RejectsAMissingPrefix)
 > [!success] Green
 > Return as soon as the prefix fails. Rerun `EmitLayoutFile.*`.
 
-```c file:memorymigration/memory/generate_memory.c
-bool emit_layout_file(Text *out, Arena *arena, String prefix_path, String suffix_path,
+```c file:memory/generate_memory.c
+bool emit_layout_file(Text *out, Arena *arena, PathView prefix_path, PathView suffix_path,
                       const char *source, const StructDecl *decl, Error *err)
 {
     if (!copy_template(out, arena, prefix_path, err)) {
@@ -3532,10 +3649,10 @@ bool emit_layout_file(Text *out, Arena *arena, String prefix_path, String suffix
 
 `generate_memory_file` reads a schema, parses it, builds the three outputs in memory, and writes them. The layout metadata still describes one scalar-only struct, so it must reject a valid document it cannot describe. Use §4.4 to emit only C declarations for a richer document.
 
-```c file:memorymigration/memory/generate_memory.h
+```c file:memory/generate_memory.h
 /* Reads a .mem schema and writes memory.h, engine_api.h, memory_layout.inc into output_dir.
    Takes all its working memory from arena. The parent of output_dir must exist. */
-bool generate_memory_file(Arena *arena, String schema_path, String output_dir, Error *err);
+bool generate_memory_file(Arena *arena, PathView schema_path, PathView output_dir, Error *err);
 ```
 
 Three decisions are in that signature:
@@ -3544,7 +3661,7 @@ Three decisions are in that signature:
 - **Errors go in `err`.** The generator never prints. The tests check the message, and `build.exe` will print it.
 - **It creates `output_dir`** (Lesson 01's `create_directory` succeeds when it already exists), but not its parent.
 
-Add a stub that sets `"generate_memory_file: not implemented"` and returns `false`. Create the fixtures next to V1 and V2 in `memorymigration/memory_test/schemas/`:
+Add a stub that sets `"generate_memory_file: not implemented"` and returns `false`. Create the fixtures next to V1 and V2 in `memory_test/schemas/`:
 
 - `player-invalid.mem`: copy V1 and change `i32` to `i23`.
 - `player-multi.mem`: §3.9's fixture, `struct Stats { i32 hp }` then `struct Player { i32 ammo }`.
@@ -3561,33 +3678,33 @@ The last two parse successfully; they isolate the layout emitter's restriction f
 | `RejectsMoreThanOneStruct` | `player-multi.mem` | `false`; `exactly one struct` |
 | `RejectsNonScalarFields` | `player-array.mem` | `false`; `scalar fields` |
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing EmitLayoutFile tests ...
 
-#define SCHEMAS "memorymigration/memory_test/schemas/"
+#define SCHEMAS "memory_test/schemas/"
 
 UTEST(GenerateMemoryFile, WritesTheV1Files)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
-    ASSERT_TRUE_MSG(generate_memory_file(arena, S(SCHEMAS "player-v1.mem"),
-                                         S(GENERATED_DIR "/player-v1"), &err), err.message);
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
+    ASSERT_TRUE_MSG(generate_memory_file(arena, PATH_VIEW(SCHEMAS "player-v1.mem"),
+                                         PATH_VIEW(GENERATED_DIR "/player-v1"), &err), err.message);
     char back[4096] = {0};
-    EXPECT_TRUE_MSG(ReadTestFile(S(GENERATED_DIR "/player-v1/memory.h"), back, sizeof(back), &err), err.message);
-    EXPECT_TRUE_MSG(ReadTestFile(S(GENERATED_DIR "/player-v1/engine_api.h"), back, sizeof(back), &err), err.message);
-    EXPECT_TRUE_MSG(ReadTestFile(S(GENERATED_DIR "/player-v1/memory_layout.inc"), back, sizeof(back), &err), err.message);
+    EXPECT_TRUE_MSG(ReadTestFile(PATH_VIEW(GENERATED_DIR "/player-v1/memory.h"), back, sizeof(back), &err), err.message);
+    EXPECT_TRUE_MSG(ReadTestFile(PATH_VIEW(GENERATED_DIR "/player-v1/engine_api.h"), back, sizeof(back), &err), err.message);
+    EXPECT_TRUE_MSG(ReadTestFile(PATH_VIEW(GENERATED_DIR "/player-v1/memory_layout.inc"), back, sizeof(back), &err), err.message);
 }
 
 UTEST(GenerateMemoryFile, PutsAmmoBeforeHpInV2)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
-    ASSERT_TRUE_MSG(generate_memory_file(arena, S(SCHEMAS "player-v2.mem"),
-                                         S(GENERATED_DIR "/player-v2"), &err), err.message);
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
+    ASSERT_TRUE_MSG(generate_memory_file(arena, PATH_VIEW(SCHEMAS "player-v2.mem"),
+                                         PATH_VIEW(GENERATED_DIR "/player-v2"), &err), err.message);
     char back[4096] = {0};
-    ASSERT_TRUE_MSG(ReadTestFile(S(GENERATED_DIR "/player-v2/memory_layout.inc"), back, sizeof(back), &err), err.message);
+    ASSERT_TRUE_MSG(ReadTestFile(PATH_VIEW(GENERATED_DIR "/player-v2/memory_layout.inc"), back, sizeof(back), &err), err.message);
     EXPECT_TRUE(strstr(back, "    FIELD(STORAGE_I32, Player, ammo, int32_t),\n"
                              "    FIELD(STORAGE_I32, Player, hp, int32_t),\n") != NULL);
 }
@@ -3596,7 +3713,7 @@ UTEST(GenerateMemoryFile, RejectsAMissingSchema)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    EXPECT_FALSE(generate_memory_file(arena, S(SCHEMAS "missing.mem"), S(GENERATED_DIR "/missing"), &err));
+    EXPECT_FALSE(generate_memory_file(arena, PATH_VIEW(SCHEMAS "missing.mem"), PATH_VIEW(GENERATED_DIR "/missing"), &err));
     EXPECT_TRUE(strstr(err.message, "could not read schema") != NULL);
 }
 
@@ -3604,20 +3721,20 @@ UTEST(GenerateMemoryFile, RejectsAnInvalidSchema)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    EXPECT_FALSE(generate_memory_file(arena, S(SCHEMAS "player-invalid.mem"),
-                                      S(GENERATED_DIR "/player-invalid"), &err));
+    EXPECT_FALSE(generate_memory_file(arena, PATH_VIEW(SCHEMAS "player-invalid.mem"),
+                                      PATH_VIEW(GENERATED_DIR "/player-invalid"), &err));
     EXPECT_TRUE(strstr(err.message, "invalid .mem schema") != NULL);
     /* Nothing is written for a schema that didn't parse. */
     PlatformFile file = {0};
-    EXPECT_FALSE(open_file(S(GENERATED_DIR "/player-invalid/memory.h"), &file, &err));
+    EXPECT_FALSE(open_file(PATH_VIEW(GENERATED_DIR "/player-invalid/memory.h"), &file, &err));
 }
 
 UTEST(GenerateMemoryFile, RejectsMoreThanOneStruct)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    EXPECT_FALSE(generate_memory_file(arena, S(SCHEMAS "player-multi.mem"),
-                                      S(GENERATED_DIR "/player-multi"), &err));
+    EXPECT_FALSE(generate_memory_file(arena, PATH_VIEW(SCHEMAS "player-multi.mem"),
+                                      PATH_VIEW(GENERATED_DIR "/player-multi"), &err));
     EXPECT_TRUE(strstr(err.message, "exactly one struct") != NULL);
 }
 
@@ -3625,8 +3742,8 @@ UTEST(GenerateMemoryFile, RejectsNonScalarFields)
 {
     Arena *arena = test_arena_reset();
     Error err = {0};
-    EXPECT_FALSE(generate_memory_file(arena, S(SCHEMAS "player-array.mem"),
-                                      S(GENERATED_DIR "/player-array"), &err));
+    EXPECT_FALSE(generate_memory_file(arena, PATH_VIEW(SCHEMAS "player-array.mem"),
+                                      PATH_VIEW(GENERATED_DIR "/player-array"), &err));
     EXPECT_TRUE(strstr(err.message, "scalar fields") != NULL);
 }
 ```
@@ -3639,21 +3756,22 @@ The paths are relative to the repository root, where `devenv` starts the test pr
 > [!success] Green
 > Replace the stub. Save, and check `GenerateMemoryFile.*` and the rest of the suite.
 
-```c file:memorymigration/memory/generate_memory.c
+```c file:memory/generate_memory.c
 #define SCHEMA_MAX_BYTES 4096
 #define OUTPUT_TEXT_BYTES (64u * 1024u)
 #define OUTPUT_PATH_BYTES 1024u
 /* Relative to the repository root, where devenv runs the builder and the test program. */
-#define TEMPLATE_DIR "memorymigration/memory/templates/"
+#define TEMPLATE_DIR "memory/templates/"
 
-bool generate_memory_file(Arena *arena, String schema_path, String output_dir, Error *err)
+bool generate_memory_file(Arena *arena, PathView schema_path, PathView output_dir, Error *err)
 {
     /* A separate Error: SET_ERROR must not read the buffer it is writing. */
     Error cause = {0};
     String source = {0};
     /* + 1 so a file of exactly SCHEMA_MAX_BYTES doesn't fill the buffer. */
     if (!read_schema(schema_path, arena, SCHEMA_MAX_BYTES + 1, &source, &cause)) {
-        SET_ERROR(err, "could not read schema: %s", cause.message);
+        /* %.200s: room for the prefix (Lesson 04 §6.3). */
+        SET_ERROR(err, "could not read schema: %.200s", cause.message);
         return false;
     }
     /* Every Token is a span into source, and source lives in arena: both outlive the emitters. */
@@ -3690,11 +3808,11 @@ bool generate_memory_file(Arena *arena, String schema_path, String output_dir, E
         SET_ERROR(err, "generate_memory_file: memory.h does not fit in the text");
         return false;
     }
-    if (!copy_template(&api, arena, S("memorymigration/memory/engine_api.h"), err)) {
+    if (!copy_template(&api, arena, PATH_VIEW("memory/engine_api.h"), err)) {
         return false;
     }
-    if (!emit_layout_file(&layout, arena, S(TEMPLATE_DIR "memory_layout_prefix.inc"),
-                          S(TEMPLATE_DIR "memory_layout_suffix.inc"), source.data, decl, err)) {
+    if (!emit_layout_file(&layout, arena, PATH_VIEW(TEMPLATE_DIR "memory_layout_prefix.inc"),
+                          PATH_VIEW(TEMPLATE_DIR "memory_layout_suffix.inc"), source.data, decl, err)) {
         return false;
     }
 
@@ -3718,7 +3836,7 @@ bool generate_memory_file(Arena *arena, String schema_path, String output_dir, E
                       (int)output_dir.length, output_dir.data, outputs[i].name);
             return false;
         }
-        const String file_path = { .data = path.data, .length = path.length };
+        const PathView file_path = { .data = path.data, .length = path.length };
         if (!write_text_file(file_path, outputs[i].text, err)) {
             return false;
         }
@@ -3733,8 +3851,8 @@ The memory all stays in `arena` when the function returns; nothing here frees or
 
 Open `out/generated/player-v2/memory_layout.inc`. Expect the macros first, then `fields_Player` with `ammo` before `hp`, then `regions`, then the three exports from the suffix: `engine_api_version`, `engine_get_layout_size`, and `engine_get_layout`. Everything under `out/generated/` is disposable: the tests rewrite it on every run.
 
-- `could not read schema: open_file: …memorymigration/memory_test/schemas/player-v1.mem…`: the fixture is missing or misnamed, or the test program didn't start in the repository root. `devenv` starts it there; a debugger may not, so set its working directory.
-- `open_file: … memorymigration/memory/templates/memory_layout_prefix.inc`: the template is missing or misnamed. The message names the path it looked for.
+- `could not read schema: open_file: …memory_test/schemas/player-v1.mem…`: the fixture is missing or misnamed, or the test program didn't start in the repository root. `devenv` starts it there; a debugger may not, so set its working directory.
+- `open_file: … memory/templates/memory_layout_prefix.inc`: the template is missing or misnamed. The message names the path it looked for.
 
 **What §6 doesn't guarantee.** Building everything first means a bad schema or a missing template writes nothing. But if writing the second or third file fails, the first one is already on disk. After any failed run, don't compile what's in the output directory; regenerate it. Writing to temporary names and renaming at the end would fix that; add it with its own acceptance case when it matters.
 
@@ -3742,7 +3860,7 @@ Open `out/generated/player-v2/memory_layout.inc`. Expect the macros first, then 
 
 §4.4's `emit_schema_types` produced text that looks like C. Now prove a C compiler agrees. Write the header with a test, then compile a small caller against it:
 
-```c file:memorymigration/memory_test/generate_memory_test.c
+```c file:memory_test/generate_memory_test.c
 // ... existing GenerateMemoryFile tests ...
 
 UTEST(SchemaDocument, WritesTypeHeader)
@@ -3754,15 +3872,15 @@ UTEST(SchemaDocument, WritesTypeHeader)
     Text text = {0};
     ASSERT_TRUE(text_init(&text, arena, 1024));
     ASSERT_TRUE(emit_schema_types(&text, kTypesSchema, &doc));
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR), &err), err.message);
-    ASSERT_TRUE_MSG(create_directory(S(GENERATED_DIR "/schema_types"), &err), err.message);
-    EXPECT_TRUE_MSG(write_text_file(S(GENERATED_DIR "/schema_types/schema_types_check.h"), &text, &err), err.message);
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR), &err), err.message);
+    ASSERT_TRUE_MSG(create_directory(PATH_VIEW(GENERATED_DIR "/schema_types"), &err), err.message);
+    EXPECT_TRUE_MSG(write_text_file(PATH_VIEW(GENERATED_DIR "/schema_types/schema_types_check.h"), &text, &err), err.message);
 }
 ```
 
-Create `memorymigration/memory_test/fixtures/schema_types_smoke.c`. Don't add it to `TEST_SOURCES`: it has its own `main`, and it needs a header that only exists after the tests run. Give the pointer a target only for the lifetime of this program: it is a check of the C type, not a persistent reference.
+Create `memory_test/fixtures/schema_types_smoke.c`. Don't add it to `TEST_SOURCES`: it has its own `main`, and it needs a header that only exists after the tests run. Give the pointer a target only for the lifetime of this program: it is a check of the C type, not a persistent reference.
 
-```c file:memorymigration/memory_test/fixtures/schema_types_smoke.c
+```c file:memory_test/fixtures/schema_types_smoke.c
 #include "schema_types_check.h"
 #include <stdio.h>
 
@@ -3778,12 +3896,12 @@ int main(void)
 Save so the test writes the header, then compile and run the caller from the repository root:
 
 ```bat
-cl /nologo /std:c11 /W4 /I out\generated\schema_types /Fo:out\ /Fe:out\schema_types_smoke.exe memorymigration\memory_test\fixtures\schema_types_smoke.c
+cl /nologo /std:c11 /W4 /I out\generated\schema_types /Fo:out\ /Fe:out\schema_types_smoke.exe memory_test\fixtures\schema_types_smoke.c
 out\schema_types_smoke.exe
 ```
 
 ```sh
-cc -std=c99 -Wall -Wextra -pedantic -I out/generated/schema_types -o out/schema_types_smoke memorymigration/memory_test/fixtures/schema_types_smoke.c
+cc -std=c99 -Wall -Wextra -pedantic -I out/generated/schema_types -o out/schema_types_smoke memory_test/fixtures/schema_types_smoke.c
 out/schema_types_smoke
 ```
 

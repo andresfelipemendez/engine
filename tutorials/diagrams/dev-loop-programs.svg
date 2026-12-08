@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="716" viewBox="0 0 760 716" role="img" aria-labelledby="title desc">
   <title id="title">Four programs: who builds, who tests, who reloads</title>
-  <desc id="desc">devenv.exe watches source files. When one changes it runs build.exe, the only program that runs a compiler. build.exe compiles the test program, and links the engine to out/engine.tmp.dll, then renames it over out/engine.dll, one fixed name. After a green build of the tests, devenv.exe runs the test program. devenv.exe also opens the text editor, starts engine.exe, the host, and opens raddbg attached to it. At startup engine.exe copies engine.dll to engine_pid.dll and loads the copy. Every 15 frames it reads engine.dll's time. When the time is new it snapshots the old layout and state, unloads engine_pid.dll, copies engine.dll over it, loads it, reads the new layout, then the host plans and migrates the state into the same block. If the new build is refused, it restores the old bytes, keeps the old layout, and pauses until the next engine.dll. The tests call the same reload functions as engine.exe, on fixture DLLs.</desc>
+  <desc id="desc">devenv.exe watches source files. When one changes it runs build.exe, the only program that runs a compiler. build.exe compiles the test program, and links the engine to out/engine_build_&lt;unixtime&gt;.dll with its own PDB, then renames the DLL over out/engine.dll, one fixed name. The PDB keeps its stamped name, so a debugger holding it never blocks the next link. After a green build of the tests, devenv.exe runs the test program. devenv.exe also opens the text editor, starts engine.exe, the host, and opens raddbg attached to it. At startup engine.exe copies engine.dll to engine_pid.dll and loads the copy. Every 15 frames it reads engine.dll's time. When the time is new it snapshots the old layout and state, unloads engine_pid.dll, copies engine.dll over it, loads it, reads the new layout, then the host plans and migrates the state into the same block. If the new build is refused, it restores the old bytes, keeps the old layout, and pauses until the next engine.dll. The tests call the same reload functions as engine.exe, on fixture DLLs.</desc>
   <defs><marker id="tip" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#15283F"/></marker></defs>
   <rect width="760" height="716" rx="12" fill="#F5F9FF"/>
   <path d="M24 40H736" stroke="#CDDAEA"/>
@@ -29,8 +29,8 @@
     <rect x="536" y="160" width="196" height="86" rx="6" fill="#FFFFFF" stroke="#536B82"/>
     <text x="548" y="182" font-size="14" font-weight="700" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">out/engine.dll</text>
     <text x="548" y="201" font-size="13">one name for every build:</text>
-    <text x="548" y="217" font-size="13">linked as <tspan font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">engine.tmp.dll</tspan>,</text>
-    <text x="548" y="235" font-size="13">then renamed over it</text>
+    <text x="548" y="217" font-size="12" font-family="JetBrains Mono, Cascadia Mono, Consolas, monospace">engine_build_&lt;t&gt;.dll</text>
+    <text x="548" y="235" font-size="13">is linked, then renamed</text>
 
     <path d="M224 150H286" fill="none" stroke="#15283F" stroke-width="2" marker-end="url(#tip)"/>
     <text x="255" y="142" font-size="13" font-weight="700" text-anchor="middle">1 runs</text>
